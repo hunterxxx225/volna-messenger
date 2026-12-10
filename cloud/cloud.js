@@ -216,7 +216,12 @@
       options: { data: { username: username, name: name } }
     });
     if (up.error) {
-      fail(/already/i.test(up.error.message) ? 'Такой логин уже занят' : up.error.message);
+      var msg = up.error.message || '';
+      if (/signups? (are )?disabled/i.test(msg)) {
+        fail('В Supabase выключен вход по email: Authentication → Sign In / Providers → Email → Enable Email provider');
+      }
+      if (/already/i.test(msg)) fail('Такой логин уже занят');
+      fail(msg);
     }
     if (!up.data.session) {
       fail('В проекте Supabase включено подтверждение email — отключите его в Authentication → Providers → Email');
