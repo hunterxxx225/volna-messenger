@@ -1376,6 +1376,7 @@ function handleCallPayload(payload){
     $('#call-screen').classList.remove('hidden');
     $('#call-screen').classList.add('ringing');
     showIncomingActions(true);
+    window.__dbg = 'offer-ui-shown';
     startRingTone(true);
     nativeNotifyCall(call.peerName, 'Входящий звонок');
     vibrate([0, 400, 300, 400]);
@@ -1561,6 +1562,7 @@ function callTick(){
 
 function endCall(reason, notify = true){
   if(!call) return;
+  window.__dbg_end = reason || '(no reason)';
   stopRingTone();
   clearTimeout(callTick);
   if(call.pc){ try{ call.pc.close(); }catch(e){} }
