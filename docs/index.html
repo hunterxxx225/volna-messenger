@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Волна">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=c8bcc2b9">
+<link rel="stylesheet" href="style.css?v=46c0fa55">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%232b5278'/><path d='M25 38h50M25 50h50M25 62h32' stroke='white' stroke-width='7' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -91,6 +91,11 @@
 
       <div id="messages" class="messages"></div>
 
+      <div id="edit-bar" class="edit-bar hidden">
+        <span>Редактирование сообщения</span>
+        <button id="edit-cancel" class="ghost-btn">Отмена</button>
+      </div>
+
       <div class="composer">
         <button id="btn-attach" class="round-btn" title="Вложение">📎</button>
         <input id="file-input" type="file" accept="image/*" hidden>
@@ -157,7 +162,7 @@
     <button class="settings-link hidden" id="settings-server">Адрес сервера <span>›</span></button>
     <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
 
-    <div class="settings-foot muted">Волна 1.0 · данные ваши</div>
+    <div class="settings-foot muted">Волна 1.1 · данные ваши</div>
   </div>
 </div>
 
@@ -206,12 +211,31 @@
   <video id="note-big" playsinline></video>
 </div>
 
+<!-- МЕНЮ СООБЩЕНИЯ -->
+<div id="msg-menu" class="msg-menu hidden">
+  <div class="reactions-row" id="menu-emojis"></div>
+  <button class="menu-item" data-act="edit">Изменить</button>
+  <button class="menu-item" data-act="delete">Удалить</button>
+  <button class="menu-item" data-act="forward">Переслать</button>
+</div>
+
+<!-- ПЕРЕСЛАТЬ -->
+<div id="forward" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Переслать в чат</b>
+      <button class="ghost-btn" data-close="forward">Закрыть</button>
+    </div>
+    <div id="forward-list" class="user-list"></div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=c8bcc2b9"></script>
-    <script src="config.js?v=c8bcc2b9"></script>
-    <script src="cloud.js?v=c8bcc2b9"></script>
-<script src="native.js?v=c8bcc2b9"></script>
-<script src="app.js?v=c8bcc2b9"></script>
+    <script src="supabase.js?v=46c0fa55"></script>
+    <script src="config.js?v=46c0fa55"></script>
+    <script src="cloud.js?v=46c0fa55"></script>
+<script src="native.js?v=46c0fa55"></script>
+<script src="app.js?v=46c0fa55"></script>
 </body>
 </html>

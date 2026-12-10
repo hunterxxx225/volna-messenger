@@ -91,6 +91,11 @@
 
       <div id="messages" class="messages"></div>
 
+      <div id="edit-bar" class="edit-bar hidden">
+        <span>Редактирование сообщения</span>
+        <button id="edit-cancel" class="ghost-btn">Отмена</button>
+      </div>
+
       <div class="composer">
         <button id="btn-attach" class="round-btn" title="Вложение">📎</button>
         <input id="file-input" type="file" accept="image/*" hidden>
@@ -157,7 +162,7 @@
     <button class="settings-link hidden" id="settings-server">Адрес сервера <span>›</span></button>
     <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
 
-    <div class="settings-foot muted">Волна 1.0 · данные ваши</div>
+    <div class="settings-foot muted">Волна 1.1 · данные ваши</div>
   </div>
 </div>
 
@@ -204,6 +209,25 @@
 <!-- ПРОСМОТР КРУЖКА -->
 <div id="note-viewer" class="note-viewer hidden">
   <video id="note-big" playsinline></video>
+</div>
+
+<!-- МЕНЮ СООБЩЕНИЯ -->
+<div id="msg-menu" class="msg-menu hidden">
+  <div class="reactions-row" id="menu-emojis"></div>
+  <button class="menu-item" data-act="edit">Изменить</button>
+  <button class="menu-item" data-act="delete">Удалить</button>
+  <button class="menu-item" data-act="forward">Переслать</button>
+</div>
+
+<!-- ПЕРЕСЛАТЬ -->
+<div id="forward" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Переслать в чат</b>
+      <button class="ghost-btn" data-close="forward">Закрыть</button>
+    </div>
+    <div id="forward-list" class="user-list"></div>
+  </div>
 </div>
 
 <div id="toast" class="toast hidden"></div>

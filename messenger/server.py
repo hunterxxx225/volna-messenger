@@ -103,11 +103,25 @@ def init_db():
         )
         # мягкие миграции: добавляем поля профиля, если их ещё нет
         for stmt in ("ALTER TABLE users ADD COLUMN bio TEXT",
-                     "ALTER TABLE users ADD COLUMN avatar TEXT"):
+                     "ALTER TABLE users ADD COLUMN avatar TEXT",
+                     "ALTER TABLE messages ADD COLUMN edited_at INTEGER",
+                     "ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0",
+                     "ALTER TABLE messages ADD COLUMN forwarded_from TEXT"):
             try:
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
                 pass
+        CONN.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reactions(
+                message_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                emoji TEXT NOT NULL,
+                created_at INTEGER NOT NULL,
+                PRIMARY KEY(message_id, user_id)
+            )
+            """
+        )
 
 
 def now_ms() -> int:
@@ -155,7 +169,7 @@ def other_member(chat_id, me):
     )
 
 
-def message_json(r):
+def message_json(r, reactions=None):
     return {
         "id": r["id"],
         "chat_id": r["chat_id"],
@@ -167,7 +181,30 @@ def message_json(r):
         "media": ("/media/" + r["media"]) if r["media"] else None,
         "duration": r["duration"],
         "ts": r["created_at"],
+        "edited": bool(r["edited_at"]) if "edited_at" in r.keys() else False,
+        "deleted": bool(r["deleted"]) if "deleted" in r.keys() else False,
+        "forwarded": r["forwarded_from"] if "forwarded_from" in r.keys() else None,
+        "reactions": reactions or [],
     }
+
+
+def reactions_map(ids, me):
+    """{'<message_id>': [{'emoji': '❤️', 'count': 2, 'me': True}]}"""
+    if not ids:
+        return {}
+    marks = ",".join("?" * len(ids))
+    q = ("SELECT message_id, emoji, COUNT(*) AS c, "
+         "SUM(CASE WHEN user_id = ? THEN 1 ELSE 0 END) AS own "
+         "FROM reactions WHERE message_id IN (%s) GROUP BY message_id, emoji "
+         "ORDER BY MIN(created_at)" % marks)
+    out = {}
+    for r in rows(q, [me] + list(ids)):
+        out.setdefault(r["message_id"], []).append({
+            "emoji": r["emoji"],
+            "count": r["c"],
+            "me": bool(r["own"]),
+        })
+    return out
 
 
 MSG_SELECT = ("SELECT m.*, u.display_name AS author, u.color AS color FROM messages m "
@@ -402,6 +439,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_typing(u)
         if path == "/api/profile":
             return self.api_profile(u)
+        if path == "/api/message/edit":
+            return self.api_message_edit(u)
+        if path == "/api/message/delete":
+            return self.api_message_delete(u)
+        if path == "/api/message/forward":
+            return self.api_message_forward(u)
+        if path == "/api/reaction":
+            return self.api_reaction(u)
 
         self.send_json(404, {"error": "Не найдено"})
 
@@ -548,6 +593,94 @@ class Handler(BaseHTTPRequestHandler):
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
         return self.send_json(200, {"user": user_json(u)})
 
+    # ---------- действия с сообщениями ----------
+
+    def _message_by_id(self, mid):
+        return row(MSG_SELECT + "WHERE m.id = ?", (mid,))
+
+    def _message_payload(self, mid, me):
+        m = self._message_by_id(mid)
+        rm = reactions_map([mid], me["id"])
+        return message_json(m, rm.get(mid)) if m else None
+
+    def api_message_edit(self, me):
+        d = self.json_body()
+        mid = int(d.get("id") or 0)
+        text = str(d.get("text") or "").strip()
+        m = self._message_by_id(mid)
+        if not m:
+            return self.send_json(404, {"error": "Сообщение не найдено"})
+        if m["user_id"] != me["id"]:
+            return self.send_json(403, {"error": "Можно изменять только свои сообщения"})
+        if m["kind"] != "text":
+            return self.send_json(400, {"error": "Изменять можно только текст"})
+        if m["deleted"]:
+            return self.send_json(400, {"error": "Сообщение удалено"})
+        if not text:
+            return self.send_json(400, {"error": "Пустое сообщение"})
+        if len(text) > 4000:
+            return self.send_json(400, {"error": "Слишком длинное сообщение"})
+        write("UPDATE messages SET text = ?, edited_at = ? WHERE id = ?", (text, now_ms(), mid))
+        return self.send_json(200, {"message": self._message_payload(mid, me)})
+
+    def api_message_delete(self, me):
+        d = self.json_body()
+        mid = int(d.get("id") or 0)
+        m = self._message_by_id(mid)
+        if not m:
+            return self.send_json(404, {"error": "Сообщение не найдено"})
+        if m["user_id"] != me["id"]:
+            return self.send_json(403, {"error": "Можно удалять только свои сообщения"})
+        write("UPDATE messages SET deleted = 1, text = NULL, media = NULL, edited_at = ? WHERE id = ?",
+              (now_ms(), mid))
+        write("DELETE FROM reactions WHERE message_id = ?", (mid,))
+        return self.send_json(200, {"message": self._message_payload(mid, me)})
+
+    def api_message_forward(self, me):
+        d = self.json_body()
+        mid = int(d.get("id") or 0)
+        cid = int(d.get("chat_id") or 0)
+        src = self._message_by_id(mid)
+        if not src or src["deleted"]:
+            return self.send_json(404, {"error": "Сообщение не найдено"})
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа к чату"})
+        new_id = write(
+            "INSERT INTO messages(chat_id, user_id, kind, text, media, duration, forwarded_from, created_at) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (cid, me["id"], src["kind"], src["text"], src["media"], src["duration"],
+             src["author"], now_ms()),
+        )
+        write(
+            "INSERT INTO reads(chat_id, user_id, last_id) VALUES(?,?,?) "
+            "ON CONFLICT(chat_id, user_id) DO UPDATE SET last_id = excluded.last_id",
+            (cid, me["id"], new_id),
+        )
+        return self.send_json(200, {"message": self._message_payload(new_id, me)})
+
+    def api_reaction(self, me):
+        d = self.json_body()
+        mid = int(d.get("message_id") or 0)
+        emoji = str(d.get("emoji") or "").strip()[:8]
+        m = self._message_by_id(mid)
+        if not m or m["deleted"]:
+            return self.send_json(404, {"error": "Сообщение не найдено"})
+        if not is_member(m["chat_id"], me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        if not emoji:
+            return self.send_json(400, {"error": "Не выбрана реакция"})
+        ex = row("SELECT emoji FROM reactions WHERE message_id = ? AND user_id = ?", (mid, me["id"]))
+        if ex and ex["emoji"] == emoji:
+            write("DELETE FROM reactions WHERE message_id = ? AND user_id = ?", (mid, me["id"]))
+        elif ex:
+            write("UPDATE reactions SET emoji = ? WHERE message_id = ? AND user_id = ?",
+                  (emoji, mid, me["id"]))
+        else:
+            write("INSERT INTO reactions(message_id, user_id, emoji, created_at) VALUES(?,?,?,?)",
+                  (mid, me["id"], emoji, now_ms()))
+        rm = reactions_map([mid], me["id"])
+        return self.send_json(200, {"message_id": mid, "reactions": rm.get(mid, [])})
+
     # ---------- сообщения ----------
 
     def api_messages(self, me, q):
@@ -562,8 +695,9 @@ class Handler(BaseHTTPRequestHandler):
             args.append(int(before))
         sql += " ORDER BY m.id DESC LIMIT 60"
         rs = rows(sql, args)[::-1]
+        rm = reactions_map([r["id"] for r in rs], me["id"])
         return self.send_json(200, {
-            "messages": [message_json(r) for r in rs],
+            "messages": [message_json(r, rm.get(r["id"])) for r in rs],
             "chat": chat_json(row("SELECT * FROM chats WHERE id = ?", (cid,)), me["id"]),
         })
 
@@ -660,8 +794,9 @@ class Handler(BaseHTTPRequestHandler):
                     (me["id"], after),
                 )
                 if msgs or time.time() >= deadline:
+                    rm = reactions_map([r["id"] for r in msgs], me["id"])
                     return self.send_json(200, {
-                        "messages": [message_json(r) for r in msgs],
+                        "messages": [message_json(r, rm.get(r["id"])) for r in msgs],
                         "chats": chat_list(me["id"]),
                         "now": now_ms(),
                     })

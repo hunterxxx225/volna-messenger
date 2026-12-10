@@ -99,8 +99,34 @@
       text: m.text,
       media: m.media_url || null,
       duration: m.duration,
-      ts: Date.parse(m.created_at)
+      ts: Date.parse(m.created_at),
+      edited: !!m.edited_at,
+      deleted: !!m.deleted,
+      forwarded: m.forwarded_from || null,
+      reactions: []
     };
+  }
+
+  async function attachReactions(list, meId) {
+    if (!list || !list.length) return list;
+    var ids = list.map(function (m) { return m.id; });
+    var res = await sb.from('message_reactions')
+      .select('message_id,user_id,emoji')
+      .in('message_id', ids);
+    if (res.error) return list;
+    var by = {};
+    (res.data || []).forEach(function (x) {
+      by[x.message_id] = by[x.message_id] || {};
+      var e = by[x.message_id][x.emoji] || { emoji: x.emoji, count: 0, me: false };
+      e.count++;
+      if (x.user_id === meId) e.me = true;
+      by[x.message_id][x.emoji] = e;
+    });
+    list.forEach(function (m) {
+      var map = by[m.id] || {};
+      m.reactions = Object.keys(map).map(function (k) { return map[k]; });
+    });
+    return list;
   }
 
   function rowChat(r) {
@@ -343,22 +369,28 @@
     };
   }
 
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
   async function apiDm(body) {
-    var res = await sb.rpc('create_dm', { other: body.user_id });
+    var other = String(body.user_id || '');
+    if (!UUID_RE.test(other)) fail('Не указан собеседник');
+    var res = await sb.rpc('create_dm', { other: other });
     if (res.error) fail(res.error.message);
     return { chat_id: res.data };
   }
 
   async function apiGroup(body) {
+    var members = (body.members || []).map(String).filter(function (m) { return UUID_RE.test(m); });
+    if (!members.length) fail('Выберите хотя бы одного участника');
     var res = await sb.rpc('create_group', {
       gtitle: body.title || 'Группа',
-      members: body.members || []
+      members: members
     });
     if (res.error) fail(res.error.message);
     return { chat_id: res.data };
   }
 
-  async function apiMessages(q) {
+  async function apiMessages(q, me) {
     var cid = q.get('chat_id');
     var before = q.get('before_id');
     var query = sb.from('messages').select(MSG).eq('chat_id', cid).order('id', { ascending: false }).limit(60);
@@ -366,6 +398,7 @@
     var res = await query;
     if (res.error) fail(res.error.message);
     var list = (res.data || []).slice().reverse().map(msgJson);
+    await attachReactions(list, me.id);
     return { messages: list, chat: await chatJsonById(cid) };
   }
 
@@ -467,13 +500,125 @@
     return { user: userJson(meCache) };
   }
 
-  async function loadNew(after) {
-    var res = await sb.from('messages').select(MSG).gt('id', after).order('id', { ascending: true }).limit(200);
-    if (res.error) fail(res.error.message);
-    return (res.data || []).map(msgJson);
+  // ---------- действия с сообщениями ----------
+
+  async function messageById(id, me) {
+    var r = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
+    if (r.error) fail(r.error.message);
+    if (!r.data) fail('Сообщение не найдено');
+    var m = msgJson(r.data);
+    await attachReactions([m], me.id);
+    return m;
   }
 
-  async function apiSync(after) {
+  function schemaHint(err) {
+    var m = String((err && err.message) || '');
+    if (/does not exist|schema cache|permission denied|0 rows|no rows/i.test(m)) {
+      fail('Нужна миграция Supabase: выполните supabase/migrations/003_messages.sql');
+    }
+    fail(m);
+  }
+
+  async function apiEdit(body, me) {
+    var id = Number(body.id);
+    var text = String(body.text || '').trim();
+    if (!id) fail('Сообщение не найдено');
+    if (!text) fail('Пустое сообщение');
+    var cur = await sb.from('messages').select('user_id,kind,deleted').eq('id', id).maybeSingle();
+    if (cur.error) fail(cur.error.message);
+    if (!cur.data) fail('Сообщение не найдено');
+    if (cur.data.user_id !== me.id) fail('Можно изменять только свои сообщения');
+    if (cur.data.kind !== 'text') fail('Изменять можно только текст');
+    if (cur.data.deleted) fail('Сообщение удалено');
+    var upd = await sb.from('messages')
+      .update({ text: text, edited_at: new Date().toISOString() })
+      .eq('id', id).select('id').single();
+    if (upd.error) schemaHint(upd.error);
+    return { message: await messageById(id, me) };
+  }
+
+  async function apiDeleteMessage(body, me) {
+    var id = Number(body.id);
+    if (!id) fail('Сообщение не найдено');
+    var cur = await sb.from('messages').select('user_id').eq('id', id).maybeSingle();
+    if (cur.error) fail(cur.error.message);
+    if (!cur.data) fail('Сообщение не найдено');
+    if (cur.data.user_id !== me.id) fail('Можно удалять только свои сообщения');
+    var upd = await sb.from('messages')
+      .update({ deleted: true, text: null, media_url: null })
+      .eq('id', id).select('id').single();
+    if (upd.error) schemaHint(upd.error);
+    await sb.from('message_reactions').delete().eq('message_id', id);
+    return { message: await messageById(id, me) };
+  }
+
+  async function apiForward(body, me) {
+    var id = Number(body.id);
+    var cid = String(body.chat_id || '');
+    var src = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
+    if (src.error) fail(src.error.message);
+    if (!src.data || src.data.deleted) fail('Сообщение не найдено');
+    var author = (src.data.profiles && src.data.profiles.display_name) || '';
+    var ins = await sb.from('messages').insert({
+      chat_id: cid,
+      user_id: me.id,
+      kind: src.data.kind,
+      text: src.data.text,
+      media_url: src.data.media_url,
+      duration: src.data.duration,
+      forwarded_from: author
+    }).select('id').single();
+    if (ins.error) schemaHint(ins.error);
+    await sb.from('reads').upsert(
+      { chat_id: cid, user_id: me.id, last_id: ins.data.id },
+      { onConflict: 'chat_id,user_id' }
+    );
+    return { message: await messageById(ins.data.id, me) };
+  }
+
+  async function apiReaction(body, me) {
+    var id = Number(body.message_id);
+    var emoji = String(body.emoji || '').trim().slice(0, 8);
+    if (!id) fail('Сообщение не найдено');
+    var cur = await sb.from('messages').select('deleted').eq('id', id).maybeSingle();
+    if (!cur.data || cur.data.deleted) fail('Сообщение не найдено');
+
+    var ex = await sb.from('message_reactions')
+      .select('emoji').eq('message_id', id).eq('user_id', me.id).maybeSingle();
+    if (ex.data && ex.data.emoji === emoji) {
+      await sb.from('message_reactions').delete().eq('message_id', id).eq('user_id', me.id);
+    } else if (ex.data) {
+      await sb.from('message_reactions').update({ emoji: emoji })
+        .eq('message_id', id).eq('user_id', me.id);
+    } else {
+      var ins = await sb.from('message_reactions').insert({ message_id: id, user_id: me.id, emoji: emoji });
+      if (ins.error) {
+        if (/relation .* does not exist|schema cache/i.test(ins.error.message)) {
+          fail('В базе нет реакций: выполните supabase/migrations/003_messages.sql');
+        }
+        fail(ins.error.message);
+      }
+    }
+
+    var r = await sb.from('message_reactions').select('emoji,user_id').eq('message_id', id);
+    var map = {};
+    (r.data || []).forEach(function (x) {
+      map[x.emoji] = map[x.emoji] || { emoji: x.emoji, count: 0, me: false };
+      map[x.emoji].count++;
+      if (x.user_id === me.id) map[x.emoji].me = true;
+    });
+    return { message_id: id, reactions: Object.keys(map).map(function (k) { return map[k]; }) };
+  }
+
+  async function loadNew(after, meId) {
+    var res = await sb.from('messages').select(MSG).gt('id', after).order('id', { ascending: true }).limit(200);
+    if (res.error) fail(res.error.message);
+    var list = (res.data || []).map(msgJson);
+    await attachReactions(list, meId);
+    return list;
+  }
+
+  async function apiSync(after, me) {
     // первый запрос после входа отдаём сразу, чтобы список чатов появился
     // без ожидания; дальше держим соединение до 20 секунд
     if (syncCalls++ === 0) {
@@ -485,7 +630,7 @@
     var chats = await loadChats();
 
     for (;;) {
-      var msgs = await loadNew(after);
+      var msgs = await loadNew(after, me.id);
       if (msgs.length) {
         return { messages: msgs, chats: await loadChats(), now: Date.now() };
       }
@@ -531,18 +676,22 @@
       throw e;
     }
 
-    if (p === '/api/sync') return apiSync(Number(q.get('after')) || 0);
+    if (p === '/api/sync') return apiSync(Number(q.get('after')) || 0, me);
     if (p === '/api/chats') return { chats: await loadChats() };
     if (p === '/api/users') return apiUsers(q);
     if (p === '/api/user') return apiUser(q);
     if (p === '/api/chats/dm' && method === 'POST') return apiDm(json || {});
     if (p === '/api/chats/group' && method === 'POST') return apiGroup(json || {});
-    if (p === '/api/messages' && method === 'GET') return apiMessages(q);
+    if (p === '/api/messages' && method === 'GET') return apiMessages(q, me);
     if (p === '/api/messages' && method === 'POST') return apiSend(json || {}, me);
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
     if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);
     if (p === '/api/profile' && method === 'POST') return apiProfile(json || {}, me);
+    if (p === '/api/message/edit' && method === 'POST') return apiEdit(json || {}, me);
+    if (p === '/api/message/delete' && method === 'POST') return apiDeleteMessage(json || {}, me);
+    if (p === '/api/message/forward' && method === 'POST') return apiForward(json || {}, me);
+    if (p === '/api/reaction' && method === 'POST') return apiReaction(json || {}, me);
 
     var nf = new Error('Не найдено');
     nf.status = 404;

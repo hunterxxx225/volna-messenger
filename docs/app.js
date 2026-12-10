@@ -99,9 +99,11 @@ function previewText(m){
   if(!m) return '';
   const own = m.user_id === me.id;
   const pre = own ? 'Вы: ' : '';
+  if(m.deleted) return pre + 'Сообщение удалено';
   if(m.kind === 'video_note') return pre + '🎬 Кружок';
   if(m.kind === 'photo') return pre + '📷 Фото';
   if(m.kind === 'file') return pre + '📎 Файл';
+  if(!m.text) return pre + 'Вложение';
   return pre + m.text;
 }
 
@@ -185,6 +187,7 @@ function enterApp(){
   $('#app').classList.remove('hidden');
   applyMe();
   syncLoop();
+  setInterval(refreshCurrentChat, 10000);
 }
 
 // ---------------- список чатов ----------------
@@ -274,8 +277,20 @@ function buildMessage(m, prevMsg){
   bubble.dataset.mid = m.id;
   bubble.dataset.own = own ? '1' : '0';
 
-  if(m.kind === 'text'){
+  const fwd = m.forwarded ? (() => {
+    const d = document.createElement('div');
+    d.className = 'fwd-label';
+    d.textContent = 'Переслано от ' + m.forwarded;
+    return d;
+  })() : null;
+
+  if(m.deleted){
+    bubble.className = 'bubble deleted';
+    bubble.textContent = 'Сообщение удалено';
+    bubble.append(stamp(m, own));
+  } else if(m.kind === 'text'){
     bubble.className = 'bubble';
+    if(fwd) bubble.append(fwd);
     const t = document.createElement('span');
     t.textContent = m.text;
     bubble.append(t);
@@ -285,6 +300,7 @@ function buildMessage(m, prevMsg){
     bubble.append(noteEl(m));
   } else if(m.kind === 'photo'){
     bubble.className = 'bubble media';
+    if(fwd) bubble.append(fwd);
     const img = document.createElement('img');
     img.className = 'photo';
     img.src = m.media;
@@ -300,11 +316,35 @@ function buildMessage(m, prevMsg){
     bubble.append(stamp(m, own));
   } else {
     bubble.className = 'bubble media';
+    if(fwd) bubble.append(fwd);
     const name = (m.text && m.text.trim()) ? m.text : ('file' + ((m.media || '').split('.').pop() || ''));
     bubble.append(fileChip(m.media, name));
     bubble.append(stamp(m, own));
   }
+
+  if(!m.deleted){
+    bubble.addEventListener('click', e => {
+      if(e.target.closest('a, img, video, .file-chip')) return;
+      e.stopPropagation();
+      openMsgMenu(m, bubble);
+    });
+  }
+
   col.append(bubble);
+
+  if(!m.deleted && m.reactions && m.reactions.length){
+    const rw = document.createElement('div');
+    rw.className = 'reactions';
+    m.reactions.forEach(r => {
+      const b = document.createElement('button');
+      b.className = 'react-chip' + (r.me ? ' mine' : '');
+      b.textContent = r.emoji + (r.count > 1 ? ' ' + r.count : '');
+      b.addEventListener('click', e => { e.stopPropagation(); toggleReaction(m, r.emoji); });
+      rw.append(b);
+    });
+    col.append(rw);
+  }
+
   row.append(col);
   return row;
 }
@@ -313,6 +353,12 @@ function stamp(m, own){
   const s = document.createElement('span');
   s.className = 'stamp';
   s.textContent = fmtClock(m.ts);
+  if(m.edited && !m.deleted){
+    const e = document.createElement('span');
+    e.className = 'edited-mark';
+    e.textContent = 'изм.';
+    s.append(e);
+  }
   if(own && current.type === 'dm'){
     const tick = document.createElement('span');
     tick.className = 'readtick';
@@ -499,6 +545,8 @@ function beep(){
 }
 
 async function openChat(id){
+  closeMsgMenu();
+  cancelEdit();
   try{
     const data = await api('/api/messages?chat_id=' + id);
     for(const m of data.messages) seen.add(m.id);
@@ -584,6 +632,17 @@ $('#btn-send').addEventListener('click', sendText);
 async function sendText(){
   const text = $('#input').value.trim();
   if(!text || !current) return;
+
+  if(editingId){
+    const id = editingId;
+    try{
+      const r = await api('/api/message/edit', { method: 'POST', body: { id, text } });
+      cancelEdit();
+      applyMessageUpdate(r.message);
+    }catch(e){ toast(e.message); }
+    return;
+  }
+
   $('#input').value = ''; autoGrow();
   try{
     const r = await api('/api/messages', { method: 'POST', body: { chat_id: current.id, text } });
@@ -650,8 +709,10 @@ $('#group-users').addEventListener('click', e => {
 $('#user-list').addEventListener('click', async e => {
   const r = e.target.closest('.user-item');
   if(!r) return;
+  const uid = r.dataset.id;
+  if(!uid){ toast('Не удалось определить пользователя'); return; }
   try{
-    const res = await api('/api/chats/dm', { method: 'POST', body: { user_id: +r.dataset.id } });
+    const res = await api('/api/chats/dm', { method: 'POST', body: { user_id: uid } });
     $('#new-chat').classList.add('hidden');
     const cs = await api('/api/chats');
     chats = cs.chats;
@@ -662,7 +723,7 @@ $('#user-list').addEventListener('click', async e => {
 
 $('#create-group').addEventListener('click', async () => {
   const title = $('#group-title').value.trim();
-  const members = [...grpSelected];
+  const members = [...grpSelected].filter(id => id && id !== 'null' && id !== 'undefined');
   if(!members.length){ toast('Выберите участников'); return; }
   try{
     const res = await api('/api/chats/group', { method: 'POST', body: { title, members } });
@@ -675,6 +736,7 @@ $('#create-group').addEventListener('click', async () => {
 });
 
 function userRow(u, multi, containerSel){
+  if(!u || !u.id) return;
   const el = document.createElement('div');
   el.className = 'user-item' + (multi && grpSelected.has(u.id) ? ' selected' : '');
   el.dataset.id = u.id;
@@ -956,6 +1018,161 @@ $('#settings-server').addEventListener('click', () => {
   closeModal('settings');
   if(window.__volnaSetup) window.__volnaSetup('');
 });
+
+// ---------------- действия с сообщениями ----------------
+
+const MENU_EMOJI = ['❤️', '😂', '👍', '🔥', '😮', '😢'];
+let menuMsg = null;
+let editingId = null;
+
+function closeMsgMenu(){
+  $('#msg-menu').classList.add('hidden');
+  menuMsg = null;
+}
+
+function openMsgMenu(m, anchor){
+  menuMsg = m;
+  const menu = $('#msg-menu');
+  const row = $('#menu-emojis');
+  row.innerHTML = '';
+  MENU_EMOJI.forEach(em => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'emoji-btn';
+    b.textContent = em;
+    b.onclick = e => { e.stopPropagation(); toggleReaction(m, em); closeMsgMenu(); };
+    row.append(b);
+  });
+
+  const own = m.user_id === me.id;
+  menu.querySelector('[data-act="edit"]').classList.toggle('hidden', !own || m.kind !== 'text' || !!m.deleted);
+  menu.querySelector('[data-act="delete"]').classList.toggle('hidden', !own || !!m.deleted);
+  menu.querySelector('[data-act="forward"]').classList.toggle('hidden', !!m.deleted);
+
+  menu.classList.remove('hidden');
+  if(window.innerWidth > 780){
+    const r = anchor.getBoundingClientRect();
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    const left = Math.min(window.innerWidth - mw - 10, Math.max(10, r.left + r.width / 2 - mw / 2));
+    let top = r.top - mh - 8;
+    if(top < 10) top = r.bottom + 8;
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+  }
+}
+
+$('#msg-menu').addEventListener('click', e => {
+  e.stopPropagation();
+  const act = e.target.closest('[data-act]');
+  if(!act || !menuMsg) return;
+  const m = menuMsg;
+  const a = act.dataset.act;
+  closeMsgMenu();
+  if(a === 'edit') startEdit(m);
+  if(a === 'delete') deleteMessage(m);
+  if(a === 'forward') openForward(m);
+});
+
+document.addEventListener('click', e => {
+  const menu = $('#msg-menu');
+  if(menu && !menu.classList.contains('hidden') && !e.target.closest('#msg-menu')) closeMsgMenu();
+});
+
+async function toggleReaction(m, emoji){
+  try{
+    const r = await api('/api/reaction', { method: 'POST', body: { message_id: m.id, emoji } });
+    const list = messages[m.chat_id] || [];
+    const item = list.find(x => x.id === m.id);
+    if(item) item.reactions = r.reactions || [];
+    renderPreserve();
+  }catch(e){ toast(e.message); }
+}
+
+function renderPreserve(){
+  if(!current) return;
+  const el = $('#messages');
+  const st = el.scrollTop;
+  const near = nearBottom();
+  renderMessages();
+  if(!near) el.scrollTop = st;
+}
+
+async function refreshCurrentChat(){
+  if(!current) return;
+  try{
+    const data = await api('/api/messages?chat_id=' + current.id);
+    const fresh = data.messages || [];
+    const sig = list => JSON.stringify(list.map(x => [x.id, x.text, x.edited, x.deleted, x.reactions]));
+    if(sig(messages[current.id] || []) === sig(fresh)) return;
+    messages[current.id] = fresh;
+    fresh.forEach(m => seen.add(m.id));
+    renderPreserve();
+  }catch(e){}
+}
+
+function startEdit(m){
+  editingId = m.id;
+  const input = $('#input');
+  input.value = m.text || '';
+  autoGrow();
+  $('#edit-bar').classList.remove('hidden');
+  input.focus();
+}
+
+function cancelEdit(){
+  editingId = null;
+  $('#edit-bar').classList.add('hidden');
+  $('#input').value = '';
+  autoGrow();
+}
+
+$('#edit-cancel').addEventListener('click', cancelEdit);
+
+async function deleteMessage(m){
+  if(!window.confirm('Удалить сообщение?')) return;
+  try{
+    const r = await api('/api/message/delete', { method: 'POST', body: { id: m.id } });
+    applyMessageUpdate(r.message);
+  }catch(e){ toast(e.message); }
+}
+
+function applyMessageUpdate(updated){
+  if(!updated) return;
+  const list = messages[updated.chat_id] || [];
+  const i = list.findIndex(x => x.id === updated.id);
+  if(i >= 0) list[i] = updated;
+  renderPreserve();
+}
+
+function openForward(m){
+  const list = $('#forward-list');
+  list.innerHTML = '';
+  if(!chats.length){
+    list.innerHTML = '<div class="muted" style="padding:12px">Нет чатов</div>';
+  }
+  chats.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'user-item';
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    setAvatar(av, c.color, c.title, c.avatar);
+    const body = document.createElement('div');
+    body.className = 'chat-body';
+    body.innerHTML = '<div class="un"></div><div class="uh"></div>';
+    body.querySelector('.un').textContent = c.title;
+    body.querySelector('.uh').textContent = c.type === 'dm' ? 'личный чат' : c.members + ' участников';
+    el.append(av, body);
+    el.onclick = async () => {
+      closeModal('forward');
+      try{
+        await api('/api/message/forward', { method: 'POST', body: { id: m.id, chat_id: c.id } });
+        toast('Переслано в «' + c.title + '»');
+      }catch(e){ toast(e.message); }
+    };
+    list.append(el);
+  });
+  $('#forward').classList.remove('hidden');
+}
 
 // ---------------- навигация ----------------
 
