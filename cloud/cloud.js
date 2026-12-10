@@ -504,7 +504,7 @@
 
   async function messageById(id, me) {
     var r = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
-    if (r.error) fail(r.error.message);
+    if (r.error) schemaHint(r.error);
     if (!r.data) fail('Сообщение не найдено');
     var m = msgJson(r.data);
     await attachReactions([m], me.id);
@@ -525,7 +525,7 @@
     if (!id) fail('Сообщение не найдено');
     if (!text) fail('Пустое сообщение');
     var cur = await sb.from('messages').select('user_id,kind,deleted').eq('id', id).maybeSingle();
-    if (cur.error) fail(cur.error.message);
+    if (cur.error) schemaHint(cur.error);
     if (!cur.data) fail('Сообщение не найдено');
     if (cur.data.user_id !== me.id) fail('Можно изменять только свои сообщения');
     if (cur.data.kind !== 'text') fail('Изменять можно только текст');
@@ -541,7 +541,7 @@
     var id = Number(body.id);
     if (!id) fail('Сообщение не найдено');
     var cur = await sb.from('messages').select('user_id').eq('id', id).maybeSingle();
-    if (cur.error) fail(cur.error.message);
+    if (cur.error) schemaHint(cur.error);
     if (!cur.data) fail('Сообщение не найдено');
     if (cur.data.user_id !== me.id) fail('Можно удалять только свои сообщения');
     var upd = await sb.from('messages')
@@ -556,7 +556,7 @@
     var id = Number(body.id);
     var cid = String(body.chat_id || '');
     var src = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
-    if (src.error) fail(src.error.message);
+    if (src.error) schemaHint(src.error);
     if (!src.data || src.data.deleted) fail('Сообщение не найдено');
     var author = (src.data.profiles && src.data.profiles.display_name) || '';
     var ins = await sb.from('messages').insert({
