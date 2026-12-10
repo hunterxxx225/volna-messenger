@@ -85,3 +85,7 @@ if ($LASTEXITCODE -ne 0) { throw "apksigner sign упал" }
 Write-Host ""
 Write-Host "Готово: $final" -ForegroundColor Green
 Write-Host ("Размер: {0:N1} МБ" -f ((Get-Item $final).Length / 1MB))
+
+# копия в корень проекта — так APK видно сразу в репозитории на GitHub
+Copy-Item $final (Join-Path (Split-Path $root -Parent) "Volna.apk") -Force
+Write-Host "Копия: $(Join-Path (Split-Path $root -Parent) 'Volna.apk')"

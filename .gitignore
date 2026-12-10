@@ -11,3 +11,5 @@ android/build/
 .multitool/
 *.pyc
 __pycache__/
+
+messenger/tools/
