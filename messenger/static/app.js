@@ -1138,10 +1138,16 @@ async function deleteMessage(m){
 
 function applyMessageUpdate(updated){
   if(!updated) return;
-  const list = messages[updated.chat_id] || [];
-  const i = list.findIndex(x => x.id === updated.id);
-  if(i >= 0) list[i] = updated;
-  renderPreserve();
+  const list = messages[updated.chat_id];
+  if(list){
+    const i = list.findIndex(x => x.id === updated.id);
+    if(i >= 0) list[i] = updated;
+  }
+  if(current && current.id === updated.chat_id){
+    renderPreserve();
+  } else if(current && !list){
+    refreshCurrentChat();
+  }
 }
 
 function openForward(m){
