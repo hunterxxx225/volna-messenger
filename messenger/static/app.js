@@ -1356,6 +1356,7 @@ function callTransportSend(to, payload){
 function handleCallPayload(payload){
   if(!me || !payload || payload.from === me.id) return;
   if(payload.type === 'offer'){
+    window.__dbg_offers = (window.__dbg_offers || 0) + 1;
     if(call && call.state === 'active'){
       callTransportSend(payload.from, { type: 'decline' }).catch(() => {});
       return;
@@ -1636,7 +1637,7 @@ function vibrate(pattern){
 }
 
 $('#btn-voice').addEventListener('click', startCall);
-$('#call-end').addEventListener('click', () => endCall(''));
+$('#call-end').addEventListener('click', () => { window.__dbg_clk = (window.__dbg_clk || 0) + 1; endCall(''); });
 function showIncomingActions(show){
   $('#call-incoming').classList.toggle('hidden', !show);
 }
