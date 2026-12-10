@@ -247,10 +247,7 @@
 
   async function storageExtras(uid) {
     try {
-      var list = await sb.storage.from('media').list('profiles/' + uid, {
-        limit: 20,
-        sortBy: { column: 'created_at', order: 'desc' }
-      });
+      var list = await sb.storage.from('media').list('profiles/' + uid, { limit: 50 });
       if (list.error || !list.data || !list.data.length) return {};
       // имена файлов — это отметки времени, сортируем сами: свежий сверху
       var files = list.data.slice().sort(function (a, b) {
