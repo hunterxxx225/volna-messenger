@@ -16,6 +16,21 @@
     else document.addEventListener('DOMContentLoaded', paint);
   }
 
+  // Секретный ключ (sb_secret_...) обходит RLS и не должен попадать в браузер.
+  if (String(cfg.key || '').indexOf('sb_secret_') === 0) {
+    console.error('В config.js лежит секретный ключ Supabase. Нужен publishable/anon.');
+    function paintSecret() {
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#3b1f26;' +
+        'color:#ffd0d0;font:14px/1.4 sans-serif;padding:10px 14px;text-align:center';
+      box.textContent = 'В config.js указан секретный ключ. Нужен публичный (publishable / anon) — иначе данные доступны всем.';
+      document.body.appendChild(box);
+    }
+    if (document.body) paintSecret();
+    else document.addEventListener('DOMContentLoaded', paintSecret);
+    return;
+  }
+
   if (!cfg.url || !cfg.key || !window.supabase) {
     console.warn('Supabase не настроен: заполните cloud/config.js');
     notConfigured();

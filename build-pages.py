@@ -23,6 +23,15 @@ TAGS = ('    <script src="supabase.js"></script>\n'
 
 
 def main():
+    cfg_path = os.path.join(CLOUD, "config.js")
+    with open(cfg_path, encoding="utf-8") as f:
+        cfg_text = f.read()
+    if "sb_secret_" in cfg_text:
+        raise SystemExit(
+            "В cloud/config.js лежит секретный ключ Supabase (sb_secret_...).\n"
+            "Он обходит RLS и не должен попадать в публичный сайт — нужен publishable/anon."
+        )
+
     if os.path.isdir(DOCS):
         shutil.rmtree(DOCS)
     shutil.copytree(STATIC, DOCS)
