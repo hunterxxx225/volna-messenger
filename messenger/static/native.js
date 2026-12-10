@@ -67,12 +67,41 @@
       });
     }).then(function (r) {
       if (!r.status) {
-        showSetup(N.base() ? 'Сервер не отвечает. Проверьте адрес и Wi-Fi.' : '');
+        if (N.base()) showOffline(); else showSetup('');
         throw new Error('Сервер недоступен');
       }
+      hideOffline();
       return new Response(r.bytes.length ? r.bytes : null, { status: r.status });
     });
   };
+
+  // ---------- баннер «нет связи» ----------
+  function showOffline() {
+    if (document.getElementById('volna-offline')) return;
+    var el = document.createElement('div');
+    el.id = 'volna-offline';
+    el.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:9998;background:#3b1f26;' +
+      'color:#ffd0d0;border-radius:12px;padding:10px 12px;font:14px/1.35 sans-serif;display:flex;' +
+      'gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.45)';
+    var txt = document.createElement('div');
+    txt.style.cssText = 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis';
+    txt.textContent = 'Нет связи с сервером' + (N.base() ? ' · ' + N.base().replace(/^https?:\/\//, '') : '');
+    var retry = document.createElement('button');
+    retry.textContent = 'Повторить';
+    retry.style.cssText = 'background:#2b5278;border:0;border-radius:8px;color:#fff;padding:7px 10px;font-size:13px';
+    retry.onclick = function () { el.remove(); location.reload(); };
+    var change = document.createElement('button');
+    change.textContent = 'Адрес';
+    change.style.cssText = 'background:transparent;border:1px solid #b56;border-radius:8px;color:#ffd0d0;padding:6px 10px;font-size:13px';
+    change.onclick = function () { el.remove(); showSetup(''); };
+    el.append(txt, retry, change);
+    document.body.appendChild(el);
+  }
+
+  function hideOffline() {
+    var e = document.getElementById('volna-offline');
+    if (e) e.remove();
+  }
 
   // ---------- экран настройки адреса сервера ----------
   function showSetup(message) {
@@ -89,7 +118,7 @@
       '<div style="color:#7d8e9e;font-size:13px;text-align:center;max-width:320px">' +
       'Введите адрес, который показывает окно сервера «Волна» на компьютере. ' +
       'Телефон и компьютер должны быть в одной Wi-Fi сети.</div>' +
-      '<input id="volna-addr" placeholder="192.168.1.50:8765" ' +
+      '<input id="volna-addr" placeholder="192.168.1.50:8765 или https://…" ' +
       'style="width:100%;max-width:320px;background:#17212b;border:1px solid #2b5278;border-radius:10px;' +
       'padding:12px;color:#e9edf1;font-size:15px;text-align:center">' +
       '<button id="volna-save" style="width:100%;max-width:320px;background:#2b5278;border:0;border-radius:10px;' +
@@ -118,6 +147,14 @@
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') box.querySelector('#volna-save').click();
     });
+    if (N.base()) {
+      var cancel = document.createElement('button');
+      cancel.textContent = 'Отмена';
+      cancel.style.cssText = 'width:100%;max-width:320px;background:transparent;border:0;' +
+        'color:#7d8e9e;padding:10px;font-size:14px';
+      cancel.onclick = function () { box.remove(); };
+      box.appendChild(cancel);
+    }
   }
 
   window.__volnaSetup = showSetup;

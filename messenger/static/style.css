@@ -12,7 +12,7 @@
   --accent:#5288c1;
   --line:#101a24;
 }
-html,body{height:100%}
+html,body{height:100%;max-width:100%;overflow:hidden;overscroll-behavior:none}
 body{
   margin:0;
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -20,6 +20,8 @@ body{
   color:var(--text);
   overflow:hidden;
   overscroll-behavior:none;
+  overscroll-behavior-x:none;
+  touch-action:pan-y;
   -webkit-font-smoothing:antialiased;
   -webkit-tap-highlight-color:transparent;
 }
@@ -76,9 +78,14 @@ input,textarea{font-family:inherit;color:var(--text);background:none;border:0;ou
   margin-top:14px;background:#3b1f26;color:#ffb3b3;
   border-radius:10px;padding:10px 12px;font-size:13px;
 }
+.remember{
+  flex-direction:row !important;align-items:center;gap:8px !important;
+  font-size:13px;color:var(--muted);cursor:pointer;user-select:none;margin-top:2px;
+}
+.remember input{width:16px;height:16px;accent-color:#5288c1;margin:0}
 
 /* ---------- КАРКАС ---------- */
-.app{height:100%;display:flex}
+.app{position:fixed;inset:0;display:flex;overflow:hidden;width:100%;height:100%}
 .sidebar{
   width:330px;min-width:330px;height:100%;
   background:var(--panel);display:flex;flex-direction:column;
@@ -338,6 +345,16 @@ input,textarea{font-family:inherit;color:var(--text);background:none;border:0;ou
   .composer{padding:8px 10px 12px}
   .auth-card{padding:22px 18px 24px}
 }
+
+/* ---------- без горизонтального «уползания» ---------- */
+.messages,.chat-list,.user-list,.modal-card{
+  overscroll-behavior:contain;
+  overscroll-behavior-x:none;
+  touch-action:pan-y;
+}
+.auth{overflow-y:auto;overscroll-behavior:contain}
+.msg-row,.bubble,.chat-item,.side-foot,.chat-head{max-width:100%}
+img,video{max-width:100%}
 
 /* ---------- УСТАНОВЛЕННОЕ ПРИЛОЖЕНИЕ / ВЫРЕЗ ЭКРАНА ---------- */
 #btn-install{background:#22405c;color:#cfe6ff;white-space:nowrap}

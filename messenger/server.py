@@ -24,8 +24,9 @@ from urllib.parse import unquote, urlparse, parse_qs
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
-UPLOADS = os.path.join(BASE, "uploads")
-DB_PATH = os.path.join(BASE, "data.db")
+DATA_DIR = os.environ.get("VOLNA_DATA", BASE)
+UPLOADS = os.path.join(DATA_DIR, "uploads")
+DB_PATH = os.path.join(DATA_DIR, "data.db")
 
 os.makedirs(UPLOADS, exist_ok=True)
 
@@ -719,7 +720,7 @@ def local_ips():
 
 def main():
     ap = argparse.ArgumentParser(description="Волна — мессенджер для своих")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
     ap.add_argument("--host", default="0.0.0.0")
     args = ap.parse_args()
 

@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: volna
+    runtime: python
+    plan: free
+    rootDir: messenger
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py --host 0.0.0.0
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+    healthCheckPath: /

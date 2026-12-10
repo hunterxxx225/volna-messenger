@@ -71,6 +71,29 @@ function previewText(m){
 
 // ---------------- авторизация ----------------
 
+const CREDS_KEY = 'volna.creds';
+const USER_KEY = 'volna.user';
+
+function encCreds(o){
+  return btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+}
+function decCreds(s){
+  try { return JSON.parse(decodeURIComponent(escape(atob(s)))); } catch(e){ return null; }
+}
+function savedCreds(){
+  try { return decCreds(localStorage.getItem(CREDS_KEY) || ''); } catch(e){ return null; }
+}
+function rememberCreds(username, password, on){
+  try {
+    localStorage.setItem(USER_KEY, username);
+    if(on) localStorage.setItem(CREDS_KEY, encCreds({ u: username, p: password }));
+    else localStorage.removeItem(CREDS_KEY);
+  } catch(e){}
+}
+function forgetCreds(){
+  try { localStorage.removeItem(CREDS_KEY); } catch(e){}
+}
+
 $('.tabs').addEventListener('click', e => {
   const b = e.target.closest('.tab');
   if(!b) return;
@@ -93,6 +116,11 @@ async function submitForm(form){
   try{
     const r = await api(form.id === 'form-register' ? '/api/register' : '/api/login', { method: 'POST', body: data });
     me = r.user;
+    if(form.id === 'form-login'){
+      rememberCreds(data.username, data.password, $('#remember').checked);
+    } else {
+      rememberCreds(data.username, data.password, true);
+    }
     enterApp();
   }catch(e){
     const el = $('#auth-error');
@@ -104,6 +132,7 @@ $('#form-login').addEventListener('submit', e => { e.preventDefault(); submitFor
 $('#form-register').addEventListener('submit', e => { e.preventDefault(); submitForm(e.target); });
 
 $('#btn-logout').addEventListener('click', async () => {
+  forgetCreds();
   try{ await fetch('/api/logout', { method: 'POST' }); }catch(e){}
   location.reload();
 });
@@ -760,6 +789,25 @@ if('serviceWorker' in navigator && window.isSecureContext && !window.__volnaNoSW
 (async function boot(){
   try{
     const r = await api('/api/me');
-    if(r.user){ me = r.user; enterApp(); }
+    if(r.user){ me = r.user; enterApp(); return; }
   }catch(e){}
+
+  let lastUser = null;
+  try { lastUser = localStorage.getItem(USER_KEY); } catch(e){}
+  if(lastUser) $('#form-login').username.value = lastUser;
+
+  const c = savedCreds();
+  if(!c) return;
+
+  $('#form-login').username.value = c.u;
+  $('#form-login').password.value = c.p;
+  try{
+    const r = await api('/api/login', { method: 'POST', body: { username: c.u, password: c.p } });
+    me = r.user;
+    enterApp();
+  }catch(e){
+    const el = $('#auth-error');
+    el.textContent = 'Сохранённый пароль не подошёл — войдите заново';
+    el.classList.remove('hidden');
+  }
 })();
