@@ -386,7 +386,8 @@
       return { messages: [], chats: await loadChats(), now: Date.now() };
     }
 
-    var deadline = Date.now() + 20000;
+    // держим недолго: чтение/«печатает» должны появляться за секунды
+    var deadline = Date.now() + 8000;
     var chats = await loadChats();
 
     for (;;) {
