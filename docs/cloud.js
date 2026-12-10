@@ -357,10 +357,10 @@
     if (fn) fn(msgs || []);
   }
 
-  function setupRealtime() {
+  async function setupRealtime() {
     try {
       if (rtChannel) { rtChannel.unsubscribe(); rtChannel = null; }
-      var s = sb.auth.getSession();
+      var s = await sb.auth.getSession();
       var uid = s && s.data && s.data.session && s.data.session.user && s.data.session.user.id;
       if (!uid) return;
       var chan = sb.channel('rt-msgs-' + uid, { config: { broadcast: { self: false }, presence: { key: uid } } });
