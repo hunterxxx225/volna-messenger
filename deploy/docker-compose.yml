@@ -1,0 +1,32 @@
+services:
+  volna:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      VOLNA_DATA: /data
+    volumes:
+      - volna-data:/data
+    restart: unless-stopped
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Укажите DOMAIN, например 203.0.113.10.nip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - volna
+
+volumes:
+  volna-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy volna:8000 {
+		# длинный опрос не буферизуем
+		flush_interval -1
+	}
+}
