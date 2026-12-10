@@ -100,10 +100,18 @@
     input.value = (N.base() || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
     box.querySelector('#volna-err').textContent = message || '';
     box.querySelector('#volna-save').onclick = function () {
-      var v = input.value.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
-      if (!v) return;
-      if (!/:\d+$/.test(v)) v += ':8765';
-      N.setBase('http://' + v);
+      var raw = input.value.trim().replace(/\/+$/, '');
+      if (!raw) return;
+      var base;
+      if (/^https?:\/\//i.test(raw)) {
+        base = raw;
+        if (/^http:\/\//i.test(raw) && !/:\d+$/.test(raw.slice(7))) base = raw + ':8765';
+      } else if (/^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(raw)) {
+        base = 'http://' + (/:\d+$/.test(raw) ? raw : raw + ':8765');
+      } else {
+        base = 'https://' + raw;
+      }
+      N.setBase(base);
       if (window.__volnaReload) window.__volnaReload();
       else location.reload();
     };
