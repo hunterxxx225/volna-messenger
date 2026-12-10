@@ -98,7 +98,8 @@
       name: p.display_name,
       color: p.color,
       bio: p.bio || '',
-      avatar: p.avatar || ''
+      avatar: p.avatar || '',
+      avatar_url: p.avatar_url || ''
     } : null;
   }
 
@@ -204,6 +205,7 @@
         c.peer_id = p.id;
         c.peer_username = p.username;
         c.avatar = p.avatar || '';
+        c.avatar_url = p.avatar_url || '';
         c.bio = p.bio || '';
       } else {
         c.title = c.title || 'Чат';
@@ -494,7 +496,12 @@
     if (!name || name.length > 40) fail('Имя: от 1 до 40 символов');
 
     var upd = await sb.from('profiles')
-      .update({ display_name: name, bio: bio || null, avatar: avatar || null })
+      .update({
+        display_name: name,
+        bio: bio || null,
+        avatar: avatar || null,
+        avatar_url: body.remove_avatar ? null : undefined
+      })
       .eq('id', me.id)
       .select('*')
       .single();
@@ -517,7 +524,36 @@
     return { user: userJson(meCache) };
   }
 
-  // ---------- действия с сообщениями ----------
+  async function apiAvatar(file, me) {
+    if (!file) fail('Пустой файл');
+    var type = String(file.type || '').split(';')[0];
+    var EXT = {
+      'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif',
+      'video/webm': '.webm', 'video/mp4': '.mp4'
+    };
+    var ext = EXT[type];
+    if (!ext) fail('Нужно фото или короткое видео');
+
+    var path = 'avatars/' + me.id + '/' + Date.now() + ext;
+    var up = await sb.storage.from('media').upload(path, file, { contentType: type, upsert: false });
+    if (up.error) fail('Не удалось загрузить: ' + up.error.message);
+
+    var url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    var upd = await sb.from('profiles')
+      .update({ avatar_url: url })
+      .eq('id', me.id)
+      .select('*')
+      .single();
+    if (upd.error) {
+      if (/does not exist|schema cache|could not find|0 rows|no rows/i.test(upd.error.message)) {
+        fail('Нужна миграция Supabase: выполните supabase/migrations/004_avatar_media.sql');
+      }
+      fail(upd.error.message);
+    }
+    meCache = upd.data;
+    peerCache = {};
+    return { user: userJson(meCache) };
+  }
 
   async function messageById(id, me) {
     var r = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
@@ -708,6 +744,7 @@
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
     if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);
     if (p === '/api/profile' && method === 'POST') return apiProfile(json || {}, me);
+    if (p === '/api/avatar' && method === 'POST') return apiAvatar(rawBody, me);
     if (p === '/api/message/edit' && method === 'POST') return apiEdit(json || {}, me);
     if (p === '/api/message/delete' && method === 'POST') return apiDeleteMessage(json || {}, me);
     if (p === '/api/message/forward' && method === 'POST') return apiForward(json || {}, me);

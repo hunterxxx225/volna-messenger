@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Волна">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=fe22e20d">
+<link rel="stylesheet" href="style.css?v=7732d732">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%232b5278'/><path d='M25 38h50M25 50h50M25 62h32' stroke='white' stroke-width='7' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -132,8 +132,14 @@
       <div id="edit-avatar" class="avatar big" style="margin:0 auto 12px"></div>
       <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
       <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
-      <div class="muted" style="margin:2px 0 6px">Аватарка</div>
+      <div class="muted" style="margin:2px 0 6px">Аватарка: фото, короткое видео или эмодзи</div>
       <div id="avatar-grid" class="avatar-grid"></div>
+      <div class="avatar-actions">
+        <button id="avatar-photo" class="ghost-btn" type="button">Фото</button>
+        <button id="avatar-video" class="ghost-btn" type="button">Видео</button>
+        <button id="avatar-remove" class="ghost-btn" type="button">Убрать</button>
+      </div>
+      <input id="avatar-file" type="file" accept="image/*" hidden>
       <div class="profile-actions">
         <button id="save-profile" class="primary small">Сохранить</button>
         <button id="cancel-edit" class="ghost-btn">Отмена</button>
@@ -232,10 +238,10 @@
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=fe22e20d"></script>
-    <script src="config.js?v=fe22e20d"></script>
-    <script src="cloud.js?v=fe22e20d"></script>
-<script src="native.js?v=fe22e20d"></script>
-<script src="app.js?v=fe22e20d"></script>
+    <script src="supabase.js?v=7732d732"></script>
+    <script src="config.js?v=7732d732"></script>
+    <script src="cloud.js?v=7732d732"></script>
+<script src="native.js?v=7732d732"></script>
+<script src="app.js?v=7732d732"></script>
 </body>
 </html>

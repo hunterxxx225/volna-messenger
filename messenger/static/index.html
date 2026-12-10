@@ -132,8 +132,14 @@
       <div id="edit-avatar" class="avatar big" style="margin:0 auto 12px"></div>
       <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
       <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
-      <div class="muted" style="margin:2px 0 6px">Аватарка</div>
+      <div class="muted" style="margin:2px 0 6px">Аватарка: фото, короткое видео или эмодзи</div>
       <div id="avatar-grid" class="avatar-grid"></div>
+      <div class="avatar-actions">
+        <button id="avatar-photo" class="ghost-btn" type="button">Фото</button>
+        <button id="avatar-video" class="ghost-btn" type="button">Видео</button>
+        <button id="avatar-remove" class="ghost-btn" type="button">Убрать</button>
+      </div>
+      <input id="avatar-file" type="file" accept="image/*" hidden>
       <div class="profile-actions">
         <button id="save-profile" class="primary small">Сохранить</button>
         <button id="cancel-edit" class="ghost-btn">Отмена</button>

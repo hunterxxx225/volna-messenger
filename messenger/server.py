@@ -104,6 +104,7 @@ def init_db():
         # мягкие миграции: добавляем поля профиля, если их ещё нет
         for stmt in ("ALTER TABLE users ADD COLUMN bio TEXT",
                      "ALTER TABLE users ADD COLUMN avatar TEXT",
+                     "ALTER TABLE users ADD COLUMN avatar_url TEXT",
                      "ALTER TABLE messages ADD COLUMN edited_at INTEGER",
                      "ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN forwarded_from TEXT"):
@@ -158,6 +159,7 @@ def user_json(r):
         "color": r["color"],
         "bio": r["bio"] if "bio" in r.keys() else None,
         "avatar": r["avatar"] if "avatar" in r.keys() else None,
+        "avatar_url": r["avatar_url"] if "avatar_url" in r.keys() else None,
     }
 
 
@@ -230,13 +232,14 @@ def typing_names(chat_id, me):
 def chat_json(c, me):
     cid = c["id"]
     title, color, peer_id, peer_username, peer_last_read = c["title"] or "Чат", "#65aadd", None, None, 0
-    avatar, bio = None, None
+    avatar, avatar_url, bio = None, None, None
     if c["type"] == "dm":
         peer = other_member(cid, me)
         if peer:
             title, color, peer_id = peer["display_name"], peer["color"], peer["id"]
             peer_username = peer["username"]
             avatar = peer["avatar"] if "avatar" in peer.keys() else None
+            avatar_url = peer["avatar_url"] if "avatar_url" in peer.keys() else None
             bio = peer["bio"] if "bio" in peer.keys() else None
             pr = row("SELECT last_id FROM reads WHERE chat_id = ? AND user_id = ?", (cid, peer_id))
             peer_last_read = pr["last_id"] if pr else 0
@@ -256,6 +259,7 @@ def chat_json(c, me):
         "peer_id": peer_id,
         "peer_username": peer_username,
         "avatar": avatar,
+        "avatar_url": avatar_url,
         "bio": bio,
         "members": members,
         "unread": unread,
@@ -439,6 +443,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_typing(u)
         if path == "/api/profile":
             return self.api_profile(u)
+        if path == "/api/avatar":
+            return self.api_avatar(u)
         if path == "/api/message/edit":
             return self.api_message_edit(u)
         if path == "/api/message/delete":
@@ -590,6 +596,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "Имя: от 1 до 40 символов"})
         write("UPDATE users SET display_name = ?, bio = ?, avatar = ? WHERE id = ?",
               (name, bio or None, avatar or None, me["id"]))
+        if d.get("remove_avatar"):
+            write("UPDATE users SET avatar_url = NULL WHERE id = ?", (me["id"],))
+        u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
+        return self.send_json(200, {"user": user_json(u)})
+
+    def api_avatar(self, me):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return self.send_json(400, {"error": "Пустой файл"})
+        if length > 20 * 1024 * 1024:
+            self.close_connection = True
+            return self.send_json(413, {"error": "Файл больше 20 МБ"})
+        ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
+        ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+               "image/gif": ".gif", "video/webm": ".webm", "video/mp4": ".mp4"}.get(ctype)
+        if not ext:
+            return self.send_json(400, {"error": "Нужно фото или короткое видео"})
+        name = "avatar_%d_%s%s" % (me["id"], secrets.token_hex(6), ext)
+        path = os.path.join(UPLOADS, name)
+        remaining = length
+        with open(path, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(262144, remaining))
+                if not chunk:
+                    break
+                f.write(chunk)
+                remaining -= len(chunk)
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            return self.send_json(400, {"error": "Не удалось загрузить файл"})
+        write("UPDATE users SET avatar_url = ? WHERE id = ?", ("/media/" + name, me["id"]))
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
         return self.send_json(200, {"user": user_json(u)})
 
