@@ -194,6 +194,11 @@
           peerCache[row.chat_id] = p;
         });
       }
+      // добираем аватарку-медиа и описание из резервного JSON, если колонок нет
+      var pKeys = Object.keys(peerCache);
+      for (var pi = 0; pi < pKeys.length; pi++) {
+        peerCache[pKeys[pi]] = await enrich(peerCache[pKeys[pi]]);
+      }
     }
 
     chats.forEach(function (c) {
@@ -258,9 +263,9 @@
     }
   }
 
-  async function saveExtras(uid, bio, avatar) {
+  async function saveExtras(uid, data) {
     var path = 'profiles/' + uid + '/' + Date.now() + '.json';
-    var blob = new Blob([JSON.stringify({ bio: bio, avatar: avatar })], { type: 'application/json' });
+    var blob = new Blob([JSON.stringify(data || {})], { type: 'application/json' });
     var up = await sb.storage.from('media').upload(path, blob, {
       contentType: 'application/json',
       upsert: false
@@ -270,10 +275,13 @@
 
   async function enrich(p) {
     if (!p) return p;
-    if (hasProfileColumns(p)) return p;
     if (!extrasCache[p.id]) extrasCache[p.id] = await storageExtras(p.id);
     var ex = extrasCache[p.id] || {};
-    return Object.assign({}, p, { bio: ex.bio || '', avatar: ex.avatar || '' });
+    var out = Object.assign({}, p);
+    if (out.bio == null && ex.bio) out.bio = ex.bio;
+    if (out.avatar == null && ex.avatar) out.avatar = ex.avatar;
+    if (!out.avatar_url && ex.avatar_url) out.avatar_url = ex.avatar_url;
+    return out;
   }
 
   async function chatJsonById(cid) {
@@ -511,7 +519,7 @@
         var onlyName = await sb.from('profiles')
           .update({ display_name: name }).eq('id', me.id).select('*').single();
         if (onlyName.error) fail(onlyName.error.message);
-        if (!(await saveExtras(me.id, bio, avatar))) fail('Не удалось сохранить профиль');
+        if (!(await saveExtras(me.id, { bio: bio, avatar: avatar }))) fail('Не удалось сохранить профиль');
         extrasCache[me.id] = { bio: bio, avatar: avatar };
         meCache = Object.assign({}, onlyName.data, { bio: bio, avatar: avatar });
         peerCache = {};
@@ -546,7 +554,19 @@
       .single();
     if (upd.error) {
       if (/does not exist|schema cache|could not find|0 rows|no rows/i.test(upd.error.message)) {
-        fail('Нужна миграция Supabase: выполните supabase/migrations/004_avatar_media.sql');
+        // колонки avatar_url ещё нет — держим ссылку в JSON рядом с профилем
+        var base = Object.assign({}, meCache || {});
+        var okSave = await saveExtras(me.id, {
+          bio: base.bio || '',
+          avatar: base.avatar || '',
+          avatar_url: url
+        });
+        if (!okSave) fail('Не удалось сохранить аватарку');
+        extrasCache[me.id] = { bio: base.bio || '', avatar: base.avatar || '', avatar_url: url };
+        base.avatar_url = url;
+        meCache = base;
+        peerCache = {};
+        return { user: userJson(meCache) };
       }
       fail(upd.error.message);
     }
