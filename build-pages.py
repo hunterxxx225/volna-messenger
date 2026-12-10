@@ -6,7 +6,9 @@
 Запуск: py -3 build-pages.py
 """
 
+import hashlib
 import os
+import re
 import shutil
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -42,6 +44,25 @@ def main():
 
     with open(index_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(html)
+
+    # GitHub Pages кэширует файлы на ~10 минут, поэтому проставляем версию:
+    # после обновления браузер сразу берёт новые app.js/style.css/cloud.js
+    digest = hashlib.md5()
+    for name in sorted(os.listdir(DOCS)):
+        path = os.path.join(DOCS, name)
+        if os.path.isfile(path) and name.endswith((".js", ".css", ".html")):
+            with open(path, "rb") as fh:
+                digest.update(fh.read())
+    ver = digest.hexdigest()[:8]
+
+    with open(index_path, encoding="utf-8") as f:
+        html = f.read()
+    for name in ("style.css", "app.js", "native.js", "supabase.js", "config.js", "cloud.js"):
+        html = re.sub(r'(["\'])%s(["\'])' % re.escape(name),
+                      lambda m: m.group(1) + name + "?v=" + ver + m.group(2), html)
+    with open(index_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+    print("версия ассетов:", ver)
 
     # GitHub Pages не должен прогонять файлы через Jekyll
     with open(os.path.join(DOCS, ".nojekyll"), "w", encoding="utf-8"):
