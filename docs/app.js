@@ -1390,13 +1390,20 @@ function handleCallPayload(payload){
     stopRingTone();
     callTick();
     if(call.pc && payload.sdp){
-      call.pc.setRemoteDescription(payload.sdp).catch(err => endCall('Ошибка соединения'));
+      call.pc.setRemoteDescription(payload.sdp)
+        .then(() => flushIceBuffer(call))
+        .catch(err => endCall('Ошибка соединения'));
     }
     return;
   }
   if(payload.type === 'ice'){
-    if(call.pc){
-      call.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+    if(call && payload.candidate){
+      if(call.pc && call.pc.remoteDescription && call.pc.remoteDescription.type){
+        call.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+      } else {
+        call.iceBuffer = call.iceBuffer || [];
+        call.iceBuffer.push(payload.candidate);
+      }
     }
     return;
   }
@@ -1473,10 +1480,30 @@ async function startCall(){
   }
 }
 
+function flushIceBuffer(c){
+  if(!c || !c.pc || !c.iceBuffer) return;
+  const buf = c.iceBuffer;
+  c.iceBuffer = [];
+  (buf || []).forEach(cand => {
+    try{ c.pc.addIceCandidate(new RTCIceCandidate(cand)); }catch(e){}
+  });
+}
+
 async function initMediaAndPeer(){
-  const cfg = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
-  call.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  const cfg = {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+      { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
+    ]
+  };
+  call.iceBuffer = [];
   call.pc = new RTCPeerConnection(cfg);
+  call.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
   call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
   call.pc.ontrack = ev => {
     const el = document.createElement('audio');
@@ -1503,9 +1530,11 @@ async function initMediaAndPeer(){
         stopRingTone();
         callTick();
       }
-    } else if(st === 'failed' || st === 'disconnected' || st === 'closed'){
+    } else if(st === 'failed' || st === 'closed'){
       if(call && call.state !== 'ended') endCall(st === 'failed' ? 'Соединение прервано' : 'Звонок завершён');
     }
+    // 'disconnected' не завершаем сразу: на мобильном бывают паузы;
+    // вернёмся в connected, если сеть ожила
   };
 }
 
@@ -1522,6 +1551,7 @@ async function acceptCall(){
     if(call.pc && call.pendingOffer){
       await call.pc.setRemoteDescription(call.pendingOffer);
       call.pendingOffer = null;
+      flushIceBuffer(call);
     }
     const answer = await call.pc.createAnswer();
     await call.pc.setLocalDescription(answer);
