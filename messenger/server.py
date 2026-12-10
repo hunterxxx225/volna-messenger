@@ -47,6 +47,7 @@ CONN.row_factory = sqlite3.Row
 CONN.execute("PRAGMA journal_mode=WAL")
 COND = threading.Condition(threading.RLock())
 TYPING = {}
+FAILS = {}
 
 
 def init_db():
@@ -414,9 +415,18 @@ class Handler(BaseHTTPRequestHandler):
         d = self.json_body()
         username = str(d.get("username", "")).strip().lower()
         password = str(d.get("password", ""))
+        ip = self.client_address[0]
+        key = ip + "|" + username
+        fails, ts = FAILS.get(key, (0, 0.0))
+        if time.time() - ts > 300:
+            fails = 0
+        if fails >= 10:
+            return self.send_json(429, {"error": "Слишком много попыток. Подождите минуту."})
         u = row("SELECT * FROM users WHERE username = ?", (username,))
         if not u or hash_pw(password, u["salt"]) != u["pw_hash"]:
+            FAILS[key] = (fails + 1, time.time())
             return self.send_json(401, {"error": "Неверный логин или пароль"})
+        FAILS.pop(key, None)
         self._start_session(u)
 
     def api_users(self, me, q):
