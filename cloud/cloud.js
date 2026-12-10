@@ -252,7 +252,11 @@
         sortBy: { column: 'created_at', order: 'desc' }
       });
       if (list.error || !list.data || !list.data.length) return {};
-      var latest = list.data[0];
+      // имена файлов — это отметки времени, сортируем сами: свежий сверху
+      var files = list.data.slice().sort(function (a, b) {
+        return a.name < b.name ? 1 : (a.name > b.name ? -1 : 0);
+      });
+      var latest = files[0];
       var pub = sb.storage.from('media').getPublicUrl('profiles/' + uid + '/' + latest.name);
       var res = await fetch(pub.data.publicUrl, { cache: 'no-store' });
       if (!res.ok) return {};
@@ -519,15 +523,26 @@
         var onlyName = await sb.from('profiles')
           .update({ display_name: name }).eq('id', me.id).select('*').single();
         if (onlyName.error) fail(onlyName.error.message);
-        if (!(await saveExtras(me.id, { bio: bio, avatar: avatar }))) fail('Не удалось сохранить профиль');
-        extrasCache[me.id] = { bio: bio, avatar: avatar };
-        meCache = Object.assign({}, onlyName.data, { bio: bio, avatar: avatar });
+        var keepUrl = body.remove_avatar ? '' : ((meCache && meCache.avatar_url) || '');
+        if (!(await saveExtras(me.id, { bio: bio, avatar: avatar, avatar_url: keepUrl }))) {
+          fail('Не удалось сохранить профиль');
+        }
+        extrasCache[me.id] = { bio: bio, avatar: avatar, avatar_url: keepUrl };
+        meCache = Object.assign({}, onlyName.data, { bio: bio, avatar: avatar, avatar_url: keepUrl });
         peerCache = {};
         return { user: userJson(meCache) };
       }
       fail(upd.error.message);
     }
     meCache = upd.data;
+    if (body.remove_avatar) {
+      await saveExtras(me.id, { bio: bio, avatar: avatar });
+      delete extrasCache[me.id];
+      meCache.avatar_url = '';
+    } else {
+      var exNow = extrasCache[me.id] || {};
+      if (!meCache.avatar_url && exNow.avatar_url) meCache.avatar_url = exNow.avatar_url;
+    }
     peerCache = {};
     return { user: userJson(meCache) };
   }
