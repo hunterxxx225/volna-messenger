@@ -1356,7 +1356,6 @@ function callTransportSend(to, payload){
 function handleCallPayload(payload){
   if(!me || !payload || payload.from === me.id) return;
   if(payload.type === 'offer'){
-    window.__dbg_offers = (window.__dbg_offers || 0) + 1;
     if(call && call.state === 'active'){
       callTransportSend(payload.from, { type: 'decline' }).catch(() => {});
       return;
@@ -1377,7 +1376,6 @@ function handleCallPayload(payload){
     $('#call-screen').classList.remove('hidden');
     $('#call-screen').classList.add('ringing');
     showIncomingActions(true);
-    window.__dbg = 'offer-ui-shown';
     startRingTone(true);
     nativeNotifyCall(call.peerName, 'Входящий звонок');
     vibrate([0, 400, 300, 400]);
@@ -1563,7 +1561,6 @@ function callTick(){
 
 function endCall(reason, notify = true){
   if(!call) return;
-  window.__dbg_end = reason || '(no reason)';
   stopRingTone();
   clearTimeout(callTick);
   if(call.pc){ try{ call.pc.close(); }catch(e){} }
@@ -1637,7 +1634,7 @@ function vibrate(pattern){
 }
 
 $('#btn-voice').addEventListener('click', startCall);
-$('#call-end').addEventListener('click', () => { window.__dbg_clk = (window.__dbg_clk || 0) + 1; endCall(''); });
+$('#call-end').addEventListener('click', () => endCall(''));
 function showIncomingActions(show){
   $('#call-incoming').classList.toggle('hidden', !show);
 }

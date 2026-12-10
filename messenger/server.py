@@ -437,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"user": user_json(target)})
 
         if path == "/api/call/poll":
-            return self.api_call_poll(u)
+            return self.api_call_poll(u, q)
 
         return self.send_json(404, {"error": "Не найдено"})
 
@@ -509,7 +509,7 @@ class Handler(BaseHTTPRequestHandler):
         if not rec:
             return self.send_json(404, {"error": "Пользователь не найден"})
         payload.setdefault("from", u["id"])
-        payload.setdefault("fromName", u.get("display_name"))
+        payload.setdefault("fromName", u["display_name"])
         with COND:
             q = CALLS.setdefault(to, [])
             seq = CALL_SEQ.get(to, 0) + 1
@@ -520,25 +520,21 @@ class Handler(BaseHTTPRequestHandler):
             COND.notify_all()
         return self.send_json(200, {"ok": True})
 
-    def api_call_poll(self, u):
-        after = int(self.q().get("after") or ["0"])[0] if self.q().get("after") else 0
+    def api_call_poll(self, u, q):
         try:
-            after = int(after)
+            after = int((q.get("after") or ["0"])[0])
         except (TypeError, ValueError):
             after = 0
         with COND:
-            q = CALLS.get(u["id"], [])
-            events = [p for (seq, p) in q if seq > after]
-            last = max([seq for (seq, _) in q] or [after])
+            qlist = CALLS.get(u["id"], [])
+            events = [p for (seq, p) in qlist if seq > after]
+            last = max([seq for (seq, _) in qlist] or [after])
             if not events:
                 COND.wait(timeout=15)
-                q = CALLS.get(u["id"], [])
-                events = [p for (seq, p) in q if seq > after]
-                last = max([seq for (seq, _) in q] or [after])
-        if events:
-            self.send_json(200, {"events": events, "after": last})
-        else:
-            self.send_json(200, {"events": [], "after": last})
+                qlist = CALLS.get(u["id"], [])
+                events = [p for (seq, p) in qlist if seq > after]
+                last = max([seq for (seq, _) in qlist] or [after])
+        self.send_json(200, {"events": events, "after": last})
 
     # ---------- аккаунты ----------
 
