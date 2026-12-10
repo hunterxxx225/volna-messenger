@@ -1,0 +1,87 @@
+﻿$ErrorActionPreference = 'Stop'
+
+# Сборка APK без Gradle: javac + d8 + aapt2 + zipalign + apksigner
+$SDK = "$env:LOCALAPPDATA\Android\Sdk"
+$BT = Join-Path $SDK "build-tools\36.0.0"
+$ANDROID_JAR = Join-Path $SDK "platforms\android-36.1\android.jar"
+$JDK = "C:\Program Files\Java\jdk-18.0.2.1"
+if (-not (Test-Path $JDK)) { $JDK = (Get-ChildItem "C:\Program Files\Java" -Directory |
+    Where-Object { $_.Name -like 'jdk-*' } | Sort-Object Name -Descending | Select-Object -First 1).FullName }
+
+$env:JAVA_HOME = $JDK
+$env:PATH = "$JDK\bin;$BT;$env:PATH"
+
+$root = $PSScriptRoot
+$web = Join-Path (Split-Path $root -Parent) "messenger\static"
+$out = Join-Path $root "build"
+$dist = Join-Path $root "dist"
+
+foreach ($p in @($ANDROID_JAR, (Join-Path $BT "aapt2.exe"), (Join-Path $BT "d8.bat"))) {
+    if (-not (Test-Path $p)) { throw "Не найден: $p" }
+}
+
+Write-Host "1/7 Очистка..." -ForegroundColor Cyan
+if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+New-Item -ItemType Directory -Force $out, $dist | Out-Null
+
+Write-Host "2/7 Интерфейс в assets..." -ForegroundColor Cyan
+$assets = Join-Path $out "assets\www"
+New-Item -ItemType Directory -Force $assets | Out-Null
+Copy-Item (Join-Path $web "*") $assets -Recurse -Force
+
+Write-Host "3/7 Компиляция Java..." -ForegroundColor Cyan
+$classes = Join-Path $out "classes"
+New-Item -ItemType Directory -Force $classes | Out-Null
+$srcs = Get-ChildItem (Join-Path $root "java") -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+& javac -nowarn -source 8 -target 8 -bootclasspath $ANDROID_JAR -d $classes $srcs
+if ($LASTEXITCODE -ne 0) { throw "javac упал" }
+
+Write-Host "4/7 dex..." -ForegroundColor Cyan
+$dexDir = Join-Path $out "dex"
+New-Item -ItemType Directory -Force $dexDir | Out-Null
+$cls = Get-ChildItem $classes -Recurse -Filter *.class | ForEach-Object { $_.FullName }
+& d8.bat --lib $ANDROID_JAR --min-api 24 --output $dexDir $cls
+if ($LASTEXITCODE -ne 0) { throw "d8 упал" }
+
+Write-Host "5/7 Ресурсы и манифест..." -ForegroundColor Cyan
+$resZip = Join-Path $out "res.zip"
+& aapt2.exe compile --dir (Join-Path $root "res") -o $resZip
+if ($LASTEXITCODE -ne 0) { throw "aapt2 compile упал" }
+$baseApk = Join-Path $out "base.apk"
+& aapt2.exe link -o $baseApk -I $ANDROID_JAR --manifest (Join-Path $root "AndroidManifest.xml") `
+    -A (Join-Path $out "assets") --min-sdk-version 24 --target-sdk-version 34 `
+    --version-code 1 --version-name 1.0 $resZip
+if ($LASTEXITCODE -ne 0) { throw "aapt2 link упал" }
+
+Write-Host "6/7 Добавляю classes.dex, zipalign..." -ForegroundColor Cyan
+$unsigned = Join-Path $out "unsigned.apk"
+$py = @"
+import shutil, zipfile, sys
+shutil.copy(r'$baseApk', r'$unsigned')
+with zipfile.ZipFile(r'$unsigned', 'a', zipfile.ZIP_DEFLATED) as z:
+    z.write(r'$(Join-Path $dexDir "classes.dex")', 'classes.dex')
+"@
+$py | Out-File (Join-Path $out "add-dex.py") -Encoding UTF8
+& py -3 (Join-Path $out "add-dex.py")
+if ($LASTEXITCODE -ne 0) { throw "не удалось добавить dex" }
+
+$aligned = Join-Path $out "aligned.apk"
+& zipalign.exe -f -p 4 $unsigned $aligned
+if ($LASTEXITCODE -ne 0) { throw "zipalign упал" }
+
+Write-Host "7/7 Подпись..." -ForegroundColor Cyan
+$ks = Join-Path $root "volna.jks"
+if (-not (Test-Path $ks)) {
+    & keytool -genkeypair -v -keystore $ks -alias volna -keyalg RSA -keysize 2048 `
+        -validity 10000 -storepass volna123 -keypass volna123 `
+        -dname "CN=Volna, O=Volna, C=RU" | Out-Null
+}
+$final = Join-Path $dist "Volna.apk"
+& apksigner.bat sign --ks $ks --ks-pass pass:volna123 --key-pass pass:volna123 `
+    --out $final $aligned
+if ($LASTEXITCODE -ne 0) { throw "apksigner sign упал" }
+& apksigner.bat verify --verbose $final | Select-Object -First 6
+
+Write-Host ""
+Write-Host "Готово: $final" -ForegroundColor Green
+Write-Host ("Размер: {0:N1} МБ" -f ((Get-Item $final).Length / 1MB))

@@ -1,0 +1,765 @@
+'use strict';
+const $ = s => document.querySelector(s);
+
+let me = null;
+let chats = [];
+let current = null;
+let messages = {};      // chat_id -> [msg]
+let after = 0;
+const seen = new Set();
+let isSecure = window.isSecureContext;
+let typingSentAt = 0;
+let rec = null;
+
+// ---------------- утилиты ----------------
+
+function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+async function api(path, opts = {}){
+  opts.credentials = 'same-origin';
+  if(opts.body && !(opts.body instanceof FormData) && typeof opts.body !== 'string'){
+    opts.body = JSON.stringify(opts.body);
+    opts.headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+  }
+  const res = await fetch(path, opts);
+  let data = null;
+  try{ data = await res.json(); }catch(e){}
+  if(!res.ok) throw new Error((data && data.error) || ('Ошибка ' + res.status));
+  return data || {};
+}
+
+function initials(name){
+  return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => (w[0] || '')).join('').toUpperCase();
+}
+function setAvatar(el, color, name){
+  el.style.background = color || '#5288c1';
+  el.textContent = initials(name);
+}
+function fmtClock(ts){
+  const d = new Date(ts);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+function fmtDur(s){
+  s = Math.max(0, Math.round(s || 0));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function dayKey(ts){ return new Date(ts).toDateString(); }
+function dayLabel(k){
+  const today = new Date(); today.setHours(0,0,0,0);
+  const d = new Date(k); d.setHours(0,0,0,0);
+  const diff = Math.round((today - d) / 86400000);
+  if(diff === 0) return 'Сегодня';
+  if(diff === 1) return 'Вчера';
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: d.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+}
+function toast(text){
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.add('hidden'), 2600);
+}
+function previewText(m){
+  if(!m) return '';
+  const own = m.user_id === me.id;
+  const pre = own ? 'Вы: ' : '';
+  if(m.kind === 'video_note') return pre + '🎬 Кружок';
+  if(m.kind === 'photo') return pre + '📷 Фото';
+  if(m.kind === 'file') return pre + '📎 Файл';
+  return pre + m.text;
+}
+
+// ---------------- авторизация ----------------
+
+$('.tabs').addEventListener('click', e => {
+  const b = e.target.closest('.tab');
+  if(!b) return;
+  b.parentNode.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+  const group = b.hasAttribute('data-ntab') ? 'ntab' : 'form';
+  if(group === 'ntab'){
+    $('#ntab-dm').classList.toggle('hidden', b.dataset.ntab !== 'dm');
+    $('#ntab-group').classList.toggle('hidden', b.dataset.ntab !== 'group');
+  } else {
+    $('#form-login').classList.toggle('hidden', b.dataset.tab !== 'login');
+    $('#form-register').classList.toggle('hidden', b.dataset.tab !== 'register');
+  }
+  $('#auth-error').classList.add('hidden');
+});
+
+async function submitForm(form){
+  const fd = new FormData(form);
+  const data = Object.fromEntries(fd.entries());
+  $('#auth-error').classList.add('hidden');
+  try{
+    const r = await api(form.id === 'form-register' ? '/api/register' : '/api/login', { method: 'POST', body: data });
+    me = r.user;
+    enterApp();
+  }catch(e){
+    const el = $('#auth-error');
+    el.textContent = e.message;
+    el.classList.remove('hidden');
+  }
+}
+$('#form-login').addEventListener('submit', e => { e.preventDefault(); submitForm(e.target); });
+$('#form-register').addEventListener('submit', e => { e.preventDefault(); submitForm(e.target); });
+
+$('#btn-logout').addEventListener('click', async () => {
+  try{ await fetch('/api/logout', { method: 'POST' }); }catch(e){}
+  location.reload();
+});
+
+function enterApp(){
+  $('#auth').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  setAvatar($('#me-avatar'), me.color, me.name);
+  $('#me-name').textContent = me.name;
+  $('#me-username').textContent = '@' + me.username;
+  syncLoop();
+}
+
+// ---------------- список чатов ----------------
+
+function renderChats(){
+  const q = ($('#search').value || '').toLowerCase().trim();
+  const list = $('#chat-list');
+  list.innerHTML = '';
+  const items = chats.filter(c => !q || c.title.toLowerCase().includes(q))
+    .sort((a, b) => (b.last ? b.last.id : 0) - (a.last ? a.last.id : 0));
+  if(!items.length){
+    list.innerHTML = '<div class="muted" style="padding:20px;text-align:center">Пока нет чатов.<br>Нажмите ＋, чтобы написать другу.</div>';
+    return;
+  }
+  for(const c of items){
+    const it = document.createElement('div');
+    it.className = 'chat-item' + (current && current.id === c.id ? ' active' : '');
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    setAvatar(av, c.color, c.title);
+    const body = document.createElement('div');
+    body.className = 'chat-body';
+    const top = document.createElement('div'); top.className = 'chat-top';
+    const name = document.createElement('div'); name.className = 'chat-name'; name.textContent = c.title;
+    const time = document.createElement('div'); time.className = 'chat-time';
+    time.textContent = c.last ? fmtClock(c.last.ts) : '';
+    top.append(name, time);
+    const bot = document.createElement('div'); bot.className = 'chat-bottom';
+    const prev = document.createElement('div'); prev.className = 'chat-preview';
+    prev.innerHTML = c.typing.length
+      ? '<span class="typing">' + c.typing.join(', ') + ' печатает…</span>'
+      : (previewText(c.last) || '');
+    prev.title = previewText(c.last) || '';
+    bot.append(prev);
+    if(c.unread > 0){ const b = document.createElement('div'); b.className = 'badge'; b.textContent = c.unread; bot.append(b); }
+    body.append(top, bot);
+    it.append(av, body);
+    it.addEventListener('click', () => openChat(c.id));
+    list.append(it);
+  }
+}
+
+// ---------------- сообщения ----------------
+
+function toggleChatUI(show){
+  $('#empty').classList.toggle('hidden', show);
+  $('#chat').classList.toggle('hidden', !show);
+  $('#app').classList.toggle('mobile-chat', show && window.innerWidth <= 780);
+}
+
+function updateHeader(){
+  if(!current) return;
+  setAvatar($('#chat-avatar'), current.color, current.title);
+  $('#chat-title').textContent = current.title;
+  const ellipsis = '…';
+  $('#chat-sub').textContent = current.typing && current.typing.length
+    ? current.typing.join(', ') + ' печатает' + ellipsis
+    : (current.type === 'dm' ? '@' + (current.peer_username || '') : current.members + ' участников');
+}
+
+function buildMessage(m, prevMsg){
+  const own = m.user_id === me.id;
+  const row = document.createElement('div');
+  row.className = 'msg-row' + (own ? ' own' : '');
+  const col = document.createElement('div');
+  col.className = 'msg-col';
+
+  let isGroupHeader = false;
+  if(!own && current.type === 'group'){
+    isGroupHeader = true;
+    if(prevMsg && prevMsg.user_id === m.user_id && m.ts - prevMsg.ts < 6 * 60000) isGroupHeader = false;
+    if(prevMsg && prevMsg.user_id === m.user_id) isGroupHeader = false;
+  }
+  if(prevMsg){ row.classList.add('msg-row'); }
+  const sameAuthorRun = prevMsg && prevMsg.user_id === m.user_id;
+  if(!sameAuthorRun || m.ts - (prevMsg ? prevMsg.ts : 0) > 6 * 60000) row.classList.add('first-in-group');
+
+  if(isGroupHeader){
+    const a = document.createElement('div');
+    a.className = 'author';
+    a.style.color = m.color || '#9db2c5';
+    a.textContent = m.author;
+    col.append(a);
+  }
+
+  const bubble = document.createElement('div');
+  bubble.dataset.mid = m.id;
+  bubble.dataset.own = own ? '1' : '0';
+
+  if(m.kind === 'text'){
+    bubble.className = 'bubble';
+    const t = document.createElement('span');
+    t.textContent = m.text;
+    bubble.append(t);
+    bubble.append(stamp(m, own));
+  } else if(m.kind === 'video_note'){
+    bubble.className = 'bubble media note-bubble';
+    bubble.append(noteEl(m));
+  } else if(m.kind === 'photo'){
+    bubble.className = 'bubble media';
+    const img = document.createElement('img');
+    img.className = 'photo';
+    img.src = m.media;
+    img.addEventListener('click', () => openImage(m.media));
+    bubble.append(img);
+    bubble.append(stamp(m, own));
+  } else {
+    bubble.className = 'bubble media';
+    const name = (m.text && m.text.trim()) ? m.text : ('file' + ((m.media || '').split('.').pop() || ''));
+    bubble.append(fileChip(m.media, name));
+    bubble.append(stamp(m, own));
+  }
+  col.append(bubble);
+  row.append(col);
+  return row;
+}
+
+function stamp(m, own){
+  const s = document.createElement('span');
+  s.className = 'stamp';
+  s.textContent = fmtClock(m.ts);
+  if(own && current.type === 'dm'){
+    const tick = document.createElement('span');
+    tick.className = 'readtick';
+    tick.dataset.mid = m.id;
+    tick.textContent = '\u2713\u2713';
+    s.prepend(tick);
+  }
+  return s;
+}
+
+function openImage(url){
+  const v = $('#note-viewer');
+  v.innerHTML = '';
+  const img = document.createElement('img');
+  img.src = url;
+  img.style.cssText = 'max-width:92vw;max-height:92vh;border-radius:12px;display:block';
+  v.append(img);
+  v.classList.remove('hidden');
+  v.onclick = () => {
+    v.classList.add('hidden');
+    v.innerHTML = '<video id="note-big" playsinline></video>';
+  };
+}
+
+function fileChip(url, name){
+  const a = document.createElement('a');
+  a.className = 'file-chip';
+  const nativeApp = window.VolnaNative;
+  a.href = nativeApp ? (nativeApp.base() + url) : url;
+  if(nativeApp){
+    a.target = '_blank';
+  } else {
+    a.download = name;
+  }
+  a.title = 'Скачать: ' + name;
+  const ic = document.createElement('span');
+  ic.className = 'fi';
+  ic.textContent = '\ud83d\udcce';
+  const wrap = document.createElement('span');
+  wrap.innerHTML = '<b></b><small>Файл</small>';
+  wrap.querySelector('b').textContent = name;
+  a.append(ic, wrap);
+  return a;
+}
+
+function noteEl(m){
+  const wrap = document.createElement('div');
+  wrap.className = 'note';
+  const v = document.createElement('video');
+  v.src = m.media;
+  v.playsInline = true;
+  v.preload = 'metadata';
+  const play = document.createElement('div');
+  play.className = 'play';
+  play.textContent = '\u25b6';
+  const ring = document.createElement('div');
+  ring.className = 'ring';
+  ring.innerHTML = '<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="57"></circle></svg>';
+  const c = ring.querySelector('circle');
+  const C = 2 * Math.PI * 57;
+  c.style.strokeDasharray = C;
+  c.style.strokeDashoffset = C;
+  const durEl = document.createElement('div');
+  durEl.className = 'dur';
+  durEl.textContent = fmtDur(m.duration);
+  wrap.append(v, play, ring, durEl);
+  wrap.addEventListener('click', async () => {
+    document.querySelectorAll('.note video').forEach(o => { if(o !== v) o.pause(); });
+    if(v.paused){ try{ await v.play(); }catch(e){ toast('Не удалось воспроизвести'); } }
+    else v.pause();
+  });
+  v.addEventListener('play', () => wrap.classList.add('playing'));
+  v.addEventListener('pause', () => wrap.classList.remove('playing'));
+  const set = () => {
+    const d = v.duration || m.duration || 1;
+    const p = Math.min(1, v.currentTime / d);
+    c.style.strokeDashoffset = C * (1 - p);
+    durEl.textContent = fmtDur(v.currentTime || m.duration);
+  };
+  v.addEventListener('loadedmetadata', set);
+  v.addEventListener('timeupdate', set);
+  v.addEventListener('ended', () => { wrap.classList.remove('playing'); c.style.strokeDashoffset = C; durEl.textContent = fmtDur(m.duration); });
+  v.addEventListener('click', e => e.stopPropagation());
+  return wrap;
+}
+
+function scrollBottom(){
+  const el = $('#messages');
+  el.scrollTop = el.scrollHeight;
+}
+function nearBottom(){
+  const el = $('#messages');
+  return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+}
+
+function renderMessages(){
+  const el = $('#messages');
+  el.innerHTML = '';
+  const list = messages[current.id] || [];
+  let prev = null;
+  for(const m of list){
+    if(prev && dayKey(prev.ts) !== dayKey(m.ts)) el.append(dateSeparator(m.ts));
+    el.append(buildMessage(m, prev));
+    prev = m;
+  }
+  updateTicks();
+  scrollBottom();
+}
+
+function dateSeparator(ts){
+  const w = document.createElement('div');
+  w.className = 'row';
+  w.style.cssText = 'display:flex;justify-content:center;margin:10px 0;';
+  const s = document.createElement('span');
+  s.textContent = dayLabel(dayKey(ts));
+  s.style.cssText = 'background:var(--panel);color:var(--muted);font-size:12px;padding:4px 12px;border-radius:10px;';
+  w.append(s);
+  return w;
+}
+
+function appendMessages(list){
+  const el = $('#messages');
+  let prev = messages[current.id][messages[current.id].length - 2] || null;
+  const wasBottom = el.clientHeight === 0 || nearBottom();
+  for(const m of list){
+    if(prev && dayKey(prev.ts) !== dayKey(m.ts)) el.append(dateSeparator(m.ts));
+    el.append(buildMessage(m, prev));
+    prev = m;
+  }
+  updateTicks();
+  markRead();
+  if(wasBottom) scrollBottom();
+}
+
+function updateTicks(){
+  if(!current || current.type !== 'dm') return;
+  const pr = current.peer_last_read || 0;
+  document.querySelectorAll('#chat .bubble[data-own="1"]').forEach(b => {
+    const s = b.querySelector('.readtick');
+    if(s) s.style.color = (+b.dataset.mid <= pr) ? '#8fd6ff' : 'rgba(233,237,241,.4)';
+  });
+}
+
+function receiveMessages(list){
+  const fresh = list.filter(m => !seen.has(m.id));
+  if(!fresh.length) return;
+  let maxId = 0;
+  for(const m of fresh){
+    seen.add(m.id);
+    maxId = Math.max(maxId, m.id);
+    (messages[m.chat_id] = messages[m.chat_id] || []).push(m);
+  }
+  if(maxId > after) after = maxId;
+  if(current){
+    const mine = fresh.filter(m => m.chat_id === current.id);
+    if(mine.length) appendMessages(mine);
+  }
+  notifyFresh(fresh);
+}
+
+function notifyFresh(list){
+  const external = list.some(m => m.user_id !== me.id && (!current || m.chat_id !== current.id));
+  if(external) beep();
+}
+
+function updateDocTitle(){
+  const n = chats.reduce((a, c) => a + (c.unread || 0), 0);
+  document.title = n ? '(' + n + ') Волна' : 'Волна';
+}
+
+function beep(){
+  try{
+    if(!window.AudioContext && !window.webkitAudioContext) return;
+    const ctx = window._actx || (window._actx = new (window.AudioContext || window.webkitAudioContext)());
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.2);
+  }catch(e){}
+}
+
+async function openChat(id){
+  try{
+    const data = await api('/api/messages?chat_id=' + id);
+    for(const m of data.messages) seen.add(m.id);
+    (messages[id] = messages[id] || []).length = 0;
+    messages[id] = data.messages;
+  }catch(e){ toast(e.message); return; }
+  current = chats.find(c => c.id === id) || { id, title: 'Чат', color: '#65aadd' };
+  const inChat = chats.find(c => c.id === id);
+  if(inChat){ current = Object.assign({}, inChat); current.unread = 0; }
+  toggleChatUI(true);
+  updateHeader();
+  renderMessages();
+  updateDocTitle();
+  markRead();
+}
+
+function highlightCurrent(){
+  renderChats();
+}
+
+function markRead(){
+  if(!current) return;
+  const list = messages[current.id] || [];
+  if(!list.length) return;
+  const lastId = list[list.length - 1].id;
+  const c = chats.find(x => x.id === current.id);
+  if(c) c.unread = 0;
+  api('/api/read', { method: 'POST', body: { chat_id: current.id, last_id: lastId } }).catch(() => {});
+}
+
+// ---------------- синхронизация ----------------
+
+async function syncLoop(){
+  while(true){
+    try{
+      const r = await fetch('/api/sync?after=' + after, { credentials: 'same-origin' });
+      if(r.status === 401){ location.reload(); return; }
+      const data = await r.json();
+      applySync(data);
+    }catch(e){
+      await sleep(1500);
+    }
+  }
+}
+
+function applySync(data){
+  chats = data.chats || chats;
+  if(current){
+    const upd = chats.find(c => c.id === current.id);
+    if(upd){
+      const typingChanged = JSON.stringify(current.typing || []) !== JSON.stringify(upd.typing || []);
+      const prChanged = current.peer_last_read !== upd.peer_last_read;
+      current = Object.assign({}, current, upd);
+      current.unread = 0;
+      if(typingChanged) updateHeader();
+      if(prChanged) updateTicks();
+    }
+  }
+  if(data.messages && data.messages.length) receiveMessages(data.messages);
+  updateDocTitle();
+  renderChats();
+}
+
+// ---------------- отправка ----------------
+
+function autoGrow(){
+  const t = $('#input');
+  t.style.height = 'auto';
+  t.style.height = Math.min(t.scrollHeight, 150) + 'px';
+}
+$('#input').addEventListener('input', () => {
+  autoGrow();
+  if(current && Date.now() - typingSentAt > 1500){
+    typingSentAt = Date.now();
+    api('/api/typing', { method: 'POST', body: { chat_id: current.id } }).catch(() => {});
+  }
+});
+$('#input').addEventListener('keydown', e => {
+  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
+});
+$('#btn-send').addEventListener('click', sendText);
+
+async function sendText(){
+  const text = $('#input').value.trim();
+  if(!text || !current) return;
+  $('#input').value = ''; autoGrow();
+  try{
+    const r = await api('/api/messages', { method: 'POST', body: { chat_id: current.id, text } });
+    receiveMessages([r.message]);
+  }catch(e){ toast(e.message); }
+}
+
+// ---------------- вложения ----------------
+
+$('#btn-attach').addEventListener('click', () => $('#file-input').click());
+$('#file-input').addEventListener('change', async () => {
+  const files = [...$('#file-input').files];
+  $('#file-input').value = '';
+  if(!files.length || !current) return;
+  for(const f of files){
+    const kind = f.type.indexOf('image/') === 0 ? 'photo' : 'file';
+    try{
+      toast('Отправка…');
+      await uploadFile(f, kind);
+    }catch(e){ toast(e.message); }
+  }
+});
+
+async function uploadFile(file, kind, duration){
+  const params = new URLSearchParams({ chat_id: current.id, kind });
+  if(duration) params.set('duration', duration);
+  const res = await fetch('/api/upload?' + params.toString(), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': file.name || '' },
+    body: file,
+  });
+  let data = null;
+  try{ data = await res.json(); }catch(e){}
+  if(!res.ok) throw new Error((data && data.error) || 'Ошибка загрузки');
+  receiveMessages([data.message]);
+}
+
+// ---------------- новый чат ----------------
+
+const dmResults = [], grpResults = [], grpSelected = new Set();
+
+$('#btn-new').addEventListener('click', () => {
+  $('#new-chat').classList.remove('hidden');
+  $('#user-search').value = ''; $('#user-list').innerHTML = '';
+  loadUsers('#user-search', dmResults, row => userRow(row, false, '#user-list'));
+  $('#user-search').focus();
+});
+$('#close-new').addEventListener('click', () => $('#new-chat').classList.add('hidden'));
+
+$('#user-search').addEventListener('input', debounce(() =>
+  loadUsers('#user-search', dmResults, row => userRow(row, false, '#user-list')), 300));
+$('#group-search').addEventListener('input', debounce(() =>
+  loadUsers('#group-search', grpResults, row => userRow(row, true, '#group-users')), 300));
+$('#group-users').addEventListener('click', e => {
+  const r = e.target.closest('.user-item');
+  if(!r) return;
+  const id = +r.dataset.id;
+  const ck = r.querySelector('.check');
+  if(grpSelected.has(id)){ grpSelected.delete(id); r.classList.remove('selected'); if(ck) ck.textContent = ''; }
+  else { grpSelected.add(id); r.classList.add('selected'); if(ck) ck.textContent = '\u2713'; }
+});
+
+$('#user-list').addEventListener('click', async e => {
+  const r = e.target.closest('.user-item');
+  if(!r) return;
+  try{
+    const res = await api('/api/chats/dm', { method: 'POST', body: { user_id: +r.dataset.id } });
+    $('#new-chat').classList.add('hidden');
+    const cs = await api('/api/chats');
+    chats = cs.chats;
+    renderChats();
+    openChat(res.chat_id);
+  }catch(err){ toast(err.message); }
+});
+
+$('#create-group').addEventListener('click', async () => {
+  const title = $('#group-title').value.trim();
+  const members = [...grpSelected];
+  if(!members.length){ toast('Выберите участников'); return; }
+  try{
+    const res = await api('/api/chats/group', { method: 'POST', body: { title, members } });
+    $('#new-chat').classList.add('hidden');
+    const cs = await api('/api/chats');
+    chats = cs.chats;
+    renderChats();
+    openChat(res.chat_id);
+  }catch(err){ toast(err.message); }
+});
+
+function userRow(u, multi, containerSel){
+  const el = document.createElement('div');
+  el.className = 'user-item' + (multi && grpSelected.has(u.id) ? ' selected' : '');
+  el.dataset.id = u.id;
+  const av = document.createElement('div'); av.className = 'avatar'; setAvatar(av, u.color, u.name);
+  const body = document.createElement('div'); body.className = 'chat-body';
+  body.innerHTML = '<div class="un"></div><div class="uh"></div>';
+  body.querySelector('.un').textContent = u.name;
+  body.querySelector('.uh').textContent = '@' + u.username;
+  el.append(av, body);
+  if(multi){
+    const ck = document.createElement('span');
+    ck.className = 'check';
+    ck.textContent = grpSelected.has(u.id) ? '\u2713' : '';
+    el.append(ck);
+  }
+  $(containerSel).append(el);
+}
+
+async function loadUsers(inputSel, cacheArr, render){
+  const q = ($(inputSel).value || '').trim();
+  try{
+    const data = await api('/api/users?q=' + encodeURIComponent(q));
+    cacheArr.length = 0;
+    cacheArr.push(...data.users);
+    const list = $(inputSel === '#user-search' ? '#user-list' : '#group-users');
+    if(q && data.users.length === 0){ list.innerHTML = '<div class="muted" style="padding:10px">Никого не найдено</div>'; return; }
+    list.innerHTML = '';
+    for(const u of data.users) render(u);
+  }catch(e){}
+}
+function debounce(fn, ms){ let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+
+// ---------------- запись кружка ----------------
+
+$('#btn-record').addEventListener('click', () => {
+  if(rec){ rec.stop(); if(rec.cleanup) rec.cleanup(); return; }
+  startRecording();
+});
+
+async function startRecording(){
+  if(!current) return;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    toast('Браузер не поддерживает камеру'); return;
+  }
+  if(!isSecure){
+    toast('Запись камеры доступна только на localhost или по HTTPS');
+    return;
+  }
+  if(typeof MediaRecorder === 'undefined'){
+    toast('Этот браузер не умеет записывать видео');
+    return;
+  }
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 480, height: 480, facingMode: 'user' },
+      audio: true,
+    });
+  }catch(e){ toast('Не удалось открыть камеру/микрофон'); return; }
+
+  const mimeCands = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  const mime = mimeCands.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  let mr;
+  try{
+    mr = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 800000 } : undefined);
+  }catch(e){
+    stream.getTracks().forEach(t => t.stop());
+    toast('Запись недоступна в этом браузере');
+    return;
+  }
+
+  $('#rec-video').srcObject = stream;
+  $('#recorder').classList.remove('hidden');
+
+  const chunks = [];
+  const t0 = performance.now();
+  let cancelled = false;
+  mr.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    $('#recorder').classList.add('hidden');
+    if(cancelled){ rec = null; return; }
+    const dur = (performance.now() - t0) / 1000;
+    const type = (mr.mimeType || 'video/webm').split(';')[0];
+    const blob = new Blob(chunks, { type });
+    if(blob.size < 3000 || dur < 0.6){ rec = null; toast('Слишком короткий кружок'); return; }
+    const ext = type.includes('mp4') ? '.mp4' : '.webm';
+    try{
+      toast('Отправка кружка…');
+      await uploadFile(new File([blob], 'circle' + ext, { type }), 'video_note', dur.toFixed(1));
+    }catch(e){ toast(e.message); }
+    rec = null;
+  };
+  mr.start(250);
+  rec = { stop: () => { try{ mr.stop(); }catch(e){} }, cancel: () => { cancelled = true; try{ mr.stop(); }catch(e){} } };
+
+  const progress = $('#rec-progress');
+  const C = 2 * Math.PI * 57;
+  progress.style.strokeDasharray = C;
+  const tm = setInterval(() => {
+    const d = (performance.now() - t0) / 1000;
+    $('#rec-timer').textContent = fmtDur(d);
+    progress.style.strokeDashoffset = C * (1 - Math.min(1, d / 60));
+    if(d >= 60){
+      clearInterval(tm);
+      rec && rec.stop();
+    }
+  }, 100);
+  rec.cleanup = () => clearInterval(tm);
+}
+
+$('#rec-cancel').addEventListener('click', () => { if(rec){ rec.cancel(); rec.cleanup(); } });
+$('#rec-stop').addEventListener('click', () => { if(rec){ rec.stop(); rec.cleanup(); } });
+
+// ---------------- навигация ----------------
+
+$('#btn-back').addEventListener('click', () => {
+  $('#app').classList.remove('mobile-chat');
+  toggleChatUI(false);
+  current = null;
+  updateHeader();
+});
+$('#search').addEventListener('input', renderChats);
+window.addEventListener('resize', () => { if(current) toggleChatUI(true); });
+document.title = 'Волна';
+
+// ---------------- установка как приложение ----------------
+
+let installEvent = null;
+const standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvent = e;
+  if(!standalone) $('#btn-install').classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  installEvent = null;
+  $('#btn-install').classList.add('hidden');
+});
+$('#btn-install').addEventListener('click', async () => {
+  if(!installEvent){
+    toast('Меню браузера → «Установить приложение» или «Добавить на главный экран»');
+    return;
+  }
+  installEvent.prompt();
+  await installEvent.userChoice;
+  installEvent = null;
+  $('#btn-install').classList.add('hidden');
+});
+
+if('serviceWorker' in navigator && window.isSecureContext && !window.__volnaNoSW){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+// ---------------- старт ----------------
+
+(async function boot(){
+  try{
+    const r = await api('/api/me');
+    if(r.user){ me = r.user; enterApp(); }
+  }catch(e){}
+})();

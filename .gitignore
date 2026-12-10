@@ -1,0 +1,13 @@
+# данные и секреты
+messenger/data.db
+messenger/data.db-wal
+messenger/data.db-shm
+messenger/server.log
+messenger/server.err
+messenger/uploads/*
+!messenger/uploads/.gitkeep
+android/volna.jks
+android/build/
+.multitool/
+*.pyc
+__pycache__/

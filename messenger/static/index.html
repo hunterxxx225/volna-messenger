@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Волна</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#17212b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Волна">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%232b5278'/><path d='M25 38h50M25 50h50M25 62h32' stroke='white' stroke-width='7' stroke-linecap='round'/></svg>">
+</head>
+<body>
+
+<!-- ЭКРАН ВХОДА -->
+<div id="auth" class="auth">
+  <div class="auth-card">
+    <div class="auth-logo">В</div>
+    <h1>Волна</h1>
+    <p class="auth-sub">Мессенджер для своих</p>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="login">Вход</button>
+      <button class="tab" data-tab="register">Регистрация</button>
+    </div>
+
+    <form id="form-login" class="auth-form">
+      <label>Логин<input name="username" autocomplete="username" placeholder="durov" required></label>
+      <label>Пароль<input name="password" type="password" autocomplete="current-password" placeholder="••••••" required></label>
+      <button class="primary" type="submit">Войти</button>
+    </form>
+
+    <form id="form-register" class="auth-form hidden">
+      <label>Имя<input name="name" placeholder="Как вас зовут" maxlength="40" required></label>
+      <label>Логин<input name="username" placeholder="latinskie_bukvy" autocomplete="username" required></label>
+      <label>Пароль<input name="password" type="password" autocomplete="new-password" placeholder="минимум 6 символов" required></label>
+      <button class="primary" type="submit">Создать аккаунт</button>
+    </form>
+
+    <div id="auth-error" class="auth-error hidden"></div>
+  </div>
+</div>
+
+<!-- ПРИЛОЖЕНИЕ -->
+<div id="app" class="app hidden">
+  <aside class="sidebar">
+    <div class="side-head">
+      <div class="brand">Волна</div>
+      <button id="btn-new" class="round-btn" title="Новый чат">+</button>
+    </div>
+    <div class="search-wrap">
+      <input id="search" placeholder="Поиск чатов">
+    </div>
+    <div id="chat-list" class="chat-list"></div>
+    <div class="side-foot">
+      <div id="me-avatar" class="avatar"></div>
+      <div class="me-info">
+        <div id="me-name"></div>
+        <div id="me-username" class="muted"></div>
+      </div>
+      <button id="btn-server" class="ghost-btn hidden" title="Адрес сервера">Сервер</button>
+      <button id="btn-install" class="ghost-btn hidden" title="Установить приложение">Установить</button>
+      <button id="btn-logout" class="ghost-btn" title="Выйти">Выйти</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div id="empty" class="empty">
+      <div class="empty-icon">◌</div>
+      <div>Выберите чат, чтобы начать общение</div>
+    </div>
+
+    <div id="chat" class="chat hidden">
+      <header class="chat-head">
+        <button id="btn-back" class="round-btn back" title="Назад">‹</button>
+        <div id="chat-avatar" class="avatar"></div>
+        <div class="chat-meta">
+          <div id="chat-title"></div>
+          <div id="chat-sub" class="muted"></div>
+        </div>
+      </header>
+
+      <div id="messages" class="messages"></div>
+
+      <div class="composer">
+        <button id="btn-attach" class="round-btn" title="Вложение">📎</button>
+        <input id="file-input" type="file" accept="image/*" hidden>
+        <textarea id="input" rows="1" placeholder="Сообщение"></textarea>
+        <button id="btn-send" class="send-btn" title="Отправить">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3L3 11.5z" fill="currentColor"/></svg>
+        </button>
+        <button id="btn-record" class="rec-btn" title="Записать кружок">
+          <span class="rec-dot"></span>
+        </button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- НОВЫЙ ЧАТ -->
+<div id="new-chat" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Новый чат</b>
+      <button id="close-new" class="ghost-btn">Закрыть</button>
+    </div>
+    <div class="tabs small">
+      <button class="tab active" data-ntab="dm">Личный</button>
+      <button class="tab" data-ntab="group">Группа</button>
+    </div>
+    <div id="ntab-dm">
+      <input id="user-search" class="modal-input" placeholder="Поиск по имени или @логину">
+      <div id="user-list" class="user-list"></div>
+    </div>
+    <div id="ntab-group" class="hidden">
+      <input id="group-title" class="modal-input" placeholder="Название группы">
+      <input id="group-search" class="modal-input" placeholder="Кого добавить">
+      <div id="group-users" class="user-list"></div>
+      <button id="create-group" class="primary">Создать группу</button>
+    </div>
+  </div>
+</div>
+
+<!-- ЗАПИСЬ КРУЖКА -->
+<div id="recorder" class="recorder hidden">
+  <div class="rec-stage">
+    <div class="rec-circle">
+      <video id="rec-video" autoplay muted playsinline></video>
+      <div class="rec-ring"><svg viewBox="0 0 120 120"><circle id="rec-progress" cx="60" cy="60" r="57"></circle></svg></div>
+    </div>
+    <div id="rec-timer" class="rec-timer">0:00</div>
+    <div class="rec-hint">Нажмите на кнопку, чтобы отправить. Максимум 60 секунд.</div>
+    <div class="rec-actions">
+      <button id="rec-cancel" class="ghost-btn">Отмена</button>
+      <button id="rec-stop" class="primary small">Отправить</button>
+    </div>
+  </div>
+</div>
+
+<!-- ПРОСМОТР КРУЖКА -->
+<div id="note-viewer" class="note-viewer hidden">
+  <video id="note-big" playsinline></video>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="/native.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,748 @@
+﻿#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Волна — небольшой мессенджер для своей компании.
+
+Один файл, только стандартная библиотека Python 3.9+.
+Запуск:  py -3 server.py            (порт 8765)
+         py -3 server.py --port 9000
+"""
+
+import argparse
+import hashlib
+import json
+import mimetypes
+import os
+import re
+import secrets
+import socket
+import sys
+import sqlite3
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote, urlparse, parse_qs
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(BASE, "static")
+UPLOADS = os.path.join(BASE, "uploads")
+DB_PATH = os.path.join(BASE, "data.db")
+
+os.makedirs(UPLOADS, exist_ok=True)
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".js")
+
+MAX_UPLOAD = 60 * 1024 * 1024
+MAX_BODY = 2 * 1024 * 1024
+SESSION_DAYS = 365
+LONG_POLL = 20.0
+TYPING_TTL = 6.0
+
+PALETTE = ["#e17076", "#7bc862", "#e5ca77", "#65aadd", "#a695e7",
+           "#ee7aae", "#6ec9cb", "#faa774", "#97b3d6", "#c99e6b"]
+
+CONN = sqlite3.connect(DB_PATH, check_same_thread=False)
+CONN.row_factory = sqlite3.Row
+CONN.execute("PRAGMA journal_mode=WAL")
+COND = threading.Condition(threading.RLock())
+TYPING = {}
+
+
+def init_db():
+    with CONN:
+        CONN.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                display_name TEXT NOT NULL,
+                pw_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                color TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions(
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS chats(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL,
+                title TEXT,
+                created_by INTEGER,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS members(
+                chat_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                joined_at INTEGER NOT NULL,
+                PRIMARY KEY(chat_id, user_id)
+            );
+            CREATE TABLE IF NOT EXISTS messages(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                text TEXT,
+                media TEXT,
+                duration REAL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS reads(
+                chat_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                last_id INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(chat_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id, id);
+            CREATE INDEX IF NOT EXISTS idx_members_user ON members(user_id);
+            """
+        )
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def hash_pw(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200_000).hex()
+
+
+def rows(sql, args=()):
+    with COND:
+        return CONN.execute(sql, args).fetchall()
+
+
+def row(sql, args=()):
+    with COND:
+        return CONN.execute(sql, args).fetchone()
+
+
+def write(sql, args=()):
+    with COND:
+        cur = CONN.execute(sql, args)
+        CONN.commit()
+        COND.notify_all()
+        return cur.lastrowid
+
+
+def user_json(r):
+    return {
+        "id": r["id"],
+        "username": r["username"],
+        "name": r["display_name"],
+        "color": r["color"],
+    }
+
+
+def other_member(chat_id, me):
+    return row(
+        "SELECT u.* FROM members m JOIN users u ON u.id = m.user_id "
+        "WHERE m.chat_id = ? AND m.user_id <> ? LIMIT 1",
+        (chat_id, me),
+    )
+
+
+def message_json(r):
+    return {
+        "id": r["id"],
+        "chat_id": r["chat_id"],
+        "user_id": r["user_id"],
+        "author": r["author"],
+        "color": r["color"] if "color" in r.keys() else "#9db2c5",
+        "kind": r["kind"],
+        "text": r["text"],
+        "media": ("/media/" + r["media"]) if r["media"] else None,
+        "duration": r["duration"],
+        "ts": r["created_at"],
+    }
+
+
+MSG_SELECT = ("SELECT m.*, u.display_name AS author, u.color AS color FROM messages m "
+              "JOIN users u ON u.id = m.user_id ")
+
+
+def last_message(chat_id):
+    return row(MSG_SELECT + "WHERE m.chat_id = ? ORDER BY m.id DESC LIMIT 1", (chat_id,))
+
+
+def typing_names(chat_id, me):
+    now = time.time()
+    names = []
+    for (cid, uid), ts in list(TYPING.items()):
+        if cid != chat_id or now - ts > TYPING_TTL or uid == me:
+            continue
+        u = row("SELECT display_name FROM users WHERE id = ?", (uid,))
+        if u:
+            names.append(u["display_name"])
+    return names
+
+
+def chat_json(c, me):
+    cid = c["id"]
+    title, color, peer_id, peer_username, peer_last_read = c["title"] or "Чат", "#65aadd", None, None, 0
+    if c["type"] == "dm":
+        peer = other_member(cid, me)
+        if peer:
+            title, color, peer_id = peer["display_name"], peer["color"], peer["id"]
+            peer_username = peer["username"]
+            pr = row("SELECT last_id FROM reads WHERE chat_id = ? AND user_id = ?", (cid, peer_id))
+            peer_last_read = pr["last_id"] if pr else 0
+    members = row("SELECT COUNT(*) AS c FROM members WHERE chat_id = ?", (cid,))["c"]
+    r = row("SELECT last_id FROM reads WHERE chat_id = ? AND user_id = ?", (cid, me))
+    last_read = r["last_id"] if r else 0
+    unread = row(
+        "SELECT COUNT(*) AS c FROM messages WHERE chat_id = ? AND id > ? AND user_id <> ?",
+        (cid, last_read, me),
+    )["c"]
+    lm = last_message(cid)
+    return {
+        "id": cid,
+        "type": c["type"],
+        "title": title,
+        "color": color,
+        "peer_id": peer_id,
+        "peer_username": peer_username,
+        "members": members,
+        "unread": unread,
+        "last": message_json(lm) if lm else None,
+        "peer_last_read": peer_last_read,
+        "typing": typing_names(cid, me),
+    }
+
+
+def chat_list(me):
+    cs = rows(
+        "SELECT c.* FROM chats c JOIN members m ON m.chat_id = c.id "
+        "WHERE m.user_id = ?",
+        (me,),
+    )
+    out = [chat_json(c, me) for c in cs]
+    out.sort(key=lambda x: (x["last"]["id"] if x["last"] else 0), reverse=True)
+    return out
+
+
+def is_member(chat_id, user_id) -> bool:
+    return row("SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?", (chat_id, user_id)) is not None
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "Volna/1.0"
+
+    # ---------- низкий уровень ----------
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def send_json(self, status, obj, cookie=None):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return b""
+        if length > MAX_BODY:
+            raise ValueError("Слишком большой запрос")
+        return self.rfile.read(length)
+
+    def json_body(self):
+        raw = self.body()
+        if not raw:
+            return {}
+        return json.loads(raw.decode("utf-8"))
+
+    def cookies(self):
+        out = {}
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            if "=" in part:
+                k, v = part.split("=", 1)
+                out[k.strip()] = v.strip()
+        return out
+
+    def me(self):
+        token = self.cookies().get("sid")
+        if not token:
+            return None
+        s = row("SELECT user_id FROM sessions WHERE token = ?", (token,))
+        if not s:
+            return None
+        return row("SELECT * FROM users WHERE id = ?", (s["user_id"],))
+
+    def need(self):
+        u = self.me()
+        if not u:
+            self.send_json(401, {"error": "Нужно войти в аккаунт"})
+        return u
+
+    # ---------- маршрутизация ----------
+
+    def do_GET(self):
+        try:
+            self.route_get()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:  # noqa: BLE001
+            self.fail(e)
+
+    def do_POST(self):
+        try:
+            self.route_post()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception as e:  # noqa: BLE001
+            self.fail(e)
+
+    def fail(self, e):
+        try:
+            self.send_json(400, {"error": str(e) or "Ошибка запроса"})
+        except Exception:  # noqa: BLE001
+            pass
+
+    def route_get(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        q = parse_qs(parsed.query)
+
+        if path == "/api/me":
+            u = self.me()
+            return self.send_json(200, {"user": user_json(u) if u else None})
+
+        if path == "/api/sync":
+            return self.api_sync(q)
+
+        if path.startswith("/media/"):
+            name = unquote(path[len("/media/"):])
+            if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+                return self.send_error(404)
+            return self.serve_file(os.path.join(UPLOADS, name))
+
+        if not path.startswith("/api/"):
+            return self.serve_static(path)
+
+        u = self.need()
+        if not u:
+            return
+
+        if path == "/api/messages":
+            return self.api_messages(u, q)
+        if path == "/api/chats":
+            return self.send_json(200, {"chats": chat_list(u["id"])})
+        if path == "/api/users":
+            return self.api_users(u, q)
+
+        return self.send_json(404, {"error": "Не найдено"})
+
+    def route_post(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+        q = parse_qs(parsed.query)
+
+        if path == "/api/register":
+            return self.api_register()
+        if path == "/api/login":
+            return self.api_login()
+        if path == "/api/logout":
+            tok = self.cookies().get("sid")
+            if tok:
+                write("DELETE FROM sessions WHERE token = ?", (tok,))
+            return self.send_json(200, {"ok": True},
+                                  "sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax")
+
+        u = self.need()
+        if not u:
+            return
+
+        if path == "/api/messages":
+            return self.api_send(u)
+        if path == "/api/upload":
+            return self.api_upload(u, q)
+        if path == "/api/chats/dm":
+            return self.api_dm(u)
+        if path == "/api/chats/group":
+            return self.api_group(u)
+        if path == "/api/read":
+            return self.api_read(u)
+        if path == "/api/typing":
+            return self.api_typing(u)
+
+        self.send_json(404, {"error": "Не найдено"})
+
+    # ---------- аккаунты ----------
+
+    def _start_session(self, user):
+        token = secrets.token_urlsafe(32)
+        write("INSERT INTO sessions(token, user_id, created_at) VALUES(?,?,?)",
+              (token, user["id"], now_ms()))
+        cookie = ("sid=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
+                  % (token, SESSION_DAYS * 86400))
+        self.send_json(200, {"user": user_json(user)}, cookie)
+
+    def api_register(self):
+        d = self.json_body()
+        username = str(d.get("username", "")).strip().lower()
+        name = str(d.get("name", "")).strip()
+        password = str(d.get("password", ""))
+        if not re.fullmatch(r"[a-z0-9_]{3,20}", username):
+            return self.send_json(400, {"error": "Логин: 3–20 символов, латиница, цифры и _"})
+        if not (1 <= len(name) <= 40):
+            return self.send_json(400, {"error": "Имя: от 1 до 40 символов"})
+        if len(password) < 6:
+            return self.send_json(400, {"error": "Пароль — не короче 6 символов"})
+        if row("SELECT 1 FROM users WHERE username = ?", (username,)):
+            return self.send_json(409, {"error": "Такой логин уже занят"})
+        salt = secrets.token_hex(16)
+        color = PALETTE[int(hashlib.md5(username.encode()).hexdigest(), 16) % len(PALETTE)]
+        uid = write(
+            "INSERT INTO users(username, display_name, pw_hash, salt, color, created_at) "
+            "VALUES(?,?,?,?,?,?)",
+            (username, name, hash_pw(password, salt), salt, color, now_ms()),
+        )
+        self._start_session(row("SELECT * FROM users WHERE id = ?", (uid,)))
+
+    def api_login(self):
+        d = self.json_body()
+        username = str(d.get("username", "")).strip().lower()
+        password = str(d.get("password", ""))
+        u = row("SELECT * FROM users WHERE username = ?", (username,))
+        if not u or hash_pw(password, u["salt"]) != u["pw_hash"]:
+            return self.send_json(401, {"error": "Неверный логин или пароль"})
+        self._start_session(u)
+
+    def api_users(self, me, q):
+        s = (q.get("q", [""])[0] or "").strip().lower()
+        if s:
+            like = "%" + s + "%"
+            rs = rows(
+                "SELECT * FROM users WHERE id <> ? AND (lower(username) LIKE ? OR lower(display_name) LIKE ?) "
+                "ORDER BY display_name LIMIT 30",
+                (me["id"], like, like),
+            )
+        else:
+            rs = rows("SELECT * FROM users WHERE id <> ? ORDER BY display_name LIMIT 30", (me["id"],))
+        return self.send_json(200, {"users": [user_json(r) for r in rs]})
+
+    # ---------- чаты ----------
+
+    def api_dm(self, me):
+        d = self.json_body()
+        try:
+            peer = int(d.get("user_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан собеседник"})
+        if peer == me["id"]:
+            return self.send_json(400, {"error": "Нельзя начать чат с собой"})
+        if not row("SELECT 1 FROM users WHERE id = ?", (peer,)):
+            return self.send_json(404, {"error": "Пользователь не найден"})
+        existing = row(
+            "SELECT c.id FROM chats c "
+            "JOIN members a ON a.chat_id = c.id AND a.user_id = ? "
+            "JOIN members b ON b.chat_id = c.id AND b.user_id = ? "
+            "WHERE c.type = 'dm' LIMIT 1",
+            (me["id"], peer),
+        )
+        if existing:
+            return self.send_json(200, {"chat_id": existing["id"]})
+        cid = write("INSERT INTO chats(type, title, created_by, created_at) VALUES('dm', NULL, ?, ?)",
+                    (me["id"], now_ms()))
+        write("INSERT INTO members(chat_id, user_id, joined_at) VALUES(?,?,?)", (cid, me["id"], now_ms()))
+        write("INSERT INTO members(chat_id, user_id, joined_at) VALUES(?,?,?)", (cid, peer, now_ms()))
+        return self.send_json(200, {"chat_id": cid})
+
+    def api_group(self, me):
+        d = self.json_body()
+        title = str(d.get("title", "")).strip() or "Группа"
+        ids = []
+        for m in (d.get("members") or []):
+            try:
+                ids.append(int(m))
+            except (TypeError, ValueError):
+                pass
+        ids = [i for i in dict.fromkeys(ids) if i != me["id"]]
+        ids = [i for i in ids if row("SELECT 1 FROM users WHERE id = ?", (i,))]
+        if not ids:
+            return self.send_json(400, {"error": "Выберите хотя бы одного участника"})
+        cid = write("INSERT INTO chats(type, title, created_by, created_at) VALUES('group', ?, ?, ?)",
+                    (title[:60], me["id"], now_ms()))
+        for uid in [me["id"]] + ids:
+            write("INSERT INTO members(chat_id, user_id, joined_at) VALUES(?,?,?)", (cid, uid, now_ms()))
+        return self.send_json(200, {"chat_id": cid})
+
+    def api_read(self, me):
+        d = self.json_body()
+        cid = int(d.get("chat_id"))
+        last = int(d.get("last_id") or 0)
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        write(
+            "INSERT INTO reads(chat_id, user_id, last_id) VALUES(?,?,?) "
+            "ON CONFLICT(chat_id, user_id) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)",
+            (cid, me["id"], last),
+        )
+        return self.send_json(200, {"ok": True})
+
+    def api_typing(self, me):
+        d = self.json_body()
+        cid = int(d.get("chat_id"))
+        if is_member(cid, me["id"]):
+            TYPING[(cid, me["id"])] = time.time()
+            with COND:
+                COND.notify_all()
+        return self.send_json(200, {"ok": True})
+
+    # ---------- сообщения ----------
+
+    def api_messages(self, me, q):
+        cid = int((q.get("chat_id") or ["0"])[0])
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        before = (q.get("before_id") or [None])[0]
+        sql = MSG_SELECT + "WHERE m.chat_id = ?"
+        args = [cid]
+        if before:
+            sql += " AND m.id < ?"
+            args.append(int(before))
+        sql += " ORDER BY m.id DESC LIMIT 60"
+        rs = rows(sql, args)[::-1]
+        return self.send_json(200, {
+            "messages": [message_json(r) for r in rs],
+            "chat": chat_json(row("SELECT * FROM chats WHERE id = ?", (cid,)), me["id"]),
+        })
+
+    def _store_message(self, chat_id, user_id, kind, text=None, media=None, duration=None):
+        mid = write(
+            "INSERT INTO messages(chat_id, user_id, kind, text, media, duration, created_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (chat_id, user_id, kind, text, media, duration, now_ms()),
+        )
+        write(
+            "INSERT INTO reads(chat_id, user_id, last_id) VALUES(?,?,?) "
+            "ON CONFLICT(chat_id, user_id) DO UPDATE SET last_id = excluded.last_id",
+            (chat_id, user_id, mid),
+        )
+        r = row(MSG_SELECT + "WHERE m.id = ?", (mid,))
+        return message_json(r)
+
+    def api_send(self, me):
+        d = self.json_body()
+        cid = int(d.get("chat_id"))
+        text = str(d.get("text") or "").strip()
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        if not text:
+            return self.send_json(400, {"error": "Пустое сообщение"})
+        if len(text) > 4000:
+            return self.send_json(400, {"error": "Слишком длинное сообщение"})
+        msg = self._store_message(cid, me["id"], "text", text=text)
+        TYPING.pop((cid, me["id"]), None)
+        return self.send_json(200, {"message": msg})
+
+    def api_upload(self, me, q):
+        cid = int((q.get("chat_id") or ["0"])[0])
+        kind = (q.get("kind") or ["photo"])[0]
+        if kind not in ("photo", "video_note", "file"):
+            return self.send_json(400, {"error": "Неизвестный тип вложения"})
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return self.send_json(400, {"error": "Пустой файл"})
+        if length > MAX_UPLOAD:
+            self.close_connection = True
+            return self.send_json(413, {"error": "Файл больше 60 МБ"})
+        ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
+        ext = {
+            "video/webm": ".webm", "video/mp4": ".mp4", "video/ogg": ".ogv",
+            "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
+            "image/webp": ".webp", "audio/webm": ".webm", "audio/ogg": ".ogg",
+        }.get(ctype)
+        if not ext:
+            given = self.headers.get("X-File-Name") or ""
+            ext = os.path.splitext(given)[1][:8] or mimetypes.guess_extension(ctype) or ".bin"
+        ext = re.sub(r"[^A-Za-z0-9.]", "", ext) or ".bin"
+        fname = secrets.token_hex(10) + ext
+        path = os.path.join(UPLOADS, fname)
+        remaining = length
+        with open(path, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(262144, remaining))
+                if not chunk:
+                    break
+                f.write(chunk)
+                remaining -= len(chunk)
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            return self.send_json(400, {"error": "Не удалось загрузить файл"})
+        try:
+            duration = float((q.get("duration") or ["0"])[0])
+        except ValueError:
+            duration = 0.0
+        label = (self.headers.get("X-File-Name") or "")[:120]
+        msg = self._store_message(cid, me["id"], kind, text=label or None,
+                                  media=fname, duration=duration or None)
+        return self.send_json(200, {"message": msg})
+
+    # ---------- длинный опрос ----------
+
+    def api_sync(self, q):
+        me = self.me()
+        if not me:
+            return self.send_json(401, {"error": "Нужно войти в аккаунт"})
+        try:
+            after = int((q.get("after") or ["0"])[0])
+        except ValueError:
+            after = 0
+        deadline = time.time() + LONG_POLL
+        while True:
+            with COND:
+                msgs = rows(
+                    MSG_SELECT +
+                    "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
+                    "WHERE m.id > ? ORDER BY m.id LIMIT 200",
+                    (me["id"], after),
+                )
+                if msgs or time.time() >= deadline:
+                    return self.send_json(200, {
+                        "messages": [message_json(r) for r in msgs],
+                        "chats": chat_list(me["id"]),
+                        "now": now_ms(),
+                    })
+                COND.wait(0.7)
+
+    # ---------- файлы ----------
+
+    def serve_file(self, path):
+        if not os.path.isfile(path):
+            return self.send_error(404)
+        size = os.path.getsize(path)
+        ctype = mimetypes.guess_type(path)[0] or "application/octet-stream"
+        start, end, status = 0, size - 1, 200
+        rng = self.headers.get("Range")
+        if rng:
+            m = re.match(r"bytes=(\d*)-(\d*)", rng)
+            if m:
+                if m.group(1):
+                    start = int(m.group(1))
+                if m.group(2):
+                    end = min(int(m.group(2)), size - 1)
+                if start > end or start >= size:
+                    self.send_response(416)
+                    self.send_header("Content-Range", "bytes */%d" % size)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status = 206
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "private, max-age=86400")
+        if status == 206:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = f.read(min(65536, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
+    def serve_static(self, path):
+        if path in ("/", ""):
+            path = "/index.html"
+        rel = unquote(path.lstrip("/"))
+        if ".." in rel or rel.startswith("/") or "\x00" in rel:
+            return self.send_error(404)
+        full = os.path.join(STATIC, rel.replace("/", os.sep))
+        if not os.path.isfile(full):
+            if "." not in rel:
+                full = os.path.join(STATIC, "index.html")
+            else:
+                return self.send_error(404)
+        with open(full, "rb") as f:
+            data = f.read()
+        ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype == "application/javascript":
+            ctype += "; charset=utf-8"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        if rel == "sw.js":
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Service-Worker-Allowed", "/")
+        else:
+            self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
+def local_ips():
+    ips = set()
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ips.add(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127."):
+                ips.add(ip)
+    except OSError:
+        pass
+    return sorted(ips)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Волна — мессенджер для своих")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--host", default="0.0.0.0")
+    args = ap.parse_args()
+
+    init_db()
+    httpd = Server((args.host, args.port), Handler)
+
+    print("=" * 58)
+    print("  Волна — мессенджер запущен")
+    print("=" * 58)
+    print("  На этом компьютере:  http://localhost:%d" % args.port)
+    for ip in local_ips():
+        print("  Друзьям в Wi-Fi:     http://%s:%d" % (ip, args.port))
+    print("  Данные: %s" % DB_PATH)
+    print("  Файлы:  %s" % UPLOADS)
+    print("  Остановить: Ctrl+C")
+    print("=" * 58)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nОстановлено.")
+    finally:
+        httpd.server_close()
+
+
+if __name__ == "__main__":
+    main()
