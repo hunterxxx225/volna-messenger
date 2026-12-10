@@ -31,6 +31,18 @@
 Разрешения: интернет, камера, микрофон. Больше ничего не запрашивается,
 никакой аналитики и внешних серверов.
 
+## Две сборки
+
+- `build.ps1` — приложение для своего сервера в Wi-Fi (`Volna.apk`): вводите
+  адрес компьютера, данные хранятся у вас.
+- `build.ps1 -Cloud` — приложение без своего сервера (`Volna-cloud.apk`):
+  интерфейс внутри APK, данные идут в Supabase, камера и кружки работают так же.
+  Нужен заполненный `cloud/config.js` (Project URL и publishable key).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1 -Cloud
+```
+
 ## Сборка
 
 Нужны Android SDK (build-tools 30+, platform 34+) и JDK 17+. Gradle не нужен —

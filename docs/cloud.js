@@ -329,7 +329,13 @@
       contentType: type,
       upsert: false
     });
-    if (up.error) fail('Не удалось загрузить файл: ' + up.error.message);
+    if (up.error) {
+      var m = String(up.error.message || '');
+      if (/bucket/i.test(m) && /not found/i.test(m)) {
+        fail('В Supabase нет бакета media: выполните блок Storage из supabase/schema.sql');
+      }
+      fail('Не удалось загрузить файл: ' + m);
+    }
 
     var pub = sb.storage.from('media').getPublicUrl(path);
     var msg = await insertAndReturn(cid, {
