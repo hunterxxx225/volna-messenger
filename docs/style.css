@@ -216,9 +216,14 @@ input,textarea{font-family:inherit;color:var(--text);background:none;border:0;ou
 .avatar{
   border-radius:50%;display:flex;align-items:center;justify-content:center;
   font-weight:600;color:#fff;user-select:none;flex:0 0 auto;
-  background:#5288c1;overflow:hidden;
+  background:#5288c1;overflow:hidden;position:relative;
   transition:background-color .2s;
 }
+.avatar.online::after{
+  content:'';position:absolute;right:0;bottom:0;width:25%;height:25%;
+  border-radius:50%;background:var(--ok);border:2px solid var(--panel);box-sizing:border-box;
+}
+#chat-sub.online{color:var(--ok)}
 .avatar.has-emoji{font-size:1.35em;line-height:1;background:var(--panel2) !important}
 [data-theme="light"] .avatar.has-emoji{background:#eaf1f8 !important}
 .avatar.has-media{background:var(--panel2) !important;overflow:hidden}

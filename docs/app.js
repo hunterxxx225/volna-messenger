@@ -96,6 +96,16 @@ function fmtClock(ts){
   const d = new Date(ts);
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
+function fmtLastSeen(ts){
+  if(!ts) return '';
+  const d = new Date(ts);
+  const now = new Date();
+  const hh = fmtClock(ts);
+  if(d.toDateString() === now.toDateString()) return 'был(а) в ' + hh;
+  const yest = new Date(now); yest.setDate(now.getDate() - 1);
+  if(d.toDateString() === yest.toDateString()) return 'был(а) вчера в ' + hh;
+  return 'был(а) ' + String(d.getDate()).padStart(2, '0') + '.' + String(d.getMonth() + 1).padStart(2, '0') + ' ' + hh;
+}
 function fmtDur(s){
   s = Math.max(0, Math.round(s || 0));
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -219,7 +229,7 @@ function chatsSignature(list){
   return JSON.stringify(list.map(c => [
     c.id, c.title, c.color, c.avatar, c.unread,
     c.last ? [c.last.id, c.last.kind, c.last.text, c.last.deleted] : 0,
-    c.typing.join(','), c.peer_last_read
+    c.typing.join(','), c.peer_last_read, c.peer_online, c.peer_last_seen, c.peer_hide_online
   ]));
 }
 
@@ -242,6 +252,7 @@ function renderChats(){
     const av = document.createElement('div');
     av.className = 'avatar';
     setAvatar(av, c.color, c.title, c.avatar, c.avatar_url);
+    av.classList.toggle('online', c.type === 'dm' && !!c.peer_online);
     const body = document.createElement('div');
     body.className = 'chat-body';
     const top = document.createElement('div'); top.className = 'chat-top';
@@ -283,11 +294,22 @@ function toggleChatUI(show){
 function updateHeader(){
   if(!current) return;
   setAvatar($('#chat-avatar'), current.color, current.title, current.avatar, current.avatar_url);
+  $('#chat-avatar').classList.toggle('online', current.type === 'dm' && !!current.peer_online);
   $('#chat-title').textContent = current.title;
-  const ellipsis = '…';
-  $('#chat-sub').textContent = current.typing && current.typing.length
-    ? current.typing.join(', ') + ' печатает' + ellipsis
-    : (current.type === 'dm' ? '@' + (current.peer_username || '') : current.members + ' участников');
+
+  let sub = '';
+  if(current.typing && current.typing.length){
+    sub = current.typing.join(', ') + ' печатает…';
+  } else if(current.type === 'dm'){
+    if(current.peer_hide_online) sub = 'скрывает активность';
+    else if(current.peer_online) sub = 'в сети';
+    else sub = fmtLastSeen(current.peer_last_seen) || '';
+  } else {
+    sub = current.members + ' участников';
+  }
+  const el = $('#chat-sub');
+  el.textContent = sub;
+  el.classList.toggle('online', current.type === 'dm' && !!current.peer_online);
 }
 
 function buildMessage(m, prevMsg){
@@ -641,9 +663,12 @@ function applySync(data){
     if(upd){
       const typingChanged = JSON.stringify(current.typing || []) !== JSON.stringify(upd.typing || []);
       const prChanged = current.peer_last_read !== upd.peer_last_read;
+      const presenceChanged = current.peer_online !== upd.peer_online
+        || current.peer_hide_online !== upd.peer_hide_online
+        || current.peer_last_seen !== upd.peer_last_seen;
       current = Object.assign({}, current, upd);
       current.unread = 0;
-      if(typingChanged) updateHeader();
+      if(typingChanged || presenceChanged) updateHeader();
       if(prChanged) updateTicks();
     }
   }
@@ -961,6 +986,8 @@ function startEditProfile(){
   $('#profile-edit').classList.remove('hidden');
   $('#edit-name').value = me.name;
   $('#edit-bio').value = me.bio || '';
+  const g = $('#edit-ghost');
+  if(g) g.checked = !!(me.hide_online || me.ghost);
   renderAvatarGrid();
   updateEditAvatarPreview();
   $('#profile').classList.remove('hidden');
@@ -998,7 +1025,7 @@ async function saveProfile(){
   try{
     const r = await api('/api/profile', {
       method: 'POST',
-      body: { name, bio, avatar: editAvatar, remove_avatar: !editingAvatarUrl }
+      body: { name, bio, avatar: editAvatar, remove_avatar: !editingAvatarUrl, hide_online: !!(document.querySelector('#edit-ghost') || {}).checked }
     });
     me = r.user;
     applyMe();

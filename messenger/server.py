@@ -48,6 +48,13 @@ CONN.execute("PRAGMA journal_mode=WAL")
 COND = threading.Condition(threading.RLock())
 TYPING = {}
 FAILS = {}
+LAST_SEEN = {}
+
+
+def online_for(uid):
+    if uid in LAST_SEEN and time.time() - LAST_SEEN[uid] < 40:
+        return True, int(LAST_SEEN[uid] * 1000)
+    return False, None
 
 
 def init_db():
@@ -105,6 +112,7 @@ def init_db():
         for stmt in ("ALTER TABLE users ADD COLUMN bio TEXT",
                      "ALTER TABLE users ADD COLUMN avatar TEXT",
                      "ALTER TABLE users ADD COLUMN avatar_url TEXT",
+                     "ALTER TABLE users ADD COLUMN hide_online INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN edited_at INTEGER",
                      "ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN forwarded_from TEXT"):
@@ -152,6 +160,11 @@ def write(sql, args=()):
 
 
 def user_json(r):
+    peer_online = False
+    peer_last_seen = None
+    hide = bool(r["hide_online"]) if "hide_online" in r.keys() else False
+    if not hide:
+        peer_online, peer_last_seen = online_for(r["id"])
     return {
         "id": r["id"],
         "username": r["username"],
@@ -160,6 +173,9 @@ def user_json(r):
         "bio": r["bio"] if "bio" in r.keys() else None,
         "avatar": r["avatar"] if "avatar" in r.keys() else None,
         "avatar_url": r["avatar_url"] if "avatar_url" in r.keys() else None,
+        "online": peer_online,
+        "last_seen": peer_last_seen,
+        "hide_online": hide,
     }
 
 
@@ -233,6 +249,7 @@ def chat_json(c, me):
     cid = c["id"]
     title, color, peer_id, peer_username, peer_last_read = c["title"] or "Чат", "#65aadd", None, None, 0
     avatar, avatar_url, bio = None, None, None
+    peer_online, peer_last_seen, peer_hide_online = False, None, False
     if c["type"] == "dm":
         peer = other_member(cid, me)
         if peer:
@@ -240,6 +257,9 @@ def chat_json(c, me):
             peer_username = peer["username"]
             avatar = peer["avatar"] if "avatar" in peer.keys() else None
             avatar_url = peer["avatar_url"] if "avatar_url" in peer.keys() else None
+            peer_hide_online = bool(peer["hide_online"]) if "hide_online" in peer.keys() else False
+            if not peer_hide_online:
+                peer_online, peer_last_seen = online_for(peer["id"])
             bio = peer["bio"] if "bio" in peer.keys() else None
             pr = row("SELECT last_id FROM reads WHERE chat_id = ? AND user_id = ?", (cid, peer_id))
             peer_last_read = pr["last_id"] if pr else 0
@@ -261,6 +281,9 @@ def chat_json(c, me):
         "avatar": avatar,
         "avatar_url": avatar_url,
         "bio": bio,
+        "peer_online": peer_online,
+        "peer_last_seen": peer_last_seen,
+        "peer_hide_online": peer_hide_online,
         "members": members,
         "unread": unread,
         "last": message_json(lm) if lm else None,
@@ -339,6 +362,10 @@ class Handler(BaseHTTPRequestHandler):
         u = self.me()
         if not u:
             self.send_json(401, {"error": "Нужно войти в аккаунт"})
+            return None
+        # heartbeat «в сети» (кроме режима призрака)
+        if not (u["hide_online"] if "hide_online" in u.keys() else False):
+            LAST_SEEN[u["id"]] = time.time()
         return u
 
     # ---------- маршрутизация ----------
@@ -594,8 +621,9 @@ class Handler(BaseHTTPRequestHandler):
         avatar = str(d.get("avatar", "")).strip()[:8]
         if not (1 <= len(name) <= 40):
             return self.send_json(400, {"error": "Имя: от 1 до 40 символов"})
-        write("UPDATE users SET display_name = ?, bio = ?, avatar = ? WHERE id = ?",
-              (name, bio or None, avatar or None, me["id"]))
+        hide = 1 if d.get("hide_online") else 0
+        write("UPDATE users SET display_name = ?, bio = ?, avatar = ?, hide_online = ? WHERE id = ?",
+              (name, bio or None, avatar or None, hide, me["id"]))
         if d.get("remove_avatar"):
             write("UPDATE users SET avatar_url = NULL WHERE id = ?", (me["id"],))
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))

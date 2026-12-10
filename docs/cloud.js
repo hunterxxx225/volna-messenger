@@ -91,16 +91,38 @@
     return PALETTE[h % PALETTE.length];
   }
 
+  function nowAge(ts) {
+    if (!ts) return null;
+    var d = Date.parse(ts);
+    return isNaN(d) ? null : d;
+  }
+
+  function presenceOf(p) {
+    if (!p) return { online: false, last_seen: null, hide_online: false };
+    var hide = !!p.hide_online;
+    var last = nowAge(p.last_seen);
+    return {
+      hide_online: hide,
+      last_seen: hide ? null : last,
+      online: !hide && !!last && (Date.now() - last) < 40000
+    };
+  }
+
   function userJson(p) {
-    return p ? {
+    if (!p) return null;
+    var pr = presenceOf(p);
+    return {
       id: p.id,
       username: p.username,
       name: p.display_name,
       color: p.color,
       bio: p.bio || '',
       avatar: p.avatar || '',
-      avatar_url: p.avatar_url || ''
-    } : null;
+      avatar_url: p.avatar_url || '',
+      online: pr.online,
+      last_seen: pr.last_seen,
+      hide_online: pr.hide_online
+    };
   }
 
   function msgJson(m) {
@@ -212,6 +234,10 @@
         c.avatar = p.avatar || '';
         c.avatar_url = p.avatar_url || '';
         c.bio = p.bio || '';
+        var ppr = presenceOf(p);
+        c.peer_online = ppr.online;
+        c.peer_last_seen = ppr.last_seen;
+        c.peer_hide_online = ppr.hide_online;
       } else {
         c.title = c.title || 'Чат';
       }
@@ -285,6 +311,21 @@
     return out;
   }
 
+  var hbTimer = null;
+  async function heartbeatTick() {
+    try {
+      if (!meCache || meCache.hide_online) return;
+      var user = await sb.auth.getUser().catch(function () { return null; });
+      if (!user || !user.data || !user.data.user) return;
+      await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', user.data.user.id);
+    } catch (e) {}
+  }
+  function startHeartbeat() {
+    if (hbTimer) clearInterval(hbTimer);
+    heartbeatTick();
+    hbTimer = setInterval(heartbeatTick, 25000);
+  }
+
   async function chatJsonById(cid) {
     var chats = await loadChats();
     return chats.find(function (c) { return c.id === cid; }) || null;
@@ -349,6 +390,7 @@
     meCache = ins.data;
     peerCache = {};
     syncCalls = 0;
+    startHeartbeat();
     return { user: userJson(meCache) };
   }
 
@@ -360,6 +402,7 @@
     meCache = null;
     peerCache = {};
     syncCalls = 0;
+    startHeartbeat();
     var p = await ensureMe();
     if (!p) {
       await sb.auth.signOut();
@@ -532,6 +575,16 @@
       fail(upd.error.message);
     }
     meCache = upd.data;
+    try {
+      await sb.from('profiles')
+        .update({
+          hide_online: !!body.hide_online,
+          last_seen: body.hide_online ? null : undefined
+        })
+        .eq('id', me.id);
+      meCache.hide_online = !!body.hide_online;
+      if (!body.hide_online) meCache.last_seen = new Date().toISOString();
+    } catch (e) {}
     if (body.remove_avatar) {
       await saveExtras(me.id, { bio: bio, avatar: avatar });
       delete extrasCache[me.id];
@@ -725,7 +778,7 @@
       if (Date.now() >= deadline) {
         return { messages: [], chats: chats, now: Date.now() };
       }
-      await sleep(2000);
+      await sleep(1000);
       var updated = await loadChats();
       if (JSON.stringify(updated) !== JSON.stringify(chats)) {
         return { messages: [], chats: updated, now: Date.now() };
