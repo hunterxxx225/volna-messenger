@@ -59,6 +59,8 @@
   var MSG = '*, profiles(display_name,color)';
 
   var meCache = null;
+  var peerCache = {};
+  var syncCalls = 0;
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -122,37 +124,39 @@
 
   // имя собеседника в личном чате приходит только из профилей участников
   async function decorateDm(chats) {
-    var need = chats.filter(function (c) { return c.type === 'dm' && !c.title; }).map(function (c) { return c.id; });
-    if (!need.length) return chats;
-    if (!meCache) {
-      var s = await sb.auth.getSession();
-      var uid = s.data.session && s.data.session.user && s.data.session.user.id;
-      if (!uid) return chats;
-      meCache = meCache || { id: uid };
+    var need = chats.filter(function (c) { return c.type === 'dm' && !peerCache[c.id]; })
+      .map(function (c) { return c.id; });
+
+    if (need.length) {
+      if (!meCache || !meCache.id) {
+        var s = await sb.auth.getSession();
+        var uid = s.data.session && s.data.session.user && s.data.session.user.id;
+        if (!uid) return chats;
+        meCache = { id: uid };
+      }
+      var myId = meCache.id;
+      var res = await sb.from('chat_members')
+        .select('chat_id, profiles(id,username,display_name,color)')
+        .in('chat_id', need);
+      if (!res.error) {
+        (res.data || []).forEach(function (row) {
+          var p = row.profiles;
+          if (!p || p.id === myId) return;
+          peerCache[row.chat_id] = p;
+        });
+      }
     }
-    var myId = meCache.id;
-    var res = await sb.from('chat_members')
-      .select('chat_id, profiles(id,username,display_name,color)')
-      .in('chat_id', need);
-    if (res.error) return chats;
-    var by = {};
-    (res.data || []).forEach(function (row) {
-      var p = row.profiles;
-      if (!p) return;
-      by[row.chat_id] = by[row.chat_id] || [];
-      by[row.chat_id].push(p);
-    });
+
     chats.forEach(function (c) {
       if (c.type !== 'dm') return;
-      var list = by[c.id] || [];
-      var peer = list.filter(function (p) { return p.id !== myId; })[0] || list[0];
-      if (peer) {
-        c.title = peer.display_name;
-        c.color = peer.color;
-        c.peer_id = peer.id;
-        c.peer_username = peer.username;
+      var p = peerCache[c.id];
+      if (p) {
+        c.title = p.display_name;
+        c.color = p.color;
+        c.peer_id = p.id;
+        c.peer_username = p.username;
       } else {
-        c.title = 'Чат';
+        c.title = c.title || 'Чат';
       }
     });
     return chats;
@@ -238,6 +242,8 @@
       fail(ins.error.code === '23505' ? 'Такой логин уже занят' : ins.error.message);
     }
     meCache = ins.data;
+    peerCache = {};
+    syncCalls = 0;
     return { user: userJson(meCache) };
   }
 
@@ -247,6 +253,8 @@
     var res = await sb.auth.signInWithPassword({ email: username + '@volna.app', password: password });
     if (res.error) fail('Неверный логин или пароль');
     meCache = null;
+    peerCache = {};
+    syncCalls = 0;
     var p = await ensureMe();
     if (!p) {
       await sb.auth.signOut();
@@ -372,20 +380,29 @@
   }
 
   async function apiSync(after) {
+    // первый запрос после входа отдаём сразу, чтобы список чатов появился
+    // без ожидания; дальше держим соединение до 20 секунд
+    if (syncCalls++ === 0) {
+      return { messages: [], chats: await loadChats(), now: Date.now() };
+    }
+
     var deadline = Date.now() + 20000;
-    var i = 0;
-    var chats = null;
+    var chats = await loadChats();
+
     for (;;) {
       var msgs = await loadNew(after);
       if (msgs.length) {
         return { messages: msgs, chats: await loadChats(), now: Date.now() };
       }
-      if (i % 2 === 0 || !chats) chats = await loadChats();
       if (Date.now() >= deadline) {
-        return { messages: [], chats: chats || await loadChats(), now: Date.now() };
+        return { messages: [], chats: chats, now: Date.now() };
       }
       await sleep(2000);
-      i++;
+      var updated = await loadChats();
+      if (JSON.stringify(updated) !== JSON.stringify(chats)) {
+        return { messages: [], chats: updated, now: Date.now() };
+      }
+      chats = updated;
     }
   }
 
@@ -404,7 +421,13 @@
     if (p === '/api/me') return apiMe();
     if (p === '/api/register' && method === 'POST') return apiRegister(json || {});
     if (p === '/api/login' && method === 'POST') return apiLogin(json || {});
-    if (p === '/api/logout') { await sb.auth.signOut(); meCache = null; return { ok: true }; }
+    if (p === '/api/logout') {
+      await sb.auth.signOut();
+      meCache = null;
+      peerCache = {};
+      syncCalls = 0;
+      return { ok: true };
+    }
 
     var me = await ensureMe();
     if (!me) {
