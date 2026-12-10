@@ -397,7 +397,7 @@
       .select('*')
       .single();
     if (upd.error) {
-      if (/column .* does not exist/i.test(upd.error.message)) {
+      if (/does not exist|schema cache|could not find/i.test(upd.error.message)) {
         fail('В базе нет полей профиля: выполните supabase/migrations/002_profile.sql');
       }
       fail(upd.error.message);
