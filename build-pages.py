@@ -1,0 +1,55 @@
+"""Собирает папку docs/ для GitHub Pages.
+
+Копирует интерфейс из messenger/static и добавляет облачный слой Supabase,
+который подменяет обращения к /api/ прямыми запросами в базу.
+
+Запуск: py -3 build-pages.py
+"""
+
+import os
+import shutil
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+STATIC = os.path.join(ROOT, "messenger", "static")
+CLOUD = os.path.join(ROOT, "cloud")
+DOCS = os.path.join(ROOT, "docs")
+
+CLOUD_FILES = ["supabase.js", "config.js", "cloud.js"]
+TAGS = ('    <script src="supabase.js"></script>\n'
+        '    <script src="config.js"></script>\n'
+        '    <script src="cloud.js"></script>\n')
+
+
+def main():
+    if os.path.isdir(DOCS):
+        shutil.rmtree(DOCS)
+    shutil.copytree(STATIC, DOCS)
+
+    for name in CLOUD_FILES:
+        src = os.path.join(CLOUD, name)
+        if not os.path.isfile(src):
+            raise SystemExit("нет файла: %s" % src)
+        shutil.copy2(src, os.path.join(DOCS, name))
+
+    index_path = os.path.join(DOCS, "index.html")
+    with open(index_path, encoding="utf-8") as f:
+        html = f.read()
+
+    needle = '<script src="native.js"></script>'
+    if needle not in html:
+        raise SystemExit("не найден тег native.js в index.html")
+    html = html.replace(needle, TAGS + needle, 1)
+
+    with open(index_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+
+    # GitHub Pages не должен прогонять файлы через Jekyll
+    with open(os.path.join(DOCS, ".nojekyll"), "w", encoding="utf-8"):
+        pass
+
+    total = sum(len(files) for _, _, files in os.walk(DOCS))
+    print("docs/ готова, файлов:", total)
+
+
+if __name__ == "__main__":
+    main()

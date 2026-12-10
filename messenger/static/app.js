@@ -780,7 +780,7 @@ $('#btn-install').addEventListener('click', async () => {
 
 if('serviceWorker' in navigator && window.isSecureContext && !window.__volnaNoSW){
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').catch(() => {});
   });
 }
 

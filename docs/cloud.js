@@ -1,0 +1,414 @@
+/* Облачный режим «Волны»: тот же интерфейс, но данные живут в Supabase,
+   а сайт — статикой на GitHub Pages. Скрипт подменяет только сетевой слой:
+   запросы к /api/... выполняются напрямую к Supabase. */
+(function () {
+  var cfg = window.VOLNA_CLOUD || {};
+
+  function notConfigured() {
+    function paint() {
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:9999;background:#3b1f26;' +
+        'color:#ffd0d0;font:14px/1.4 sans-serif;padding:10px 14px;text-align:center';
+      box.textContent = 'Облако не настроено: укажите Project URL и anon key в config.js';
+      document.body.appendChild(box);
+    }
+    if (document.body) paint();
+    else document.addEventListener('DOMContentLoaded', paint);
+  }
+
+  if (!cfg.url || !cfg.key || !window.supabase) {
+    console.warn('Supabase не настроен: заполните cloud/config.js');
+    notConfigured();
+    return;
+  }
+
+  var sb = window.supabase.createClient(cfg.url, cfg.key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  });
+  window.__volnaCloud = sb;
+
+  var PALETTE = ['#e17076', '#7bc862', '#e5ca77', '#65aadd', '#a695e7',
+                 '#ee7aae', '#6ec9cb', '#faa774', '#97b3d6', '#c99e6b'];
+  var MSG = '*, profiles(display_name,color)';
+
+  var meCache = null;
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function fail(message) {
+    var e = new Error(message || 'Ошибка');
+    e.status = 400;
+    throw e;
+  }
+
+  function colorFor(username) {
+    var h = 0;
+    for (var i = 0; i < username.length; i++) h = (h * 31 + username.charCodeAt(i)) % 100000;
+    return PALETTE[h % PALETTE.length];
+  }
+
+  function userJson(p) {
+    return p ? { id: p.id, username: p.username, name: p.display_name, color: p.color } : null;
+  }
+
+  function msgJson(m) {
+    var p = m.profiles || {};
+    return {
+      id: m.id,
+      chat_id: m.chat_id,
+      user_id: m.user_id,
+      author: p.display_name || m.author || '',
+      color: p.color || '#9db2c5',
+      kind: m.kind,
+      text: m.text,
+      media: m.media_url || null,
+      duration: m.duration,
+      ts: Date.parse(m.created_at)
+    };
+  }
+
+  function rowChat(r) {
+    return {
+      id: r.chat_id,
+      type: r.ctype,
+      title: r.ctype === 'group' ? (r.title || 'Группа') : '',
+      color: r.color,
+      peer_id: r.peer_id,
+      peer_username: r.peer_username,
+      members: r.member_count,
+      unread: r.unread,
+      last: r.last_id ? {
+        id: r.last_id,
+        chat_id: r.chat_id,
+        user_id: r.last_user_id,
+        author: r.last_author,
+        kind: r.last_kind,
+        text: r.last_text,
+        media: r.last_media,
+        duration: r.last_duration,
+        ts: Date.parse(r.last_ts)
+      } : null,
+      peer_last_read: r.peer_last_read,
+      typing: r.typing_names || []
+    };
+  }
+
+  // имя собеседника в личном чате приходит только из профилей участников
+  async function decorateDm(chats) {
+    var need = chats.filter(function (c) { return c.type === 'dm' && !c.title; }).map(function (c) { return c.id; });
+    if (!need.length) return chats;
+    if (!meCache) {
+      var s = await sb.auth.getSession();
+      var uid = s.data.session && s.data.session.user && s.data.session.user.id;
+      if (!uid) return chats;
+      meCache = meCache || { id: uid };
+    }
+    var myId = meCache.id;
+    var res = await sb.from('chat_members')
+      .select('chat_id, profiles(id,username,display_name,color)')
+      .in('chat_id', need);
+    if (res.error) return chats;
+    var by = {};
+    (res.data || []).forEach(function (row) {
+      var p = row.profiles;
+      if (!p) return;
+      by[row.chat_id] = by[row.chat_id] || [];
+      by[row.chat_id].push(p);
+    });
+    chats.forEach(function (c) {
+      if (c.type !== 'dm') return;
+      var list = by[c.id] || [];
+      var peer = list.filter(function (p) { return p.id !== myId; })[0] || list[0];
+      if (peer) {
+        c.title = peer.display_name;
+        c.color = peer.color;
+        c.peer_id = peer.id;
+        c.peer_username = peer.username;
+      } else {
+        c.title = 'Чат';
+      }
+    });
+    return chats;
+  }
+
+  async function loadChats() {
+    var res = await sb.rpc('api_chats');
+    if (res.error) fail(res.error.message);
+    var chats = (res.data || []).map(rowChat);
+    return decorateDm(chats);
+  }
+
+  async function ensureMe() {
+    if (meCache) return meCache;
+    var s = await sb.auth.getSession();
+    var user = s.data.session && s.data.session.user;
+    if (!user) return null;
+    var p = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    if (p.error) fail(p.error.message);
+    if (!p.data) return null;
+    meCache = p.data;
+    return meCache;
+  }
+
+  async function chatJsonById(cid) {
+    var chats = await loadChats();
+    return chats.find(function (c) { return c.id === cid; }) || null;
+  }
+
+  async function insertAndReturn(cid, row) {
+    var ins = await sb.from('messages').insert(row).select(MSG).single();
+    if (ins.error) fail(ins.error.message);
+    await sb.from('reads').upsert(
+      { chat_id: cid, user_id: row.user_id, last_id: ins.data.id },
+      { onConflict: 'chat_id,user_id' }
+    );
+    return msgJson(ins.data);
+  }
+
+  // ---------------- API ----------------
+
+  async function apiMe() {
+    var p = await ensureMe();
+    return { user: userJson(p) };
+  }
+
+  async function apiRegister(body) {
+    var username = String(body.username || '').trim().toLowerCase();
+    var name = String(body.name || '').trim();
+    var password = String(body.password || '');
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) fail('Логин: 3–20 символов, латиница, цифры и _');
+    if (!name || name.length > 40) fail('Имя: от 1 до 40 символов');
+    if (password.length < 6) fail('Пароль — не короче 6 символов');
+
+    var taken = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
+    if (taken.data) fail('Такой логин уже занят');
+
+    var up = await sb.auth.signUp({
+      email: username + '@volna.app',
+      password: password,
+      options: { data: { username: username, name: name } }
+    });
+    if (up.error) {
+      fail(/already/i.test(up.error.message) ? 'Такой логин уже занят' : up.error.message);
+    }
+    if (!up.data.session) {
+      fail('В проекте Supabase включено подтверждение email — отключите его в Authentication → Providers → Email');
+    }
+
+    var ins = await sb.from('profiles').insert({
+      id: up.data.user.id,
+      username: username,
+      display_name: name,
+      color: colorFor(username)
+    }).select('*').single();
+    if (ins.error) {
+      await sb.auth.signOut();
+      fail(ins.error.code === '23505' ? 'Такой логин уже занят' : ins.error.message);
+    }
+    meCache = ins.data;
+    return { user: userJson(meCache) };
+  }
+
+  async function apiLogin(body) {
+    var username = String(body.username || '').trim().toLowerCase();
+    var password = String(body.password || '');
+    var res = await sb.auth.signInWithPassword({ email: username + '@volna.app', password: password });
+    if (res.error) fail('Неверный логин или пароль');
+    meCache = null;
+    var p = await ensureMe();
+    if (!p) {
+      await sb.auth.signOut();
+      fail('Аккаунт без профиля — зарегистрируйтесь заново');
+    }
+    return { user: userJson(p) };
+  }
+
+  async function apiUsers(q) {
+    var s = (q.get('q') || '').trim().toLowerCase().replace(/[%,()*]/g, '');
+    var query = sb.from('profiles').select('id,username,display_name,color').limit(30);
+    if (s) query = query.or('username.ilike.*' + s + '*,display_name.ilike.*' + s + '*');
+    var res = await query;
+    if (res.error) fail(res.error.message);
+    var me = await ensureMe();
+    return {
+      users: (res.data || [])
+        .filter(function (u) { return !me || u.id !== me.id; })
+        .map(function (u) {
+          return { id: u.id, username: u.username, name: u.display_name, color: u.color };
+        })
+    };
+  }
+
+  async function apiDm(body) {
+    var res = await sb.rpc('create_dm', { other: body.user_id });
+    if (res.error) fail(res.error.message);
+    return { chat_id: res.data };
+  }
+
+  async function apiGroup(body) {
+    var res = await sb.rpc('create_group', {
+      gtitle: body.title || 'Группа',
+      members: body.members || []
+    });
+    if (res.error) fail(res.error.message);
+    return { chat_id: res.data };
+  }
+
+  async function apiMessages(q) {
+    var cid = q.get('chat_id');
+    var before = q.get('before_id');
+    var query = sb.from('messages').select(MSG).eq('chat_id', cid).order('id', { ascending: false }).limit(60);
+    if (before) query = query.lt('id', Number(before));
+    var res = await query;
+    if (res.error) fail(res.error.message);
+    var list = (res.data || []).slice().reverse().map(msgJson);
+    return { messages: list, chat: await chatJsonById(cid) };
+  }
+
+  async function apiSend(body, me) {
+    var text = String(body.text || '').trim();
+    if (!text) fail('Пустое сообщение');
+    var msg = await insertAndReturn(body.chat_id, {
+      chat_id: body.chat_id,
+      user_id: me.id,
+      kind: 'text',
+      text: text
+    });
+    return { message: msg };
+  }
+
+  var EXT = {
+    'video/webm': '.webm', 'video/mp4': '.mp4', 'video/ogg': '.ogv',
+    'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif',
+    'image/webp': '.webp', 'audio/webm': '.webm', 'audio/ogg': '.ogg'
+  };
+
+  async function apiUpload(q, file, me) {
+    var cid = q.get('chat_id');
+    var kind = q.get('kind') || 'photo';
+    var duration = parseFloat(q.get('duration') || '0') || null;
+    if (!file) fail('Пустой файл');
+
+    var type = (file.type || 'application/octet-stream').split(';')[0];
+    var ext = EXT[type] || '.' + ((file.name || '').split('.').pop() || 'bin').slice(0, 6);
+    var path = cid + '/' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + ext;
+
+    var up = await sb.storage.from('media').upload(path, file, {
+      contentType: type,
+      upsert: false
+    });
+    if (up.error) fail('Не удалось загрузить файл: ' + up.error.message);
+
+    var pub = sb.storage.from('media').getPublicUrl(path);
+    var msg = await insertAndReturn(cid, {
+      chat_id: cid,
+      user_id: me.id,
+      kind: kind,
+      text: kind === 'file' ? (file.name || null) : null,
+      media_url: pub.data.publicUrl,
+      duration: duration
+    });
+    return { message: msg };
+  }
+
+  async function apiRead(body, me) {
+    await sb.from('reads').upsert(
+      { chat_id: body.chat_id, user_id: me.id, last_id: Number(body.last_id) || 0 },
+      { onConflict: 'chat_id,user_id' }
+    );
+    return { ok: true };
+  }
+
+  async function apiTyping(body, me) {
+    await sb.from('typing').upsert(
+      { chat_id: body.chat_id, user_id: me.id, ts: new Date().toISOString() },
+      { onConflict: 'chat_id,user_id' }
+    );
+    return { ok: true };
+  }
+
+  async function loadNew(after) {
+    var res = await sb.from('messages').select(MSG).gt('id', after).order('id', { ascending: true }).limit(200);
+    if (res.error) fail(res.error.message);
+    return (res.data || []).map(msgJson);
+  }
+
+  async function apiSync(after) {
+    var deadline = Date.now() + 20000;
+    var i = 0;
+    var chats = null;
+    for (;;) {
+      var msgs = await loadNew(after);
+      if (msgs.length) {
+        return { messages: msgs, chats: await loadChats(), now: Date.now() };
+      }
+      if (i % 2 === 0 || !chats) chats = await loadChats();
+      if (Date.now() >= deadline) {
+        return { messages: [], chats: chats || await loadChats(), now: Date.now() };
+      }
+      await sleep(2000);
+      i++;
+    }
+  }
+
+  // ---------------- маршрутизация ----------------
+
+  async function handle(path, method, rawBody) {
+    var url = new URL(path, location.origin);
+    var p = url.pathname;
+    var q = url.searchParams;
+
+    var json = null;
+    if (typeof rawBody === 'string' && rawBody) {
+      try { json = JSON.parse(rawBody); } catch (e) { json = {}; }
+    }
+
+    if (p === '/api/me') return apiMe();
+    if (p === '/api/register' && method === 'POST') return apiRegister(json || {});
+    if (p === '/api/login' && method === 'POST') return apiLogin(json || {});
+    if (p === '/api/logout') { await sb.auth.signOut(); meCache = null; return { ok: true }; }
+
+    var me = await ensureMe();
+    if (!me) {
+      var e = new Error('Нужно войти в аккаунт');
+      e.status = 401;
+      throw e;
+    }
+
+    if (p === '/api/sync') return apiSync(Number(q.get('after')) || 0);
+    if (p === '/api/chats') return { chats: await loadChats() };
+    if (p === '/api/users') return apiUsers(q);
+    if (p === '/api/chats/dm' && method === 'POST') return apiDm(json || {});
+    if (p === '/api/chats/group' && method === 'POST') return apiGroup(json || {});
+    if (p === '/api/messages' && method === 'GET') return apiMessages(q);
+    if (p === '/api/messages' && method === 'POST') return apiSend(json || {}, me);
+    if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
+    if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
+    if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);
+
+    var nf = new Error('Не найдено');
+    nf.status = 404;
+    throw nf;
+  }
+
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.indexOf('/api/') !== 0) return origFetch(input, init);
+
+    init = init || {};
+    var method = (init.method || (input && input.method) || 'GET').toUpperCase();
+
+    return handle(url, method, init.body).then(function (data) {
+      return new Response(JSON.stringify(data), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }).catch(function (err) {
+      return new Response(JSON.stringify({ error: err.message || 'Ошибка' }), {
+        status: err.status || 400,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    });
+  };
+})();
