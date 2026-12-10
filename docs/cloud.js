@@ -77,7 +77,14 @@
   }
 
   function userJson(p) {
-    return p ? { id: p.id, username: p.username, name: p.display_name, color: p.color } : null;
+    return p ? {
+      id: p.id,
+      username: p.username,
+      name: p.display_name,
+      color: p.color,
+      bio: p.bio || '',
+      avatar: p.avatar || ''
+    } : null;
   }
 
   function msgJson(m) {
@@ -136,7 +143,7 @@
       }
       var myId = meCache.id;
       var res = await sb.from('chat_members')
-        .select('chat_id, profiles(id,username,display_name,color)')
+        .select('chat_id, profiles(*)')
         .in('chat_id', need);
       if (!res.error) {
         (res.data || []).forEach(function (row) {
@@ -155,6 +162,8 @@
         c.color = p.color;
         c.peer_id = p.id;
         c.peer_username = p.username;
+        c.avatar = p.avatar || '';
+        c.bio = p.bio || '';
       } else {
         c.title = c.title || 'Чат';
       }
@@ -265,7 +274,7 @@
 
   async function apiUsers(q) {
     var s = (q.get('q') || '').trim().toLowerCase().replace(/[%,()*]/g, '');
-    var query = sb.from('profiles').select('id,username,display_name,color').limit(30);
+    var query = sb.from('profiles').select('*').limit(30);
     if (s) query = query.or('username.ilike.*' + s + '*,display_name.ilike.*' + s + '*');
     var res = await query;
     if (res.error) fail(res.error.message);
@@ -274,7 +283,10 @@
       users: (res.data || [])
         .filter(function (u) { return !me || u.id !== me.id; })
         .map(function (u) {
-          return { id: u.id, username: u.username, name: u.display_name, color: u.color };
+          return {
+            id: u.id, username: u.username, name: u.display_name,
+            color: u.color, bio: u.bio || '', avatar: u.avatar || ''
+          };
         })
     };
   }
@@ -373,6 +385,28 @@
     return { ok: true };
   }
 
+  async function apiProfile(body, me) {
+    var name = String(body.name || '').trim();
+    var bio = String(body.bio || '').trim().slice(0, 200);
+    var avatar = String(body.avatar || '').trim().slice(0, 8);
+    if (!name || name.length > 40) fail('Имя: от 1 до 40 символов');
+
+    var upd = await sb.from('profiles')
+      .update({ display_name: name, bio: bio || null, avatar: avatar || null })
+      .eq('id', me.id)
+      .select('*')
+      .single();
+    if (upd.error) {
+      if (/column .* does not exist/i.test(upd.error.message)) {
+        fail('В базе нет полей профиля: выполните supabase/migrations/002_profile.sql');
+      }
+      fail(upd.error.message);
+    }
+    meCache = upd.data;
+    peerCache = {};
+    return { user: userJson(meCache) };
+  }
+
   async function loadNew(after) {
     var res = await sb.from('messages').select(MSG).gt('id', after).order('id', { ascending: true }).limit(200);
     if (res.error) fail(res.error.message);
@@ -447,6 +481,7 @@
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
     if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);
+    if (p === '/api/profile' && method === 'POST') return apiProfile(json || {}, me);
 
     var nf = new Error('Не найдено');
     nf.status = 404;

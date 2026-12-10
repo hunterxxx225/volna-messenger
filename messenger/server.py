@@ -101,6 +101,13 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_members_user ON members(user_id);
             """
         )
+        # мягкие миграции: добавляем поля профиля, если их ещё нет
+        for stmt in ("ALTER TABLE users ADD COLUMN bio TEXT",
+                     "ALTER TABLE users ADD COLUMN avatar TEXT"):
+            try:
+                CONN.execute(stmt)
+            except sqlite3.OperationalError:
+                pass
 
 
 def now_ms() -> int:
@@ -135,6 +142,8 @@ def user_json(r):
         "username": r["username"],
         "name": r["display_name"],
         "color": r["color"],
+        "bio": r["bio"] if "bio" in r.keys() else None,
+        "avatar": r["avatar"] if "avatar" in r.keys() else None,
     }
 
 
@@ -184,11 +193,14 @@ def typing_names(chat_id, me):
 def chat_json(c, me):
     cid = c["id"]
     title, color, peer_id, peer_username, peer_last_read = c["title"] or "Чат", "#65aadd", None, None, 0
+    avatar, bio = None, None
     if c["type"] == "dm":
         peer = other_member(cid, me)
         if peer:
             title, color, peer_id = peer["display_name"], peer["color"], peer["id"]
             peer_username = peer["username"]
+            avatar = peer["avatar"] if "avatar" in peer.keys() else None
+            bio = peer["bio"] if "bio" in peer.keys() else None
             pr = row("SELECT last_id FROM reads WHERE chat_id = ? AND user_id = ?", (cid, peer_id))
             peer_last_read = pr["last_id"] if pr else 0
     members = row("SELECT COUNT(*) AS c FROM members WHERE chat_id = ?", (cid,))["c"]
@@ -206,6 +218,8 @@ def chat_json(c, me):
         "color": color,
         "peer_id": peer_id,
         "peer_username": peer_username,
+        "avatar": avatar,
+        "bio": bio,
         "members": members,
         "unread": unread,
         "last": message_json(lm) if lm else None,
@@ -376,6 +390,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_read(u)
         if path == "/api/typing":
             return self.api_typing(u)
+        if path == "/api/profile":
+            return self.api_profile(u)
 
         self.send_json(404, {"error": "Не найдено"})
 
@@ -509,6 +525,18 @@ class Handler(BaseHTTPRequestHandler):
             with COND:
                 COND.notify_all()
         return self.send_json(200, {"ok": True})
+
+    def api_profile(self, me):
+        d = self.json_body()
+        name = str(d.get("name", "")).strip()
+        bio = str(d.get("bio", "")).strip()[:200]
+        avatar = str(d.get("avatar", "")).strip()[:8]
+        if not (1 <= len(name) <= 40):
+            return self.send_json(400, {"error": "Имя: от 1 до 40 символов"})
+        write("UPDATE users SET display_name = ?, bio = ?, avatar = ? WHERE id = ?",
+              (name, bio or None, avatar or None, me["id"]))
+        u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
+        return self.send_json(200, {"user": user_json(u)})
 
     # ---------- сообщения ----------
 

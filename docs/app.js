@@ -31,10 +31,46 @@ async function api(path, opts = {}){
 function initials(name){
   return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => (w[0] || '')).join('').toUpperCase();
 }
-function setAvatar(el, color, name){
+function setAvatar(el, color, name, avatar){
+  if(!el) return;
   el.style.background = color || '#5288c1';
-  el.textContent = initials(name);
+  if(avatar){
+    el.textContent = avatar;
+    el.classList.add('has-emoji');
+  } else {
+    el.textContent = initials(name);
+    el.classList.remove('has-emoji');
+  }
 }
+
+// ---------------- тема ----------------
+
+const THEME_KEY = 'volna.theme';
+const AVATARS = ['🦊', '🐼', '🦉', '🐸', '🐳', '🌵', '🚀', '🎧',
+                 '🍀', '🐙', '🦄', '🐺', '🍉', '⚡', '🌙', '🔥'];
+
+function applyTheme(t){
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(THEME_KEY, t); } catch(e){}
+  const btn = $('#btn-theme');
+  if(btn) btn.textContent = t === 'light' ? '☀' : '☾';
+  document.querySelectorAll('#theme-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.themeSet === t);
+  });
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', t === 'light' ? '#ffffff' : '#17212b');
+}
+let theme = 'dark';
+try { theme = localStorage.getItem(THEME_KEY) || 'dark'; } catch(e){}
+applyTheme(theme);
+
+$('#btn-theme').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+});
+$('#theme-switch').addEventListener('click', e => {
+  const b = e.target.closest('[data-theme-set]');
+  if(b) applyTheme(b.dataset.themeSet);
+});
 function fmtClock(ts){
   const d = new Date(ts);
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -137,12 +173,17 @@ $('#btn-logout').addEventListener('click', async () => {
   location.reload();
 });
 
+function applyMe(){
+  if(!me) return;
+  setAvatar($('#me-avatar'), me.color, me.name, me.avatar);
+  $('#me-name').textContent = me.name;
+  $('#me-username').textContent = '@' + me.username;
+}
+
 function enterApp(){
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
-  setAvatar($('#me-avatar'), me.color, me.name);
-  $('#me-name').textContent = me.name;
-  $('#me-username').textContent = '@' + me.username;
+  applyMe();
   syncLoop();
 }
 
@@ -163,7 +204,7 @@ function renderChats(){
     it.className = 'chat-item' + (current && current.id === c.id ? ' active' : '');
     const av = document.createElement('div');
     av.className = 'avatar';
-    setAvatar(av, c.color, c.title);
+    setAvatar(av, c.color, c.title, c.avatar);
     const body = document.createElement('div');
     body.className = 'chat-body';
     const top = document.createElement('div'); top.className = 'chat-top';
@@ -196,7 +237,7 @@ function toggleChatUI(show){
 
 function updateHeader(){
   if(!current) return;
-  setAvatar($('#chat-avatar'), current.color, current.title);
+  setAvatar($('#chat-avatar'), current.color, current.title, current.avatar);
   $('#chat-title').textContent = current.title;
   const ellipsis = '…';
   $('#chat-sub').textContent = current.typing && current.typing.length
@@ -248,6 +289,13 @@ function buildMessage(m, prevMsg){
     img.className = 'photo';
     img.src = m.media;
     img.addEventListener('click', () => openImage(m.media));
+    img.addEventListener('error', () => {
+      img.remove();
+      const ph = document.createElement('div');
+      ph.className = 'media-missing';
+      ph.textContent = 'Фото недоступно';
+      bubble.prepend(ph);
+    });
     bubble.append(img);
     bubble.append(stamp(m, own));
   } else {
@@ -630,7 +678,7 @@ function userRow(u, multi, containerSel){
   const el = document.createElement('div');
   el.className = 'user-item' + (multi && grpSelected.has(u.id) ? ' selected' : '');
   el.dataset.id = u.id;
-  const av = document.createElement('div'); av.className = 'avatar'; setAvatar(av, u.color, u.name);
+  const av = document.createElement('div'); av.className = 'avatar'; setAvatar(av, u.color, u.name, u.avatar);
   const body = document.createElement('div'); body.className = 'chat-body';
   body.innerHTML = '<div class="un"></div><div class="uh"></div>';
   body.querySelector('.un').textContent = u.name;
@@ -740,6 +788,174 @@ async function startRecording(){
 
 $('#rec-cancel').addEventListener('click', () => { if(rec){ rec.cancel(); rec.cleanup(); } });
 $('#rec-stop').addEventListener('click', () => { if(rec){ rec.stop(); rec.cleanup(); } });
+
+// ---------------- профиль и настройки ----------------
+
+let profileTarget = null;
+let editAvatar = '';
+
+function closeModal(id){
+  const m = document.getElementById(id);
+  if(m) m.classList.add('hidden');
+}
+
+function myProfile(){
+  return me ? {
+    id: me.id,
+    username: me.username,
+    name: me.name,
+    color: me.color,
+    avatar: me.avatar || '',
+    bio: me.bio || ''
+  } : null;
+}
+
+function openProfile(user){
+  if(!user) return;
+  profileTarget = user;
+  const isMe = !!(me && user.id === me.id);
+  const isGroup = !user.id;
+
+  $('#profile-view').classList.remove('hidden');
+  $('#profile-edit').classList.add('hidden');
+
+  setAvatar($('#profile-avatar'), user.color, user.name, user.avatar);
+  $('#profile-name').textContent = user.name;
+  $('#profile-username').textContent = user.username ? '@' + user.username : (user.members || 0) + ' участников';
+  $('#profile-bio').textContent = user.bio || (isMe ? 'Расскажите о себе — это увидят друзья.' : 'Без описания');
+  $('#profile-meta').textContent = isGroup ? 'Групповой чат' : '';
+
+  const write = $('#profile-write');
+  write.classList.toggle('hidden', isMe || isGroup);
+  write.textContent = 'Написать';
+  write.onclick = async () => {
+    closeModal('profile');
+    try{
+      const r = await api('/api/chats/dm', { method: 'POST', body: { user_id: user.id } });
+      chats = (await api('/api/chats')).chats;
+      renderChats();
+      openChat(r.chat_id);
+    }catch(e){ toast(e.message); }
+  };
+
+  const editBtn = $('#profile-edit-btn');
+  editBtn.classList.toggle('hidden', !isMe);
+  editBtn.onclick = () => startEditProfile();
+
+  $('#profile').classList.remove('hidden');
+}
+
+function startEditProfile(){
+  if(!me) return;
+  editAvatar = me.avatar || '';
+  $('#profile-view').classList.add('hidden');
+  $('#profile-edit').classList.remove('hidden');
+  $('#edit-name').value = me.name;
+  $('#edit-bio').value = me.bio || '';
+  renderAvatarGrid();
+  updateEditAvatarPreview();
+  $('#profile').classList.remove('hidden');
+}
+
+function updateEditAvatarPreview(){
+  if(!me) return;
+  setAvatar($('#edit-avatar'), me.color, $('#edit-name').value || me.name, editAvatar);
+}
+
+function renderAvatarGrid(){
+  const grid = $('#avatar-grid');
+  grid.innerHTML = '';
+  const none = document.createElement('button');
+  none.type = 'button';
+  none.className = 'avatar-option none' + (editAvatar ? '' : ' selected');
+  none.textContent = 'АБ';
+  none.title = 'Буквы имени';
+  none.onclick = () => { editAvatar = ''; renderAvatarGrid(); updateEditAvatarPreview(); };
+  grid.append(none);
+  for(const a of AVATARS){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'avatar-option' + (editAvatar === a ? ' selected' : '');
+    b.textContent = a;
+    b.onclick = () => { editAvatar = a; renderAvatarGrid(); updateEditAvatarPreview(); };
+    grid.append(b);
+  }
+}
+
+async function saveProfile(){
+  const name = $('#edit-name').value.trim();
+  const bio = $('#edit-bio').value.trim();
+  if(!name) return toast('Введите имя');
+  try{
+    const r = await api('/api/profile', { method: 'POST', body: { name, bio, avatar: editAvatar } });
+    me = r.user;
+    applyMe();
+    closeModal('profile');
+    toast('Профиль обновлён');
+  }catch(e){ toast(e.message); }
+}
+
+$('#save-profile').addEventListener('click', saveProfile);
+$('#cancel-edit').addEventListener('click', () => {
+  if(profileTarget && me && profileTarget.id === me.id) openProfile(myProfile());
+  else closeModal('profile');
+});
+$('#edit-name').addEventListener('input', updateEditAvatarPreview);
+
+document.querySelectorAll('[data-close]').forEach(b => {
+  b.addEventListener('click', () => closeModal(b.dataset.close));
+});
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', e => { if(e.target === m) closeModal(m.id); });
+});
+
+$('#me-avatar').addEventListener('click', () => openProfile(myProfile()));
+$('#me-info').addEventListener('click', () => openProfile(myProfile()));
+
+document.querySelector('.chat-head').addEventListener('click', e => {
+  if(e.target.closest('#btn-back') || !current) return;
+  if(current.type === 'group'){
+    openProfile({
+      id: null,
+      name: current.title,
+      color: current.color,
+      avatar: current.avatar || '',
+      members: current.members
+    });
+  } else {
+    openProfile({
+      id: current.peer_id,
+      username: current.peer_username,
+      name: current.title,
+      color: current.color,
+      avatar: current.avatar || '',
+      bio: current.bio || ''
+    });
+  }
+});
+
+$('#btn-settings').addEventListener('click', () => {
+  document.querySelectorAll('#theme-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.themeSet === document.documentElement.dataset.theme);
+  });
+  $('#settings-server').classList.toggle('hidden', !window.VolnaNative);
+  $('#settings').classList.remove('hidden');
+});
+
+$('#open-my-profile').addEventListener('click', () => {
+  closeModal('settings');
+  openProfile(myProfile());
+});
+
+$('#settings-logout').addEventListener('click', () => {
+  closeModal('settings');
+  $('#btn-logout').click();
+});
+
+$('#settings-server').addEventListener('click', () => {
+  closeModal('settings');
+  if(window.__volnaSetup) window.__volnaSetup('');
+});
 
 // ---------------- навигация ----------------
 

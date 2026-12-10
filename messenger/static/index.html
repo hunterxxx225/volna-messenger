@@ -51,20 +51,24 @@
   <aside class="sidebar">
     <div class="side-head">
       <div class="brand">Волна</div>
-      <button id="btn-new" class="round-btn" title="Новый чат">+</button>
+      <div class="head-actions">
+        <button id="btn-theme" class="round-btn" title="Сменить тему">☾</button>
+        <button id="btn-settings" class="round-btn" title="Настройки">⚙</button>
+        <button id="btn-new" class="round-btn" title="Новый чат">＋</button>
+      </div>
     </div>
     <div class="search-wrap">
       <input id="search" placeholder="Поиск чатов">
     </div>
     <div id="chat-list" class="chat-list"></div>
     <div class="side-foot">
-      <div id="me-avatar" class="avatar"></div>
-      <div class="me-info">
+      <div id="me-avatar" class="avatar" title="Мой профиль"></div>
+      <div class="me-info" id="me-info">
         <div id="me-name"></div>
         <div id="me-username" class="muted"></div>
       </div>
-      <button id="btn-server" class="ghost-btn hidden" title="Адрес сервера">Сервер</button>
       <button id="btn-install" class="ghost-btn hidden" title="Установить приложение">Установить</button>
+      <button id="btn-server" class="ghost-btn hidden" title="Адрес сервера">Сервер</button>
       <button id="btn-logout" class="ghost-btn" title="Выйти">Выйти</button>
     </div>
   </aside>
@@ -100,6 +104,61 @@
       </div>
     </div>
   </main>
+</div>
+
+<!-- ПРОФИЛЬ -->
+<div id="profile" class="modal hidden">
+  <div class="modal-card profile-card">
+    <button class="close-x" data-close="profile">×</button>
+
+    <div id="profile-view">
+      <div id="profile-avatar" class="avatar big"></div>
+      <div id="profile-name" class="profile-name"></div>
+      <div id="profile-username" class="profile-username"></div>
+      <div id="profile-bio" class="profile-bio"></div>
+      <div id="profile-meta" class="profile-meta"></div>
+      <div class="profile-actions">
+        <button id="profile-write" class="primary small hidden">Написать</button>
+        <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
+      </div>
+    </div>
+
+    <div id="profile-edit" class="hidden" style="text-align:left">
+      <div id="edit-avatar" class="avatar big" style="margin:0 auto 12px"></div>
+      <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
+      <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
+      <div class="muted" style="margin:2px 0 6px">Аватарка</div>
+      <div id="avatar-grid" class="avatar-grid"></div>
+      <div class="profile-actions">
+        <button id="save-profile" class="primary small">Сохранить</button>
+        <button id="cancel-edit" class="ghost-btn">Отмена</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- НАСТРОЙКИ -->
+<div id="settings" class="modal hidden">
+  <div class="modal-card settings-card">
+    <div class="modal-head">
+      <b>Настройки</b>
+      <button class="ghost-btn" data-close="settings">Закрыть</button>
+    </div>
+
+    <div class="settings-row">
+      <span>Тема</span>
+      <div class="segmented" id="theme-switch">
+        <button data-theme-set="dark">Тёмная</button>
+        <button data-theme-set="light">Светлая</button>
+      </div>
+    </div>
+
+    <button class="settings-link" id="open-my-profile">Мой профиль <span>›</span></button>
+    <button class="settings-link hidden" id="settings-server">Адрес сервера <span>›</span></button>
+    <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
+
+    <div class="settings-foot muted">Волна 1.0 · данные ваши</div>
+  </div>
 </div>
 
 <!-- НОВЫЙ ЧАТ -->
