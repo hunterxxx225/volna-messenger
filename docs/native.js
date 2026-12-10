@@ -4,7 +4,12 @@
   var N = window.VolnaNative;
   if (!N) return;
 
+  // в приложении service worker не нужен: файлы и так лежат внутри APK
   window.__volnaNoSW = true;
+
+  // В облачной сборке данные идут в Supabase, а не на свой сервер —
+  // экран ввода адреса и мост тогда не нужны.
+  if (window.VOLNA_CLOUD && window.VOLNA_CLOUD.url) return;
 
   var pending = new Map();
   var seq = 1;

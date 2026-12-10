@@ -1,6 +1,9 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([switch]$Cloud)
+
+$ErrorActionPreference = 'Stop'
 
 # Сборка APK без Gradle: javac + d8 + aapt2 + zipalign + apksigner
+# Ключ -Cloud собирает версию, которая работает через Supabase (нужен заполненный cloud/config.js)
 $SDK = "$env:LOCALAPPDATA\Android\Sdk"
 $BT = Join-Path $SDK "build-tools\36.0.0"
 $ANDROID_JAR = Join-Path $SDK "platforms\android-36.1\android.jar"
@@ -13,6 +16,7 @@ $env:PATH = "$JDK\bin;$BT;$env:PATH"
 
 $root = $PSScriptRoot
 $web = Join-Path (Split-Path $root -Parent) "messenger\static"
+if ($Cloud) { $web = Join-Path (Split-Path $root -Parent) "docs" }
 $out = Join-Path $root "build"
 $dist = Join-Path $root "dist"
 
@@ -76,7 +80,8 @@ if (-not (Test-Path $ks)) {
         -validity 10000 -storepass volna123 -keypass volna123 `
         -dname "CN=Volna, O=Volna, C=RU" | Out-Null
 }
-$final = Join-Path $dist "Volna.apk"
+$apkName = if ($Cloud) { "Volna-cloud.apk" } else { "Volna.apk" }
+$final = Join-Path $dist $apkName
 & apksigner.bat sign --ks $ks --ks-pass pass:volna123 --key-pass pass:volna123 `
     --out $final $aligned
 if ($LASTEXITCODE -ne 0) { throw "apksigner sign упал" }
@@ -87,5 +92,5 @@ Write-Host "Готово: $final" -ForegroundColor Green
 Write-Host ("Размер: {0:N1} МБ" -f ((Get-Item $final).Length / 1MB))
 
 # копия в корень проекта — так APK видно сразу в репозитории на GitHub
-Copy-Item $final (Join-Path (Split-Path $root -Parent) "Volna.apk") -Force
-Write-Host "Копия: $(Join-Path (Split-Path $root -Parent) 'Volna.apk')"
+Copy-Item $final (Join-Path (Split-Path $root -Parent) $apkName) -Force
+Write-Host "Копия: $(Join-Path (Split-Path $root -Parent) $apkName)"
