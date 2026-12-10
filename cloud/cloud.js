@@ -258,7 +258,7 @@
       var res = await fetch(pub.data.publicUrl, { cache: 'no-store' });
       if (!res.ok) return {};
       var j = await res.json();
-      return { bio: j.bio || '', avatar: j.avatar || '' };
+      return { bio: j.bio || '', avatar: j.avatar || '', avatar_url: j.avatar_url || '' };
     } catch (e) {
       return {};
     }
