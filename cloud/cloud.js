@@ -216,11 +216,31 @@
           peerCache[row.chat_id] = p;
         });
       }
-      // добираем аватарку-медиа и описание из резервного JSON, если колонок нет
-      var pKeys = Object.keys(peerCache);
-      for (var pi = 0; pi < pKeys.length; pi++) {
-        peerCache[pKeys[pi]] = await enrich(peerCache[pKeys[pi]]);
+    }
+
+    // свежие статусы: «в сети»/призрак меняются, поэтому обновляем их каждый раз
+    var dmPeers = chats.filter(function (c) { return c.type === 'dm' && c.peer_id; });
+    var peerIds = [];
+    dmPeers.forEach(function (c) {
+      if (peerIds.indexOf(c.peer_id) === -1) peerIds.push(c.peer_id);
+    });
+    if (peerIds.length) {
+      var pres = await sb.from('profiles').select('id,last_seen,hide_online').in('id', peerIds);
+      if (!pres.error) {
+        (pres.data || []).forEach(function (pr) {
+          var cw = dmPeers.find(function (c) { return c.peer_id === pr.id; });
+          if (cw && peerCache[cw.id]) {
+            peerCache[cw.id].last_seen = pr.last_seen;
+            peerCache[cw.id].hide_online = pr.hide_online;
+          }
+        });
       }
+    }
+
+    // добираем аватарку-медиа и описание из резервного JSON (кэшируется)
+    var pKeys = Object.keys(peerCache);
+    for (var pi = 0; pi < pKeys.length; pi++) {
+      peerCache[pKeys[pi]] = await enrich(peerCache[pKeys[pi]]);
     }
 
     chats.forEach(function (c) {
