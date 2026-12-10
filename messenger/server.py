@@ -355,6 +355,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"chats": chat_list(u["id"])})
         if path == "/api/users":
             return self.api_users(u, q)
+        if path == "/api/user":
+            uid = (q.get("id") or ["0"])[0]
+            try:
+                uid = int(uid)
+            except ValueError:
+                return self.send_json(400, {"error": "Не указан пользователь"})
+            target = row("SELECT * FROM users WHERE id = ?", (uid,))
+            if not target:
+                return self.send_json(404, {"error": "Профиль не найден"})
+            return self.send_json(200, {"user": user_json(target)})
 
         return self.send_json(404, {"error": "Не найдено"})
 

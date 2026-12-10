@@ -190,6 +190,49 @@
     return meCache;
   }
 
+  // Если в таблице ещё нет колонок bio/avatar, храним их JSON-файлом в Storage.
+  var extrasCache = {};
+
+  function hasProfileColumns(p) {
+    return !!p && Object.prototype.hasOwnProperty.call(p, 'bio');
+  }
+
+  async function storageExtras(uid) {
+    try {
+      var list = await sb.storage.from('media').list('profiles/' + uid, {
+        limit: 20,
+        sortBy: { column: 'created_at', order: 'desc' }
+      });
+      if (list.error || !list.data || !list.data.length) return {};
+      var latest = list.data[0];
+      var pub = sb.storage.from('media').getPublicUrl('profiles/' + uid + '/' + latest.name);
+      var res = await fetch(pub.data.publicUrl, { cache: 'no-store' });
+      if (!res.ok) return {};
+      var j = await res.json();
+      return { bio: j.bio || '', avatar: j.avatar || '' };
+    } catch (e) {
+      return {};
+    }
+  }
+
+  async function saveExtras(uid, bio, avatar) {
+    var path = 'profiles/' + uid + '/' + Date.now() + '.json';
+    var blob = new Blob([JSON.stringify({ bio: bio, avatar: avatar })], { type: 'application/json' });
+    var up = await sb.storage.from('media').upload(path, blob, {
+      contentType: 'application/json',
+      upsert: false
+    });
+    return !up.error;
+  }
+
+  async function enrich(p) {
+    if (!p) return p;
+    if (hasProfileColumns(p)) return p;
+    if (!extrasCache[p.id]) extrasCache[p.id] = await storageExtras(p.id);
+    var ex = extrasCache[p.id] || {};
+    return Object.assign({}, p, { bio: ex.bio || '', avatar: ex.avatar || '' });
+  }
+
   async function chatJsonById(cid) {
     var chats = await loadChats();
     return chats.find(function (c) { return c.id === cid; }) || null;
@@ -209,7 +252,7 @@
 
   async function apiMe() {
     var p = await ensureMe();
-    return { user: userJson(p) };
+    return { user: userJson(await enrich(p)) };
   }
 
   async function apiRegister(body) {
@@ -270,6 +313,15 @@
       fail('Аккаунт без профиля — зарегистрируйтесь заново');
     }
     return { user: userJson(p) };
+  }
+
+  async function apiUser(q) {
+    var id = q.get('id');
+    if (!id) fail('Не указан пользователь');
+    var r = await sb.from('profiles').select('*').eq('id', id).maybeSingle();
+    if (r.error) fail(r.error.message);
+    if (!r.data) fail('Профиль не найден');
+    return { user: userJson(await enrich(r.data)) };
   }
 
   async function apiUsers(q) {
@@ -398,7 +450,15 @@
       .single();
     if (upd.error) {
       if (/does not exist|schema cache|could not find/i.test(upd.error.message)) {
-        fail('В базе нет полей профиля: выполните supabase/migrations/002_profile.sql');
+        // колонок нет — сохраняем описание и аватарку файлом в Storage
+        var onlyName = await sb.from('profiles')
+          .update({ display_name: name }).eq('id', me.id).select('*').single();
+        if (onlyName.error) fail(onlyName.error.message);
+        if (!(await saveExtras(me.id, bio, avatar))) fail('Не удалось сохранить профиль');
+        extrasCache[me.id] = { bio: bio, avatar: avatar };
+        meCache = Object.assign({}, onlyName.data, { bio: bio, avatar: avatar });
+        peerCache = {};
+        return { user: userJson(meCache) };
       }
       fail(upd.error.message);
     }
@@ -474,6 +534,7 @@
     if (p === '/api/sync') return apiSync(Number(q.get('after')) || 0);
     if (p === '/api/chats') return { chats: await loadChats() };
     if (p === '/api/users') return apiUsers(q);
+    if (p === '/api/user') return apiUser(q);
     if (p === '/api/chats/dm' && method === 'POST') return apiDm(json || {});
     if (p === '/api/chats/group' && method === 'POST') return apiGroup(json || {});
     if (p === '/api/messages' && method === 'GET') return apiMessages(q);
