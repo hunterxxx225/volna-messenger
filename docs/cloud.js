@@ -398,7 +398,11 @@
 
   async function apiMe() {
     var p = await ensureMe();
-    return { user: userJson(await enrich(p)) };
+    if (p) {
+      startHeartbeat();
+      setupRealtime();
+    }
+    return { user: userJson(p ? await enrich(p) : null) };
   }
 
   async function apiRegister(body) {
