@@ -8,8 +8,26 @@
   window.__volnaNoSW = true;
 
   // В облачной сборке данные идут в Supabase, а не на свой сервер —
-  // экран ввода адреса и мост тогда не нужны.
-  if (window.VOLNA_CLOUD && window.VOLNA_CLOUD.url) return;
+  // мост fetch не нужен, но уведомления/вибрация работают в обеих версиях.
+  var isCloud = !!(window.VOLNA_CLOUD && window.VOLNA_CLOUD.url);
+
+  // ---------- уведомления и вибрация (работают и в облаке, и локально) ----------
+  window.__volnaNotify = {
+    notify: function (title, body) {
+      try { if (N.notify) N.notify(title, body); } catch (e) {}
+    },
+    notifyCall: function (title, body) {
+      try { if (N.notifyCall) N.notifyCall(title, body); } catch (e) {}
+    },
+    clearCall: function () {
+      try { if (N.clearCall) N.clearCall(); } catch (e) {}
+    },
+    vibrate: function (pattern) {
+      try { if (N.vibrate) N.vibrate(String(pattern)); } catch (e) {}
+    }
+  };
+
+  if (isCloud) return;
 
   var pending = new Map();
   var seq = 1;

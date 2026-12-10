@@ -218,6 +218,7 @@ function enterApp(){
   $('#app').classList.remove('hidden');
   applyMe();
   syncLoop();
+  setupCallTransport();
   setInterval(refreshCurrentChat, 10000);
 }
 
@@ -584,8 +585,23 @@ function receiveMessages(list){
 }
 
 function notifyFresh(list){
-  const external = list.some(m => m.user_id !== me.id && (!current || m.chat_id !== current.id));
-  if(external) beep();
+  const external = list.filter(m => m.user_id !== me.id && (!current || m.chat_id !== current.id));
+  if(external.length) beep();
+  if(external.length){
+    try{
+      const n = window.__volnaNotify;
+      if(n && n.notify){
+        const last = external[external.length - 1];
+        const chatTitle = (chats.find(c => String(c.id) === String(last.chat_id)) || {}).title || 'Волна';
+        let text = '';
+        if(last.kind === 'text') text = last.text || '';
+        else if(last.kind === 'photo') text = '📷 Фото';
+        else if(last.kind === 'video_note') text = '🎬 Видеосообщение';
+        else text = '📎 Вложение';
+        n.notify(chatTitle, (last.author ? last.author + ': ' : '') + text);
+      }
+    }catch(e){}
+  }
 }
 
 function updateDocTitle(){
@@ -1310,6 +1326,319 @@ $('#btn-back').addEventListener('click', () => {
 $('#search').addEventListener('input', renderChats);
 window.addEventListener('resize', () => { if(current) toggleChatUI(true); });
 document.title = 'Волна';
+
+// ---------------- звонки ----------------
+
+let call = null;              // активный звонок
+let callPollTimer = null;
+let callPollAfter = 0;
+let callRingTimer = null;
+
+function callChan(uid){ return 'call-' + String(uid); }
+
+function isCloud(){
+  return !!(window.VOLNA_CLOUD && window.VOLNA_CLOUD.url);
+}
+
+function callTransportSend(to, payload){
+  if(isCloud()){
+    const sb = window.__volnaCloud;
+    if(!sb) return Promise.reject(new Error('Нет соединения'));
+    return sb.channel(callChan(to)).send({
+      type: 'broadcast',
+      event: 'call',
+      payload: Object.assign({}, payload, { from: me.id })
+    });
+  }
+  return api('/api/call/send', { method: 'POST', body: { to, payload } });
+}
+
+function handleCallPayload(payload){
+  if(!me || !payload || payload.from === me.id) return;
+  if(payload.type === 'offer'){
+    if(call && call.state === 'active'){
+      callTransportSend(payload.from, { type: 'decline' }).catch(() => {});
+      return;
+    }
+    call = {
+      peer: payload.from, peerName: payload.name || 'Собеседник',
+      peerAvatar: payload.avatar || '', peerColor: payload.color || '#5288c1',
+      peerUrl: payload.avatar_url || '',
+      direction: 'in', state: 'ringing', pc: null, stream: null,
+      mute: false, speaker: false, startTs: 0,
+      pendingOffer: payload.sdp || null
+    };
+    setAvatar($('#call-avatar'), call.peerColor, call.peerName, call.peerAvatar, call.peerUrl);
+    $('#call-name').textContent = call.peerName;
+    $('#call-state').textContent = 'Входящий звонок…';
+    $('#call-timer').textContent = '';
+    $('#call-mute').classList.remove('muted');
+    $('#call-screen').classList.remove('hidden');
+    $('#call-screen').classList.add('ringing');
+    showIncomingActions(true);
+    startRingTone(true);
+    nativeNotifyCall(call.peerName, 'Входящий звонок');
+    vibrate([0, 400, 300, 400]);
+    return;
+  }
+  if(!call) return;
+  if(payload.type === 'answer'){
+    if(call.direction !== 'out' || call.state !== 'ringing') return;
+    call.state = 'active';
+    call.startTs = Date.now();
+    $('#call-state').textContent = 'Соединено';
+    stopRingTone();
+    callTick();
+    if(call.pc && payload.sdp){
+      call.pc.setRemoteDescription(payload.sdp).catch(err => endCall('Ошибка соединения'));
+    }
+    return;
+  }
+  if(payload.type === 'ice'){
+    if(call.pc){
+      call.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+    }
+    return;
+  }
+  if(payload.type === 'decline'){
+    if(call.direction === 'out' && call.state === 'ringing'){
+      endCall('Отклонено');
+    }
+    return;
+  }
+  if(payload.type === 'cancel'){
+    if(call.direction === 'in' && call.state === 'ringing'){
+      endCall('Пропущенный звонок');
+    }
+    return;
+  }
+  if(payload.type === 'hangup'){
+    endCall('Звонок завершён');
+  }
+}
+
+function setupCallTransport(){
+  if(isCloud()){
+    const sb = window.__volnaCloud;
+    if(!sb) return;
+    sb.channel(callChan(me.id))
+      .on('broadcast', { event: 'call' }, msg => { handleCallPayload(msg.payload || {}); })
+      .subscribe();
+    return;
+  }
+  callPollTimer = setInterval(async () => {
+    if(!me) return;
+    try{
+      const d = await api('/api/call/poll?after=' + callPollAfter);
+      callPollAfter = d.after || 0;
+      if(d.events) d.events.forEach(e => handleCallPayload(e));
+    }catch(e){}
+  }, 700);
+}
+
+async function startCall(){
+  if(!current || current.type !== 'dm'){ toast('Звонок доступен в личном чате'); return; }
+  if(call){ toast('Уже есть звонок'); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    toast('Звонки не поддерживаются этим устройством');
+    return;
+  }
+  call = {
+    peer: current.peer_id || current.id, peerName: current.title,
+    peerAvatar: current.avatar || '', peerColor: current.color || '#5288c1',
+    peerUrl: current.avatar_url || '',
+    direction: 'out', state: 'ringing', pc: null, stream: null,
+    mute: false, speaker: false, startTs: 0
+  };
+  setAvatar($('#call-avatar'), call.peerColor, call.peerName, call.peerAvatar, call.peerUrl);
+  $('#call-name').textContent = call.peerName;
+  $('#call-state').textContent = 'Вызываем…';
+  $('#call-timer').textContent = '';
+  $('#call-mute').classList.remove('muted');
+  $('#call-screen').classList.remove('hidden');
+  $('#call-screen').classList.add('ringing');
+  startRingTone(false);
+
+  try{
+    await initMediaAndPeer();
+    const offer = await call.pc.createOffer();
+    await call.pc.setLocalDescription(offer);
+    await callTransportSend(call.peer, {
+      type: 'offer',
+      sdp: offer,
+      name: me.name, avatar: me.avatar || '', color: me.color, avatar_url: me.avatar_url || ''
+    });
+  }catch(err){
+    endCall('Не удалось начать звонок');
+  }
+}
+
+async function initMediaAndPeer(){
+  const cfg = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+  call.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  call.pc = new RTCPeerConnection(cfg);
+  call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
+  call.pc.ontrack = ev => {
+    const el = document.createElement('audio');
+    el.srcObject = ev.streams[0];
+    el.autoplay = true;
+    el.setAttribute('playsinline', '');
+    el.style.display = 'none';
+    document.body.appendChild(el);
+    call.remoteAudio = el;
+  };
+  call.pc.onicecandidate = ev => {
+    if(ev.candidate && call && call.peer){
+      callTransportSend(call.peer, { type: 'ice', candidate: ev.candidate.toJSON() }).catch(() => {});
+    }
+  };
+  call.pc.onconnectionstatechange = () => {
+    if(!call || !call.pc) return;
+    const st = call.pc.connectionState;
+    if(st === 'connected' || st === 'completed'){
+      if(call.state === 'ringing'){
+        call.state = 'active';
+        call.startTs = Date.now();
+        $('#call-state').textContent = 'Соединено';
+        stopRingTone();
+        callTick();
+      }
+    } else if(st === 'failed' || st === 'disconnected' || st === 'closed'){
+      if(call && call.state !== 'ended') endCall(st === 'failed' ? 'Соединение прервано' : 'Звонок завершён');
+    }
+  };
+}
+
+async function acceptCall(){
+  if(!call || call.direction !== 'in' || call.state !== 'ringing') return;
+  call.state = 'active';
+  call.startTs = Date.now();
+  $('#call-screen').classList.remove('ringing');
+  $('#call-state').textContent = 'Соединено';
+  stopRingTone();
+  showIncomingActions(false);
+  try{
+    await initMediaAndPeer();
+    if(call.pc && call.pendingOffer){
+      await call.pc.setRemoteDescription(call.pendingOffer);
+      call.pendingOffer = null;
+    }
+    const answer = await call.pc.createAnswer();
+    await call.pc.setLocalDescription(answer);
+    await callTransportSend(call.peer, { type: 'answer', sdp: answer });
+    callTick();
+  }catch(err){
+    endCall('Не удалось ответить');
+  }
+}
+
+function toggleMute(){
+  if(!call) return;
+  call.mute = !call.mute;
+  $('#call-mute').classList.toggle('muted', call.mute);
+  if(call.stream) call.stream.getAudioTracks().forEach(t => { t.enabled = !call.mute; });
+}
+
+function toggleSpeaker(){
+  if(!call) return;
+  call.speaker = !call.speaker;
+  $('#call-speaker').classList.toggle('muted', call.speaker);
+  if(call.remoteAudio){
+    call.remoteAudio.muted = call.speaker;
+    try{
+      const audio = $('audio');
+      if(audio) audio.setSinkId(call.speaker ? 'speaker' : 'default');
+    }catch(e){}
+  }
+}
+
+function callTick(){
+  if(!call || call.state !== 'active') return;
+  const s = Math.floor((Date.now() - call.startTs) / 1000);
+  $('#call-timer').textContent = fmtDur(s);
+  setTimeout(callTick, 1000);
+}
+
+function endCall(reason, notify = true){
+  if(!call) return;
+  stopRingTone();
+  clearTimeout(callTick);
+  if(call.pc){ try{ call.pc.close(); }catch(e){} }
+  if(call.stream){ call.stream.getTracks().forEach(t => t.stop()); }
+  if(call.remoteAudio){ try{ call.remoteAudio.remove(); }catch(e){} }
+  const wasActive = call.state === 'active';
+  const peer = call.peer;
+  if(wasActive && notify){ callTransportSend(peer, { type: 'hangup' }).catch(() => {}); }
+  else if(call.direction === 'in' && call.state === 'ringing' && notify){
+    callTransportSend(peer, { type: 'cancel' }).catch(() => {});
+  }
+  const old = call;
+  call = null;
+  $('#call-screen').classList.add('hidden');
+  $('#call-screen').classList.remove('ringing');
+  showIncomingActions(false);
+  if(reason){
+    toast(reason);
+  }
+  nativeNotifyClear();
+}
+
+function startRingTone(incoming){
+  stopRingTone();
+  try{
+    const ctx = window._actx || (window._actx = new (window.AudioContext || window.webkitAudioContext)());
+    if(ctx.state === 'suspended') ctx.resume();
+    const freq = incoming ? 880 : 620;
+    const play = () => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.03);
+      g.gain.setValueAtTime(0.18, ctx.currentTime + 0.9);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.0);
+      o.connect(g); g.connect(ctx.destination);
+      o.start();
+      o.stop(ctx.currentTime + 1.0);
+    };
+    const ring = () => { if(call) play(); };
+    callRingTimer = setInterval(ring, 1500);
+    ring();
+  }catch(e){}
+}
+function stopRingTone(){
+  if(callRingTimer){ clearInterval(callRingTimer); callRingTimer = null; }
+}
+
+function nativeNotifyCall(name, body){
+  try{
+    const n = window.__volnaNotify;
+    if(n && n.notifyCall) n.notifyCall(name, body);
+  }catch(e){}
+}
+function nativeNotifyClear(){
+  try{
+    const n = window.__volnaNotify;
+    if(n && n.clearCall) n.clearCall();
+  }catch(e){}
+}
+function vibrate(pattern){
+  try{
+    if(navigator.vibrate) navigator.vibrate(pattern);
+    else{
+      const n = window.__volnaNotify;
+      if(n && n.vibrate) n.vibrate(pattern.join(','));
+    }
+  }catch(e){}
+}
+
+$('#btn-voice').addEventListener('click', startCall);
+$('#call-end').addEventListener('click', () => endCall(''));
+function showIncomingActions(show){
+  $('#call-incoming').classList.toggle('hidden', !show);
+}
+$('#call-answer').addEventListener('click', acceptCall);
 
 // ---------------- установка как приложение ----------------
 

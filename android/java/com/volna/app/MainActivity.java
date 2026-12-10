@@ -2,12 +2,20 @@ package com.volna.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
@@ -41,6 +49,11 @@ public class MainActivity extends Activity {
     private static final String ORIGIN = "https://" + HOST + "/";
     private static final int REQ_FILE = 2001;
     private static final int REQ_PERMS = 2002;
+    private static final int REQ_NOTIF = 2003;
+    private static final int NOTIF_ID_MSG = 1;
+    private static final int NOTIF_ID_CALL = 2;
+    private static final String CHANNEL_MSG = "volna_messages";
+    private static final String CHANNEL_CALL = "volna_calls";
 
     private WebView web;
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
@@ -54,6 +67,13 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("volna", MODE_PRIVATE);
         base = prefs.getString("base", "");
+
+        createChannels();
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+        }
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setStatusBarColor(0xFF17212B);
@@ -143,6 +163,113 @@ public class MainActivity extends Activity {
     private boolean hasMediaPerms() {
         return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    // ---------- уведомления ----------
+
+    private void createChannels() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        NotificationChannel msg = new NotificationChannel(
+                CHANNEL_MSG, "Сообщения", NotificationManager.IMPORTANCE_HIGH);
+        msg.setDescription("Новые сообщения в чатах");
+        AudioAttributes a = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+        msg.setSound(Uri.parse("content://settings/system/notification_sound"), a);
+        msg.enableVibration(true);
+        NotificationChannel call = new NotificationChannel(
+                CHANNEL_CALL, "Звонки", NotificationManager.IMPORTANCE_HIGH);
+        call.setDescription("Входящие звонки");
+        call.setSound(Uri.parse("content://settings/system/ringtone"), a);
+        call.enableVibration(true);
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(msg);
+            nm.createNotificationChannel(call);
+        }
+    }
+
+    private boolean hasNotifPerm() {
+        return Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void doNotifyMessage(String title, String text) {
+        if (!hasNotifPerm()) return;
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            PendingIntent pi = PendingIntent.getActivity(this, 0, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, CHANNEL_MSG)
+                    : new Notification.Builder(this);
+            b.setSmallIcon(android.R.drawable.ic_dialog_email)
+             .setContentTitle(title)
+             .setContentText(text)
+             .setAutoCancel(true)
+             .setContentIntent(pi)
+             .setPriority(Notification.PRIORITY_HIGH);
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIF_ID_MSG, b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void doNotifyCall(String title, String text) {
+        if (!hasNotifPerm()) return;
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            PendingIntent pi = PendingIntent.getActivity(this, 1, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, CHANNEL_CALL)
+                    : new Notification.Builder(this);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info)
+             .setContentTitle(title)
+             .setContentText(text)
+             .setAutoCancel(true)
+             .setContentIntent(pi)
+             .setPriority(Notification.PRIORITY_MAX)
+             .setCategory(Notification.CATEGORY_CALL)
+             .setFullScreenIntent(pi, true);
+            if (Build.VERSION.SDK_INT >= 26) b.setChannelId(CHANNEL_CALL);
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIF_ID_CALL, b.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void clearCall() {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(NOTIF_ID_CALL);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void vibrateNow(String pattern) {
+        try {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null) return;
+            long[] p = new long[]{0, 400, 300, 400};
+            if (pattern != null && !pattern.isEmpty()) {
+                String[] parts = pattern.split(",");
+                long[] arr = new long[parts.length];
+                for (int i = 0; i < parts.length; i++) {
+                    try {
+                        arr[i] = Long.parseLong(parts[i].trim());
+                    } catch (Exception e) {
+                        arr[i] = 0;
+                    }
+                }
+                p = arr;
+            }
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(p, -1));
+            else v.vibrate(p, -1);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
@@ -306,6 +433,38 @@ public class MainActivity extends Activity {
                     doRequest(id, method, path, ct, bodyB64);
                 }
             });
+        }
+
+        @JavascriptInterface
+        public void notify(final String title, final String text) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.doNotifyMessage(title, text);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void notifyCall(final String title, final String text) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.doNotifyCall(title, text);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearCall() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.clearCall();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void vibrate(final String pattern) {
+            vibrateNow(pattern);
         }
     }
 

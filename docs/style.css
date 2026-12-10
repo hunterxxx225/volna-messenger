@@ -569,3 +569,39 @@ img,video{max-width:100%}
   .side-foot{padding-bottom:max(10px, env(safe-area-inset-bottom))}
   .chat-head{padding-top:env(safe-area-inset-top);height:calc(58px + env(safe-area-inset-top))}
 }
+
+/* ---------- ЗВОНКИ ---------- */
+.chat-actions{display:flex;gap:4px;align-items:center;margin-left:auto;padding-left:6px}
+.chat-actions .round-btn{width:38px;height:38px;font-size:17px}
+
+.call-screen{position:fixed;inset:0;z-index:5000;display:flex;align-items:stretch;justify-content:stretch}
+.call-screen.hidden{display:none}
+.call-backdrop{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  background:linear-gradient(170deg,#0b141d 0%,#12202e 55%,#0d2b1e 100%);color:#e9edf1;padding:36px 20px}
+.call-avatar{width:110px;height:110px;border-radius:50%;overflow:hidden;background:#2b5278;
+  display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:600;
+  box-shadow:0 10px 40px rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.12)}
+.call-avatar img,.call-avatar video{width:100%;height:100%;object-fit:cover}
+.call-name{font-size:24px;font-weight:600;text-align:center}
+.call-state{font-size:15px;color:var(--muted)}
+.call-timer{font-size:17px;color:var(--muted);font-variant-numeric:tabular-nums}
+.call-actions{display:flex;gap:26px;align-items:center;margin-top:26px}
+.call-incoming{display:flex;gap:26px;align-items:center;margin-top:14px}
+.call-incoming.hidden{display:none}
+.call-btn{width:64px;height:64px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#e9edf1;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .12s ease,background .2s}
+.call-btn:active{transform:scale(.92)}
+.call-btn.end{background:#d8403a}
+.call-btn.end:active{background:#b22f2a}
+.call-btn.answer{background:#31a24c}
+.call-btn.answer:active{background:#27813c}
+.call-btn.muted{background:#e0a020}
+#call-screen.ringing .call-backdrop{animation:callPulse 1.3s ease-in-out infinite}
+#call-screen.ringing .call-avatar{border-color:#8fd6ff}
+@keyframes callPulse{0%,100%{box-shadow:0 0 0 0 rgba(82,136,193,.55)}50%{box-shadow:0 0 0 34px rgba(82,136,193,0)}}
+
+@media (max-width:420px){
+  .call-avatar{width:92px;height:92px;font-size:38px}
+  .call-btn{width:58px;height:58px}
+  .call-actions{gap:20px}
+}

@@ -346,6 +346,38 @@
     hbTimer = setInterval(heartbeatTick, 25000);
   }
 
+
+  // ---- мгновенная доставка: Supabase Realtime + запасной опрос ----
+  var rtChannel = null;
+  var rtWake = null;
+
+  function wakeSync(msgs) {
+    var fn = rtWake;
+    rtWake = null;
+    if (fn) fn(msgs || []);
+  }
+
+  function setupRealtime() {
+    try {
+      if (rtChannel) { rtChannel.unsubscribe(); rtChannel = null; }
+      var s = sb.auth.getSession();
+      var uid = s && s.data && s.data.session && s.data.session.user && s.data.session.user.id;
+      if (!uid) return;
+      var chan = sb.channel('rt-msgs-' + uid, { config: { broadcast: { self: false }, presence: { key: uid } } });
+      chan.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, function (payload) {
+        var m = payload && payload.new;
+        if (!m || m.user_id === uid) return;
+        wakeSync([{ _rt: true, id: m.id }]);
+      }).subscribe();
+      rtChannel = chan;
+    } catch (e) {}
+  }
+
+  function teardownRealtime() {
+    if (rtChannel) { try { rtChannel.unsubscribe(); } catch (e) {} rtChannel = null; }
+    wakeSync([]);
+  }
+
   async function chatJsonById(cid) {
     var chats = await loadChats();
     return chats.find(function (c) { return c.id === cid; }) || null;
@@ -411,6 +443,7 @@
     peerCache = {};
     syncCalls = 0;
     startHeartbeat();
+    setupRealtime();
     return { user: userJson(meCache) };
   }
 
@@ -423,6 +456,7 @@
     peerCache = {};
     syncCalls = 0;
     startHeartbeat();
+    setupRealtime();
     var p = await ensureMe();
     if (!p) {
       await sb.auth.signOut();
@@ -787,25 +821,35 @@
     }
 
     // держим недолго: чтение/«печатает» должны появляться за секунды
-    var deadline = Date.now() + 8000;
+    var deadline = Date.now() + 12000;
     var chats = await loadChats();
 
     for (;;) {
       var msgs = await loadNew(after, me.id);
       if (msgs.length) {
-        return { messages: msgs, chats: await loadChats(), now: Date.now() };
+        return { messages: msgs.map(stripRt), chats: await loadChats(), now: Date.now() };
       }
       if (Date.now() >= deadline) {
         return { messages: [], chats: chats, now: Date.now() };
       }
-      await sleep(1000);
-      var updated = await loadChats();
-      if (JSON.stringify(updated) !== JSON.stringify(chats)) {
-        return { messages: [], chats: updated, now: Date.now() };
+
+      // ждём либо realtime-событие (мгновенно), либо таймер 1500 мс
+      var evt = await new Promise(function (resolve) {
+        var tm = setTimeout(function () { rtWake = null; resolve(null); }, 1500);
+        rtWake = function (m) { clearTimeout(tm); resolve(m); };
+        if (!rtChannel) wakeSync([]);
+      });
+
+      if (evt && evt.length) {
+        var fresh = await loadNew(after, me.id);
+        if (fresh.length) {
+          return { messages: fresh, chats: await loadChats(), now: Date.now() };
+        }
       }
-      chats = updated;
     }
   }
+
+  function stripRt(m) { if (m && m._rt) return {}; return m; }
 
   // ---------------- маршрутизация ----------------
 
@@ -827,6 +871,7 @@
       meCache = null;
       peerCache = {};
       syncCalls = 0;
+      teardownRealtime();
       return { ok: true };
     }
 
