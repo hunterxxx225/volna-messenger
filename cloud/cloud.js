@@ -19,6 +19,18 @@
   if (!cfg.url || !cfg.key || !window.supabase) {
     console.warn('Supabase не настроен: заполните cloud/config.js');
     notConfigured();
+    // чтобы вместо «Ошибка 404» пользователь видел понятный текст
+    var orig = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (url.indexOf('/api/') === 0) {
+        return Promise.resolve(new Response(
+          JSON.stringify({ error: 'Облако не настроено: нужны Project URL и anon key в config.js' }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
+        ));
+      }
+      return orig(input, init);
+    };
     return;
   }
 
