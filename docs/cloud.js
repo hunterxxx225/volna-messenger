@@ -56,7 +56,22 @@
 
   var PALETTE = ['#e17076', '#7bc862', '#e5ca77', '#65aadd', '#a695e7',
                  '#ee7aae', '#6ec9cb', '#faa774', '#97b3d6', '#c99e6b'];
-  var MSG = '*, profiles(display_name,color)';
+  var MSG = '*';
+
+  async function withAuthors(rows, single) {
+    var list = single ? [rows] : (rows || []);
+    if (!list.length) return rows;
+    var ids = [];
+    list.forEach(function (r) {
+      if (r && r.user_id && ids.indexOf(r.user_id) === -1) ids.push(r.user_id);
+    });
+    if (!ids.length) return rows;
+    var res = await sb.from('profiles').select('id,display_name,color').in('id', ids);
+    var map = {};
+    (res.data || []).forEach(function (p) { map[p.id] = p; });
+    list.forEach(function (r) { if (r) r.profiles = map[r.user_id] || null; });
+    return rows;
+  }
 
   var meCache = null;
   var peerCache = {};
@@ -267,6 +282,7 @@
   async function insertAndReturn(cid, row) {
     var ins = await sb.from('messages').insert(row).select(MSG).single();
     if (ins.error) fail(ins.error.message);
+    await withAuthors(ins.data, true);
     await sb.from('reads').upsert(
       { chat_id: cid, user_id: row.user_id, last_id: ins.data.id },
       { onConflict: 'chat_id,user_id' }
@@ -397,6 +413,7 @@
     if (before) query = query.lt('id', Number(before));
     var res = await query;
     if (res.error) fail(res.error.message);
+    await withAuthors(res.data);
     var list = (res.data || []).slice().reverse().map(msgJson);
     await attachReactions(list, me.id);
     return { messages: list, chat: await chatJsonById(cid) };
@@ -506,6 +523,7 @@
     var r = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
     if (r.error) schemaHint(r.error);
     if (!r.data) fail('Сообщение не найдено');
+    await withAuthors(r.data, true);
     var m = msgJson(r.data);
     await attachReactions([m], me.id);
     return m;
@@ -558,6 +576,7 @@
     var src = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
     if (src.error) schemaHint(src.error);
     if (!src.data || src.data.deleted) fail('Сообщение не найдено');
+    await withAuthors(src.data, true);
     var author = (src.data.profiles && src.data.profiles.display_name) || '';
     var ins = await sb.from('messages').insert({
       chat_id: cid,
@@ -613,6 +632,7 @@
   async function loadNew(after, meId) {
     var res = await sb.from('messages').select(MSG).gt('id', after).order('id', { ascending: true }).limit(200);
     if (res.error) fail(res.error.message);
+    await withAuthors(res.data);
     var list = (res.data || []).map(msgJson);
     await attachReactions(list, meId);
     return list;
