@@ -1,0 +1,140 @@
+// Edge Function: админка (пользователи, чаты, сообщения, бан, сброс устройства).
+// Пароль хранится в секретах функции: ADMIN_PASSWORD.
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-admin-password',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...cors, 'Content-Type': 'application/json' }
+  });
+}
+
+const SB_URL = Deno.env.get('SUPABASE_URL')!;
+const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+const ADMIN_PASSWORD = Deno.env.get('ADMIN_PASSWORD') || 'loxi1029';
+
+function rest(path: string, init: RequestInit = {}) {
+  return fetch(SB_URL + '/rest/v1/' + path, {
+    ...init,
+    headers: {
+      apikey: SERVICE,
+      Authorization: 'Bearer ' + SERVICE,
+      'Content-Type': 'application/json',
+      ...(init.headers || {})
+    }
+  }).then(r => r.json().catch(() => null));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'Метод не поддерживается' }, 405);
+
+  const got = (req.headers.get('x-admin-password') || '').trim();
+  if (!got || got !== ADMIN_PASSWORD) return json({ error: 'Неверный пароль администратора' }, 403);
+
+  let body: { action?: string; user_id?: string; banned?: boolean; chat_id?: string } = {};
+  try { body = await req.json(); } catch (_e) { body = {}; }
+  const action = String(body.action || 'ping');
+
+  if (action === 'ping') return json({ ok: true });
+
+  if (action === 'users') {
+    const users = await rest('profiles?select=id,username,display_name,email,banned,device_id,last_seen&order=created_at.asc');
+    const list = (users || []).map((u: Record<string, unknown>) => ({
+      id: u.id,
+      username: u.username,
+      name: u.display_name,
+      email: u.email || null,
+      banned: !!u.banned,
+      device: u.device_id ? String(u.device_id).slice(0, 10) : '',
+      online: u.last_seen ? (Date.now() - new Date(String(u.last_seen)).getTime() < 60000) : false
+    }));
+    return json({ users: list });
+  }
+
+  if (action === 'chats') {
+    const chats = await rest('chats?select=id,type,title,created_at&order=created_at.desc');
+    const members = await rest('chat_members?select=chat_id,user_id');
+    const profs = await rest('profiles?select=id,display_name');
+    const nameById = new Map<string, string>();
+    (profs || []).forEach((p: Record<string, unknown>) => {
+      nameById.set(String(p.id), String(p.display_name || ''));
+    });
+    const counts = await rest('messages?select=chat_id');
+    const byChat = new Map<string, string[]>();
+    (members || []).forEach((m: Record<string, unknown>) => {
+      const arr = byChat.get(String(m.chat_id)) || [];
+      const nm = nameById.get(String(m.user_id));
+      if (nm) arr.push(nm);
+      byChat.set(String(m.chat_id), arr);
+    });
+    const msgCount = new Map<string, number>();
+    (counts || []).forEach((m: Record<string, unknown>) => {
+      const k = String(m.chat_id);
+      msgCount.set(k, (msgCount.get(k) || 0) + 1);
+    });
+    const list = (chats || []).map((c: Record<string, unknown>) => {
+      const names = byChat.get(String(c.id)) || [];
+      return {
+        id: c.id,
+        title: c.title || names.slice(0, 3).join(', ') || 'Чат',
+        members: names.length,
+        msgs: msgCount.get(String(c.id)) || 0
+      };
+    });
+    return json({ chats: list });
+  }
+
+  if (action === 'messages') {
+    const cid = String(body.chat_id || '');
+    if (!cid) return json({ error: 'Не указан чат' }, 400);
+    const rows = await rest(
+      'messages?chat_id=eq.' + cid +
+      '&select=id,user_id,kind,text,media_url,duration,created_at,deleted&order=id.desc&limit=200'
+    );
+    const profs = await rest('profiles?select=id,display_name');
+    const nameById = new Map<string, string>();
+    (profs || []).forEach((p: Record<string, unknown>) => {
+      nameById.set(String(p.id), String(p.display_name || ''));
+    });
+    const list = (rows || []).reverse().map((m: Record<string, unknown>) => ({
+      id: m.id,
+      user_id: m.user_id,
+      author: nameById.get(String(m.user_id)) || '—',
+      kind: m.kind,
+      text: m.text || '',
+      media: m.media_url || '',
+      duration: m.duration || 0,
+      ts: Date.parse(String(m.created_at)),
+      deleted: !!m.deleted
+    }));
+    return json({ messages: list });
+  }
+
+  if (action === 'ban') {
+    const uid = String(body.user_id || '');
+    if (!uid) return json({ error: 'Не указан пользователь' }, 400);
+    await rest('profiles?id=eq.' + uid, {
+      method: 'PATCH',
+      body: JSON.stringify({ banned: !!body.banned })
+    });
+    return json({ ok: true, banned: !!body.banned });
+  }
+
+  if (action === 'device-reset') {
+    const uid = String(body.user_id || '');
+    if (!uid) return json({ error: 'Не указан пользователь' }, 400);
+    await rest('profiles?id=eq.' + uid, {
+      method: 'PATCH',
+      body: JSON.stringify({ device_id: null })
+    });
+    return json({ ok: true });
+  }
+
+  return json({ error: 'Неизвестное действие' }, 400);
+});

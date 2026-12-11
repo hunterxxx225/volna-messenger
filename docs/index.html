@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=053baed3">
+<link rel="stylesheet" href="style.css?v=ac97a6fb">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%232b5278'/><path d='M25 38h50M25 50h50M25 62h32' stroke='white' stroke-width='7' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -138,6 +138,7 @@
         <button id="profile-write" class="primary small hidden">Написать</button>
         <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
         <button id="profile-notif" class="ghost-btn hidden">Включить уведомления</button>
+        <button id="profile-admin" class="ghost-btn">Админка</button>
       </div>
     </div>
 
@@ -293,12 +294,44 @@
   </div>
 </div>
 
+<!-- АДМИНКА -->
+<div id="admin" class="modal hidden">
+  <div class="modal-card admin-card">
+    <div class="modal-head">
+      <b>Админка</b>
+      <button id="admin-close" class="ghost-btn">Закрыть</button>
+    </div>
+
+    <div id="admin-login">
+      <div class="otp-hint">Просмотр пользователей, чатов и блокировка аккаунтов</div>
+      <input id="admin-pass" class="modal-input" type="password" placeholder="Пароль администратора">
+      <div id="admin-err" class="otp-error"></div>
+      <div class="otp-actions">
+        <button id="admin-enter" class="primary">Войти</button>
+      </div>
+    </div>
+
+    <div id="admin-body" class="hidden">
+      <div class="tabs small">
+        <button class="tab active" data-admin-tab="users">Пользователи</button>
+        <button class="tab" data-admin-tab="chats">Чаты</button>
+      </div>
+      <div id="admin-users" class="user-list"></div>
+      <div id="admin-chats" class="user-list hidden"></div>
+      <div id="admin-chat-view" class="hidden">
+        <button id="admin-back" class="ghost-btn" style="margin-bottom:8px">← К чатам</button>
+        <div id="admin-msgs" class="admin-msgs"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=053baed3"></script>
-    <script src="config.js?v=053baed3"></script>
-    <script src="cloud.js?v=053baed3"></script>
-<script src="native.js?v=053baed3"></script>
-<script src="app.js?v=053baed3"></script>
+    <script src="supabase.js?v=ac97a6fb"></script>
+    <script src="config.js?v=ac97a6fb"></script>
+    <script src="cloud.js?v=ac97a6fb"></script>
+<script src="native.js?v=ac97a6fb"></script>
+<script src="app.js?v=ac97a6fb"></script>
 </body>
 </html>

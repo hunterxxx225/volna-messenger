@@ -46,6 +46,9 @@ MAIL_FROM = os.environ.get("VOLNA_MAIL_FROM", "Волна <onboarding@resend.dev
 CODE_TTL = 600          # код живёт 10 минут
 PENDING = {}            # token -> {user_id, exp, tries}
 
+# админка: пароль задаётся переменной окружения, по умолчанию — как просили
+ADMIN_PASSWORD = os.environ.get("VOLNA_ADMIN_PASSWORD", "loxi1029")
+
 PALETTE = ["#e17076", "#7bc862", "#e5ca77", "#65aadd", "#a695e7",
            "#ee7aae", "#6ec9cb", "#faa774", "#97b3d6", "#c99e6b"]
 
@@ -122,6 +125,8 @@ def init_db():
                      "ALTER TABLE users ADD COLUMN hide_online INTEGER DEFAULT 0",
                      "ALTER TABLE users ADD COLUMN email TEXT",
                      "ALTER TABLE users ADD COLUMN twofa INTEGER DEFAULT 0",
+                     "ALTER TABLE users ADD COLUMN device_id TEXT",
+                     "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN edited_at INTEGER",
                      "ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN forwarded_from TEXT"):
@@ -466,6 +471,9 @@ class Handler(BaseHTTPRequestHandler):
         if not u:
             self.send_json(401, {"error": "Нужно войти в аккаунт"})
             return None
+        if ("banned" in u.keys()) and u["banned"]:
+            self.send_json(403, {"error": "Аккаунт заблокирован администратором"})
+            return None
         # heartbeat «в сети» (кроме режима призрака)
         if not (u["hide_online"] if "hide_online" in u.keys() else False):
             LAST_SEEN[u["id"]] = time.time()
@@ -516,6 +524,15 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             return self.serve_static(path)
 
+        if path == "/api/admin/users":
+            return self.api_admin_users() if self.admin_guard() else None
+        if path == "/api/admin/chats":
+            return self.api_admin_chats() if self.admin_guard() else None
+        if path == "/api/admin/messages":
+            return self.api_admin_messages(q) if self.admin_guard() else None
+        if path == "/api/admin/check":
+            return self.api_admin_login_route()
+
         u = self.need()
         if not u:
             return
@@ -546,6 +563,13 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/register":
             return self.api_register()
+        if path == "/api/admin/login":
+            return self.api_admin_login()
+        if path == "/api/admin/ban":
+            return self.api_admin_ban() if self.admin_guard() else None
+        if path == "/api/admin/device-reset":
+            return self.api_admin_device_reset() if self.admin_guard() else None
+
         if path == "/api/login":
             return self.api_login()
         if path == "/api/login/code":
@@ -598,6 +622,98 @@ class Handler(BaseHTTPRequestHandler):
                   % (token, SESSION_DAYS * 86400))
         self.send_json(200, {"user": me_json(user)}, cookie)
 
+    # ---------- админка ----------
+
+    def admin_guard(self):
+        got = (self.headers.get("X-Admin-Password") or "").strip()
+        if not ADMIN_PASSWORD or not secrets.compare_digest(got, ADMIN_PASSWORD):
+            self.send_json(403, {"error": "Неверный пароль администратора"})
+            return False
+        return True
+
+    def api_admin_login(self):
+        d = self.json_body()
+        got = str(d.get("password", ""))
+        if not secrets.compare_digest(got, ADMIN_PASSWORD):
+            return self.send_json(403, {"error": "Неверный пароль"})
+        return self.send_json(200, {"ok": True})
+
+    def api_admin_login_route(self):
+        got = (self.headers.get("X-Admin-Password") or "").strip()
+        if not secrets.compare_digest(got, ADMIN_PASSWORD):
+            return self.send_json(403, {"error": "Неверный пароль"})
+        return self.send_json(200, {"ok": True})
+
+    def api_admin_users(self):
+        rs = rows("SELECT * FROM users ORDER BY id")
+        out = []
+        for r in rs:
+            online, seen = online_for(r["id"])
+            out.append({
+                "id": r["id"],
+                "username": r["username"],
+                "name": r["display_name"],
+                "email": r["email"] if "email" in r.keys() else None,
+                "banned": bool(r["banned"]) if "banned" in r.keys() else False,
+                "device": (r["device_id"] or "")[:10] if "device_id" in r.keys() else "",
+                "online": online,
+                "last_seen": seen,
+            })
+        return self.send_json(200, {"users": out})
+
+    def api_admin_chats(self):
+        rs = rows(
+            "SELECT c.id, c.type, c.title, c.created_at, "
+            "(SELECT COUNT(*) FROM members m WHERE m.chat_id = c.id) AS members, "
+            "(SELECT COUNT(*) FROM messages ms WHERE ms.chat_id = c.id) AS msgs, "
+            "(SELECT MAX(created_at) FROM messages ms WHERE ms.chat_id = c.id) AS last_ts "
+            "FROM chats c ORDER BY COALESCE(last_ts, c.created_at) DESC"
+        )
+        out = []
+        for r in rs:
+            members = rows(
+                "SELECT u.display_name FROM members m JOIN users u ON u.id = m.user_id "
+                "WHERE m.chat_id = ? ORDER BY u.display_name LIMIT 6",
+                (r["id"],),
+            )
+            names = [m["display_name"] for m in members]
+            title = r["title"] or (", ".join(names[:3]) if names else "Чат")
+            out.append({
+                "id": r["id"],
+                "type": r["type"],
+                "title": title,
+                "members": r["members"],
+                "msgs": r["msgs"],
+                "last_ts": r["last_ts"],
+            })
+        return self.send_json(200, {"chats": out})
+
+    def api_admin_messages(self, q):
+        cid = int((q.get("chat_id") or ["0"])[0])
+        rs = rows(MSG_SELECT + "WHERE m.chat_id = ? ORDER BY m.id DESC LIMIT 200", (cid,))[::-1]
+        return self.send_json(200, {"messages": [message_json(r) for r in rs]})
+
+    def api_admin_ban(self):
+        d = self.json_body()
+        try:
+            uid = int(d.get("user_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан пользователь"})
+        banned = 1 if d.get("banned") else 0
+        write("UPDATE users SET banned = ? WHERE id = ?", (banned, uid))
+        if banned:
+            write("DELETE FROM sessions WHERE user_id = ?", (uid,))
+        return self.send_json(200, {"ok": True, "banned": bool(banned)})
+
+    def api_admin_device_reset(self):
+        d = self.json_body()
+        try:
+            uid = int(d.get("user_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан пользователь"})
+        write("UPDATE users SET device_id = NULL WHERE id = ?", (uid,))
+        return self.send_json(200, {"ok": True})
+
     def api_register(self):
         d = self.json_body()
         username = str(d.get("username", "")).strip().lower()
@@ -613,10 +729,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(409, {"error": "Такой логин уже занят"})
         salt = secrets.token_hex(16)
         color = PALETTE[int(hashlib.md5(username.encode()).hexdigest(), 16) % len(PALETTE)]
+        device = str(d.get("device", ""))[:64] or None
         uid = write(
-            "INSERT INTO users(username, display_name, pw_hash, salt, color, created_at) "
-            "VALUES(?,?,?,?,?,?)",
-            (username, name, hash_pw(password, salt), salt, color, now_ms()),
+            "INSERT INTO users(username, display_name, pw_hash, salt, color, created_at, device_id) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (username, name, hash_pw(password, salt), salt, color, now_ms(), device),
         )
         self._start_session(row("SELECT * FROM users WHERE id = ?", (uid,)))
 
@@ -636,6 +753,21 @@ class Handler(BaseHTTPRequestHandler):
             FAILS[key] = (fails + 1, time.time())
             return self.send_json(401, {"error": "Неверный логин или пароль"})
         FAILS.pop(key, None)
+
+        if ("banned" in u.keys()) and u["banned"]:
+            return self.send_json(403, {"error": "Аккаунт заблокирован администратором"})
+
+        # один аккаунт — одно устройство
+        device = str(d.get("device", ""))[:64]
+        if device:
+            bound = u["device_id"] if "device_id" in u.keys() else None
+            if bound and bound != device:
+                return self.send_json(403, {
+                    "error": "Этот аккаунт уже используется на другом устройстве"
+                })
+            if not bound:
+                write("UPDATE users SET device_id = ? WHERE id = ?", (device, u["id"]))
+                u = row("SELECT * FROM users WHERE id = ?", (u["id"],))
 
         # второй фактор: код на почту
         if ("twofa" in u.keys()) and u["twofa"] and u["email"]:
