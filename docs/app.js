@@ -1505,17 +1505,48 @@ async function startCall(){
     nativeCallAudio(true);
     const offer = await call.pc.createOffer();
     await call.pc.setLocalDescription(offer);
+    // ждём сбор кандидатов и отправляем их прямо в SDP:
+    // так соединение не зависит от доставки отдельных ICE-сообщений
+    await waitIce(call.pc, 3500);
+    const full = call.pc.localDescription || offer;
     await callTransportSend(call.peer, {
       type: 'offer',
-      sdp: offer,
+      sdp: full,
       name: me.name, avatar: me.avatar || '', color: me.color, avatar_url: me.avatar_url || ''
     });
     call.connectTimer = setTimeout(() => {
       if(call && call.state === 'ringing') endCall('Нет ответа');
     }, 45000);
   }catch(err){
+    console.warn('call start failed', err);
     endCall(call && call.direction === 'in' ? 'Не удалось принять звонок' : 'Не удалось начать: нужен микрофон');
   }
+}
+
+function connectFailText(){
+  if(!getTurnCfg()){
+    return 'Не удалось соединиться. Для звонков между разными сетями нужен TURN: Профиль → Настройки звонков';
+  }
+  return 'Не удалось соединиться — проверьте интернет и настройки TURN';
+}
+
+function waitIce(pc, ms){
+  return new Promise(resolve => {
+    if(!pc || pc.iceGatheringState === 'complete') return resolve();
+    let done = false;
+    const finish = () => {
+      if(done) return;
+      done = true;
+      try{ pc.removeEventListener('icegatheringstatechange', onChange); }catch(e){}
+      clearTimeout(timer);
+      resolve();
+    };
+    const onChange = () => {
+      if(pc.iceGatheringState === 'complete') finish();
+    };
+    pc.addEventListener('icegatheringstatechange', onChange);
+    const timer = setTimeout(finish, ms || 3500);
+  });
 }
 
 function micErrorText(err){
@@ -1537,18 +1568,38 @@ function flushIceBuffer(c){  if(!c || !c.pc || !c.iceBuffer) return;
   });
 }
 
+const TURN_KEY = 'volna.turn.v1';
+
+function getTurnCfg(){
+  try{
+    const t = JSON.parse(localStorage.getItem(TURN_KEY) || 'null');
+    if(t && t.urls) return t;
+  }catch(e){}
+  return null;
+}
+
+function setTurnCfg(cfg){
+  try{
+    if(cfg && cfg.urls) localStorage.setItem(TURN_KEY, JSON.stringify(cfg));
+    else localStorage.removeItem(TURN_KEY);
+  }catch(e){}
+}
+
+function iceConfig(){
+  const list = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun2.l.google.com:19302' }
+  ];
+  const t = getTurnCfg();
+  if(t && t.urls){
+    list.push({ urls: t.urls, username: t.username || '', credential: t.credential || '' });
+  }
+  return { iceServers: list };
+}
+
 async function initMediaAndPeer(){
-  const cfg = {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
-      { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-      { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-      { urls: 'turns:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
-      { urls: 'turns:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' }
-    ]
-  };
+  const cfg = iceConfig();
   call.iceBuffer = [];
 
   let stream = null;
@@ -1597,7 +1648,7 @@ async function initMediaAndPeer(){
     if(st === 'connected' || st === 'completed'){
       markConnected();
     } else if(st === 'failed'){
-      endCall('Не удалось соединиться — проверьте интернет');
+      endCall(connectFailText());
     } else if(st === 'disconnected'){
       clearTimeout(call.dcTimer);
       call.dcTimer = setTimeout(() => {
@@ -1612,7 +1663,7 @@ async function initMediaAndPeer(){
     if(!call || !call.pc) return;
     const st = call.pc.connectionState;
     if(st === 'connected') markConnected();
-    else if(st === 'failed') endCall('Не удалось соединиться — проверьте интернет');
+    else if(st === 'failed') endCall(connectFailText());
   };
 }
 
@@ -1633,7 +1684,9 @@ async function acceptCall(){
     }
     const answer = await call.pc.createAnswer();
     await call.pc.setLocalDescription(answer);
-    await callTransportSend(call.peer, { type: 'answer', sdp: answer });
+    await waitIce(call.pc, 3500);
+    const fullAnswer = call.pc.localDescription || answer;
+    await callTransportSend(call.peer, { type: 'answer', sdp: fullAnswer });
     armConnectTimeout();
   }catch(err){
     console.warn('call accept failed', err);
@@ -1645,7 +1698,7 @@ function armConnectTimeout(){
   clearTimeout(call.connectTimer);
   call.connectTimer = setTimeout(() => {
     if(call && call.state === 'connecting'){
-      endCall('Не удалось соединиться — проверьте интернет');
+      endCall(connectFailText());
     }
   }, 32000);
 }
@@ -1793,6 +1846,41 @@ function showIncomingActions(show){
 }
 $('#call-answer').addEventListener('click', acceptCall);
 $('#call-screen').addEventListener('click', () => { if(call) resumeRemoteAudio(); });
+
+// ---- настройки TURN для звонков ----
+function openTurnModal(){
+  const t = getTurnCfg();
+  $('#turn-urls').value = t ? t.urls : '';
+  $('#turn-user').value = t ? (t.username || '') : '';
+  $('#turn-pass').value = t ? (t.credential || '') : '';
+  $('#turn-status').textContent = t
+    ? 'Сейчас используется ваш TURN-сервер.'
+    : 'Сейчас только STUN: звонки работают в одной сети.';
+  try{ closeModal('profile'); }catch(e){}
+  document.querySelector('#turn-modal').classList.remove('hidden');
+}
+document.querySelector('#profile-turn').addEventListener('click', openTurnModal);
+document.querySelector('#turn-close').addEventListener('click', () => {
+  document.querySelector('#turn-modal').classList.add('hidden');
+});
+document.querySelector('#turn-save').addEventListener('click', () => {
+  const urls = document.querySelector('#turn-urls').value.trim();
+  const status = document.querySelector('#turn-status');
+  if(!urls){ status.textContent = 'Укажите адрес TURN-сервера, например turn:1.2.3.4:3478'; return; }
+  setTurnCfg({
+    urls: urls,
+    username: document.querySelector('#turn-user').value.trim(),
+    credential: document.querySelector('#turn-pass').value
+  });
+  status.textContent = 'Сохранено. Новые звонки пойдут через этот сервер.';
+});
+document.querySelector('#turn-clear').addEventListener('click', () => {
+  setTurnCfg(null);
+  document.querySelector('#turn-urls').value = '';
+  document.querySelector('#turn-user').value = '';
+  document.querySelector('#turn-pass').value = '';
+  document.querySelector('#turn-status').textContent = 'TURN убран.';
+});
 
 // ---------------- установка как приложение ----------------
 

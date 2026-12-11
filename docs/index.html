@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=f05bce58">
+<link rel="stylesheet" href="style.css?v=9980af1e">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%232b5278'/><path d='M25 38h50M25 50h50M25 62h32' stroke='white' stroke-width='7' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -139,6 +139,7 @@
       <div class="profile-actions">
         <button id="profile-write" class="primary small hidden">Написать</button>
         <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
+        <button id="profile-turn" class="ghost-btn">Настройки звонков</button>
         <button id="profile-notif" class="ghost-btn hidden">Включить уведомления</button>
       </div>
     </div>
@@ -255,8 +256,28 @@
   </div>
 </div>
 
-<!-- ЗВОНОК -->
-<div id="call-screen" class="call-screen hidden">
+<!-- НАСТРОЙКИ ЗВОНКОВ (TURN) -->
+<div id="turn-modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Настройки звонков</b>
+      <button id="turn-close" class="ghost-btn">Закрыть</button>
+    </div>
+    <div class="turn-hint">Для звонков между разными сетями (мобильный интернет, другой Wi-Fi)
+      нужен TURN-сервер. Возьмите его у своего хостера или в бесплатном тарифе
+      облачного провайдера и вставьте данные ниже.</div>
+    <input id="turn-urls" class="modal-input" placeholder="turn:ваш-сервер:3478">
+    <input id="turn-user" class="modal-input" placeholder="Логин (необязательно)">
+    <input id="turn-pass" class="modal-input" placeholder="Пароль (необязательно)">
+    <div class="turn-actions">
+      <button id="turn-save" class="primary">Сохранить</button>
+      <button id="turn-clear" class="ghost-btn">Убрать</button>
+    </div>
+    <div id="turn-status" class="turn-status"></div>
+  </div>
+</div>
+
+<!-- ЗВОНОК --><div id="call-screen" class="call-screen hidden">
   <div class="call-backdrop">
     <div class="call-avatar" id="call-avatar"></div>
     <div class="call-name" id="call-name"></div>
@@ -283,10 +304,10 @@
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=f05bce58"></script>
-    <script src="config.js?v=f05bce58"></script>
-    <script src="cloud.js?v=f05bce58"></script>
-<script src="native.js?v=f05bce58"></script>
-<script src="app.js?v=f05bce58"></script>
+    <script src="supabase.js?v=9980af1e"></script>
+    <script src="config.js?v=9980af1e"></script>
+    <script src="cloud.js?v=9980af1e"></script>
+<script src="native.js?v=9980af1e"></script>
+<script src="app.js?v=9980af1e"></script>
 </body>
 </html>
