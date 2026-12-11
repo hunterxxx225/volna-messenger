@@ -694,9 +694,12 @@ img,video{max-width:100%}
 .voice-rec-hint{color:var(--muted);font-size:12.5px}
 .voice-rec-actions{display:flex;gap:10px;justify-content:flex-end}
 
-/* ---------- СМЕНА ТЕМЫ: ЗАЛИВКА СВЕРХУ ВНИЗ ---------- */
-.theme-wipe{position:fixed;inset:0;z-index:9500;pointer-events:none;transform:translateY(-100%)}
-.theme-wipe.run{animation:wipeDown .42s cubic-bezier(.4,0,.2,1) forwards}
-.theme-wipe.out{animation:wipeOut .3s ease forwards}
-@keyframes wipeDown{to{transform:translateY(0)}}
-@keyframes wipeOut{to{opacity:0}}
+/* ---------- СМЕНА ТЕМЫ: ВОЛНА СМЫВАЕТ СВЕРХУ ВНИЗ ---------- */
+.theme-wave{position:fixed;left:0;right:0;top:-2px;height:calc(100% + 4px);z-index:9500;pointer-events:none;
+  will-change:transform;
+  -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0 H100 V93 C92 100 84 90 76 95 C68 100 58 90 50 95 C42 100 32 90 24 95 C16 100 8 91 0 96 Z' fill='white'/%3E%3C/svg%3E");
+  mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0 H100 V93 C92 100 84 90 76 95 C68 100 58 90 50 95 C42 100 32 90 24 95 C16 100 8 91 0 96 Z' fill='white'/%3E%3C/svg%3E");
+  -webkit-mask-size:100% 100%;mask-size:100% 100%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.theme-wave.run{animation:waveDown .62s cubic-bezier(.45,.05,.25,1) forwards}
+@keyframes waveDown{to{transform:translateY(101%)}}

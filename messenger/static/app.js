@@ -84,23 +84,35 @@ function applyThemeNow(t){
   if(meta) meta.setAttribute('content', t === 'light' ? '#ffffff' : '#17212b');
 }
 
-// смена темы «заливкой» сверху вниз
+// смена темы: старая «смывается волной» сверху вниз, новая уже под ней
 function applyTheme(t, animate){
   const cur = document.documentElement.dataset.theme;
   if(animate && cur && cur !== t && !themeWiping){
     themeWiping = true;
-    const cover = document.createElement('div');
-    cover.className = 'theme-wipe';
-    cover.style.background = t === 'light' ? '#ffffff' : '#17212b';
-    document.body.appendChild(cover);
-    void cover.offsetWidth;
-    cover.classList.add('run');
+
+    const root = document.documentElement;
+    const oldBg = cur === 'light' ? '#eef2f7' : '#0e1621';
+    const newBg = t === 'light' ? '#eef2f7' : '#0e1621';
+
+    // фон страницы сразу под волной — чтобы под ней не было «просвета»
+    root.style.background = newBg;
+
+    const wave = document.createElement('div');
+    wave.className = 'theme-wave';
+    wave.style.background = oldBg;
+    document.body.appendChild(wave);
+
+    void wave.offsetWidth;
+
+    // новая тема включается сразу — волна старой темы уходит вниз и открывает её
+    applyThemeNow(t);
+    wave.classList.add('run');
+
     setTimeout(() => {
-      applyThemeNow(t);
-      cover.classList.add('out');
-      setTimeout(() => { themeWiping = false; }, 300);
-      setTimeout(() => { try{ cover.remove(); }catch(e){} }, 420);
-    }, 430);
+      try{ wave.remove(); }catch(e){}
+      root.style.background = '';
+      themeWiping = false;
+    }, 680);
     return;
   }
   applyThemeNow(t);
