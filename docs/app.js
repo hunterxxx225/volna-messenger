@@ -277,6 +277,7 @@ function hideSplash(){
 }
 
 function startBackground(){
+  initDesktopNotify();
   try{
     const n = window.__volnaNotify;
     if(!n) return;
@@ -734,27 +735,60 @@ function receiveMessages(list){
   notifyFresh(fresh);
 }
 
+function desktopNotifyReady(){
+  return typeof Notification !== 'undefined'
+    && window.isSecureContext
+    && !(window.__volnaNotify && window.__volnaNotify.notify);
+}
+
+function initDesktopNotify(){
+  if(!desktopNotifyReady()) return;
+  if(Notification.permission !== 'default') return;
+  const ask = () => {
+    try{ Notification.requestPermission(); }catch(e){}
+    document.removeEventListener('click', ask);
+  };
+  document.addEventListener('click', ask, { once: true });
+}
+
 function notifyFresh(list){
   const hidden = document.hidden || document.visibilityState === 'hidden';
   const external = list.filter(m =>
     m.user_id !== me.id && (hidden || !current || m.chat_id !== current.id));
-  if(external.length) beep();
-  if(external.length){
-    try{
-      const n = window.__volnaNotify;
-      if(n && n.notify){
-        const last = external[external.length - 1];
-        const chatTitle = (chats.find(c => String(c.id) === String(last.chat_id)) || {}).title || 'Волна';
-        let text = '';
-        if(last.kind === 'text') text = last.text || '';
-        else if(isVoice(last)) text = '🎤 Голосовое сообщение';
-        else if(last.kind === 'photo') text = '📷 Фото';
-        else if(last.kind === 'video_note') text = '🎬 Видеосообщение';
-        else text = '📎 Вложение';
-        n.notify(chatTitle, (last.author ? last.author + ': ' : '') + text);
-      }
-    }catch(e){}
-  }
+  if(!external.length) return;
+  beep();
+
+  const last = external[external.length - 1];
+  const chatTitle = (chats.find(c => String(c.id) === String(last.chat_id)) || {}).title || 'Волна';
+  let text = '';
+  if(last.kind === 'text') text = last.text || '';
+  else if(isVoice(last)) text = '🎤 Голосовое сообщение';
+  else if(last.kind === 'photo') text = '📷 Фото';
+  else if(last.kind === 'video_note') text = '🎬 Видеосообщение';
+  else text = '📎 Вложение';
+  const body = (last.author ? last.author + ': ' : '') + text;
+
+  // в приложении на Android — системное уведомление через мост
+  try{
+    const n = window.__volnaNotify;
+    if(n && n.notify){ n.notify(chatTitle, body); return; }
+  }catch(e){}
+
+  // на ПК и в браузере — уведомление рабочего стола
+  try{
+    if(desktopNotifyReady() && Notification.permission === 'granted'){
+      const ntf = new Notification(chatTitle, {
+        body: body,
+        icon: 'icon-192.png',
+        tag: 'volna-' + last.chat_id
+      });
+      ntf.onclick = () => {
+        try{ window.focus(); }catch(e){}
+        openChat(last.chat_id);
+        try{ ntf.close(); }catch(e){}
+      };
+    }
+  }catch(e){}
 }
 
 function updateDocTitle(){

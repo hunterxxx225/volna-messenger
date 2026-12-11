@@ -14,3 +14,5 @@ __pycache__/
 
 messenger/tools/
 *.idsig
+desktop/dist/volna-check.txt
+

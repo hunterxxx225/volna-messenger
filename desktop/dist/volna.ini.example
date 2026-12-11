@@ -1,0 +1,15 @@
+# Настройки приложения «Волна» для ПК.
+# Скопируйте этот файл рядом с Volna.exe под именем volna.ini и раскомментируйте нужное.
+
+# Адрес мессенджера (по умолчанию — облачная версия)
+#url=https://hunterxxx225.github.io/volna-messenger/
+
+# Свой сервер в локальной сети
+#url=http://192.168.1.50:8765/
+
+# Какой браузер использовать для окна (по умолчанию ищется Chrome, затем Edge)
+#browser=C:\Program Files\Google\Chrome\Application\chrome.exe
+
+# default — общий профиль браузера (вход подхватится из него)
+# путь — отдельный профиль (по умолчанию свой, %LOCALAPPDATA%\Volna\profile)
+#profile=default
