@@ -1514,12 +1514,22 @@ async function startCall(){
       if(call && call.state === 'ringing') endCall('Нет ответа');
     }, 45000);
   }catch(err){
-    endCall('Не удалось начать звонок');
+    endCall(call && call.direction === 'in' ? 'Не удалось принять звонок' : 'Не удалось начать: нужен микрофон');
   }
 }
 
-function flushIceBuffer(c){
-  if(!c || !c.pc || !c.iceBuffer) return;
+function micErrorText(err){
+  const n = (err && err.name) || '';
+  if(n === 'NotAllowedError' || n === 'SecurityError'){
+    return 'Микрофон запрещён — разрешите доступ в настройках сайта. Пока вы только слышите.';
+  }
+  if(n === 'NotFoundError' || n === 'OverconstrainedError'){
+    return 'Микрофон не найден — вы будете только слышать собеседника.';
+  }
+  return 'Микрофон недоступен — вы будете только слышать собеседника.';
+}
+
+function flushIceBuffer(c){  if(!c || !c.pc || !c.iceBuffer) return;
   const buf = c.iceBuffer;
   c.iceBuffer = [];
   (buf || []).forEach(cand => {
@@ -1540,12 +1550,23 @@ async function initMediaAndPeer(){
     ]
   };
   call.iceBuffer = [];
-  call.stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    video: false
-  });
+
+  let stream = null;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      video: false
+    });
+  }catch(err){
+    // На приёме звонка микрофон не обязателен: можно просто слушать.
+    if(!call || call.direction !== 'in') throw err;
+    call.noMic = true;
+    toast(micErrorText(err));
+  }
+  call.stream = stream;
+
   call.pc = new RTCPeerConnection(cfg);
-  call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
+  if(stream) stream.getTracks().forEach(t => call.pc.addTrack(t, stream));
 
   call.pc.ontrack = ev => {
     const el = document.createElement('audio');
@@ -1615,7 +1636,8 @@ async function acceptCall(){
     await callTransportSend(call.peer, { type: 'answer', sdp: answer });
     armConnectTimeout();
   }catch(err){
-    endCall('Не удалось ответить');
+    console.warn('call accept failed', err);
+    endCall('Не удалось принять звонок');
   }
 }
 
@@ -1628,15 +1650,27 @@ function armConnectTimeout(){
   }, 32000);
 }
 
+function resumeRemoteAudio(){
+  if(!call || !call.remoteAudio) return;
+  const el = call.remoteAudio;
+  try{ el.muted = false; }catch(e){}
+  try{
+    const pr = el.play();
+    if(pr && pr.catch) pr.catch(() => {});
+  }catch(e){}
+}
+
 function markConnected(){
   if(!call || call.state === 'active') return;
   clearTimeout(call.connectTimer);
   call.state = 'active';
   call.startTs = Date.now();
-  $('#call-state').textContent = 'Соединено';
+  $('#call-state').textContent = call.noMic ? 'Соединено · без микрофона' : 'Соединено';
   $('#call-screen').classList.remove('ringing');
   stopRingTone();
   nativeCallAudio(true);
+  resumeRemoteAudio();
+  setTimeout(resumeRemoteAudio, 700);
   callTick();
 }
 
@@ -1758,6 +1792,7 @@ function showIncomingActions(show){
   $('#call-incoming').classList.toggle('hidden', !show);
 }
 $('#call-answer').addEventListener('click', acceptCall);
+$('#call-screen').addEventListener('click', () => { if(call) resumeRemoteAudio(); });
 
 // ---------------- установка как приложение ----------------
 
