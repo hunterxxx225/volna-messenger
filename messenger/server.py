@@ -21,6 +21,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse, parse_qs
+import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(BASE, "static")
@@ -38,6 +39,12 @@ MAX_BODY = 2 * 1024 * 1024
 SESSION_DAYS = 365
 LONG_POLL = 20.0
 TYPING_TTL = 6.0
+
+# отправка писем с кодом входа (Resend)
+RESEND_KEY = os.environ.get("RESEND_API_KEY", "").strip()
+MAIL_FROM = os.environ.get("VOLNA_MAIL_FROM", "Волна <onboarding@resend.dev>")
+CODE_TTL = 600          # код живёт 10 минут
+PENDING = {}            # token -> {user_id, exp, tries}
 
 PALETTE = ["#e17076", "#7bc862", "#e5ca77", "#65aadd", "#a695e7",
            "#ee7aae", "#6ec9cb", "#faa774", "#97b3d6", "#c99e6b"]
@@ -113,6 +120,8 @@ def init_db():
                      "ALTER TABLE users ADD COLUMN avatar TEXT",
                      "ALTER TABLE users ADD COLUMN avatar_url TEXT",
                      "ALTER TABLE users ADD COLUMN hide_online INTEGER DEFAULT 0",
+                     "ALTER TABLE users ADD COLUMN email TEXT",
+                     "ALTER TABLE users ADD COLUMN twofa INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN edited_at INTEGER",
                      "ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN forwarded_from TEXT"):
@@ -120,6 +129,17 @@ def init_db():
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
                 pass
+        CONN.execute(
+            """
+            CREATE TABLE IF NOT EXISTS email_codes(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                code_hash TEXT NOT NULL,
+                expires_at INTEGER NOT NULL,
+                used INTEGER DEFAULT 0
+            )
+            """
+        )
         CONN.execute(
             """
             CREATE TABLE IF NOT EXISTS reactions(
@@ -177,6 +197,89 @@ def user_json(r):
         "last_seen": peer_last_seen,
         "hide_online": hide,
     }
+
+
+def me_json(r):
+    """Свой профиль: добавляет email и признак 2FA (другим не отдаём)."""
+    u = user_json(r)
+    u["email"] = r["email"] if "email" in r.keys() else None
+    u["twofa"] = bool(r["twofa"]) if "twofa" in r.keys() else False
+    return u
+
+
+def mask_email(email):
+    """ab***@mail.ru — чтобы не светить адрес целиком."""
+    try:
+        name, _, domain = str(email).partition("@")
+        if not domain:
+            return "почту"
+        return (name[:2] if len(name) > 2 else name[:1]) + "***@" + domain
+    except Exception:  # noqa: BLE001
+        return "почту"
+
+
+def send_email(to_addr, subject, text):
+    """Письмо через Resend. Без ключа возвращает False (код пишем в консоль)."""
+    if not RESEND_KEY:
+        return False
+    try:
+        payload = json.dumps({
+            "from": MAIL_FROM,
+            "to": [to_addr],
+            "subject": subject,
+            "text": text,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=payload,
+            headers={
+                "Authorization": "Bearer " + RESEND_KEY,
+                "Content-Type": "application/json",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return 200 <= resp.status < 300
+    except Exception as e:  # noqa: BLE001
+        print("Resend error:", e, file=sys.stderr)
+        return False
+
+
+def issue_code(user_id, email):
+    """Создаёт код, сохраняет хеш и пытается отправить письмо."""
+    code = "%06d" % secrets.randbelow(1000000)
+    digest = hashlib.sha256((str(user_id) + ":" + code).encode()).hexdigest()
+    write("UPDATE email_codes SET used = 1 WHERE user_id = ? AND used = 0", (user_id,))
+    write("INSERT INTO email_codes(user_id, code_hash, expires_at) VALUES(?,?,?)",
+          (user_id, digest, int(time.time()) + CODE_TTL))
+    text = (
+        "Код для входа в «Волну»: %s\n\n"
+        "Код действует 10 минут. Если вы не пытались войти — просто проигнорируйте письмо."
+        % code
+    )
+    sent = send_email(email, "Волна — код входа", text)
+    if not sent:
+        print("=== КОД ВХОДА для %s: %s ===" % (email, code), file=sys.stderr)
+    return sent
+
+
+def check_code(user_id, code):
+    """Проверяет код и гасит его при успехе."""
+    code = re.sub(r"\D", "", str(code or ""))[:6]
+    if len(code) != 6:
+        return False
+    digest = hashlib.sha256((str(user_id) + ":" + code).encode()).hexdigest()
+    r = row(
+        "SELECT * FROM email_codes WHERE user_id = ? AND used = 0 "
+        "ORDER BY id DESC LIMIT 1",
+        (user_id,),
+    )
+    if not r or r["expires_at"] < int(time.time()):
+        return False
+    if not secrets.compare_digest(r["code_hash"], digest):
+        return False
+    write("UPDATE email_codes SET used = 1 WHERE id = ?", (r["id"],))
+    return True
 
 
 def other_member(chat_id, me):
@@ -399,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/me":
             u = self.me()
-            return self.send_json(200, {"user": user_json(u) if u else None})
+            return self.send_json(200, {"user": me_json(u) if u else None})
 
         if path == "/api/sync":
             return self.api_sync(q)
@@ -445,6 +548,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_register()
         if path == "/api/login":
             return self.api_login()
+        if path == "/api/login/code":
+            return self.api_login_code()
+        if path == "/api/login/resend":
+            return self.api_login_resend()
         if path == "/api/logout":
             tok = self.cookies().get("sid")
             if tok:
@@ -489,7 +596,7 @@ class Handler(BaseHTTPRequestHandler):
               (token, user["id"], now_ms()))
         cookie = ("sid=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Lax"
                   % (token, SESSION_DAYS * 86400))
-        self.send_json(200, {"user": user_json(user)}, cookie)
+        self.send_json(200, {"user": me_json(user)}, cookie)
 
     def api_register(self):
         d = self.json_body()
@@ -529,7 +636,56 @@ class Handler(BaseHTTPRequestHandler):
             FAILS[key] = (fails + 1, time.time())
             return self.send_json(401, {"error": "Неверный логин или пароль"})
         FAILS.pop(key, None)
+
+        # второй фактор: код на почту
+        if ("twofa" in u.keys()) and u["twofa"] and u["email"]:
+            for tkn in [k for k, v in PENDING.items() if v["exp"] < time.time()]:
+                PENDING.pop(tkn, None)
+            token = secrets.token_urlsafe(24)
+            PENDING[token] = {"user_id": u["id"], "exp": time.time() + CODE_TTL,
+                              "tries": 0, "email": u["email"]}
+            sent = issue_code(u["id"], u["email"])
+            return self.send_json(200, {
+                "twofa": True,
+                "token": token,
+                "sent": bool(sent),
+                "email": mask_email(u["email"]),
+            })
+
         self._start_session(u)
+
+    def api_login_code(self):
+        d = self.json_body()
+        token = str(d.get("token", ""))
+        code = str(d.get("code", ""))
+        p = PENDING.get(token)
+        if not p or p["exp"] < time.time():
+            PENDING.pop(token, None)
+            return self.send_json(400, {"error": "Код устарел — войдите заново"})
+        if p["tries"] >= 5:
+            PENDING.pop(token, None)
+            return self.send_json(429, {"error": "Слишком много попыток — войдите заново"})
+        if not check_code(p["user_id"], code):
+            p["tries"] += 1
+            return self.send_json(401, {"error": "Неверный код"})
+        PENDING.pop(token, None)
+        u = row("SELECT * FROM users WHERE id = ?", (p["user_id"],))
+        if not u:
+            return self.send_json(404, {"error": "Профиль не найден"})
+        self._start_session(u)
+
+    def api_login_resend(self):
+        d = self.json_body()
+        token = str(d.get("token", ""))
+        p = PENDING.get(token)
+        if not p or p["exp"] < time.time():
+            PENDING.pop(token, None)
+            return self.send_json(400, {"error": "Сессия входа истекла — войдите заново"})
+        if p.get("last_sent") and time.time() - p["last_sent"] < 30:
+            return self.send_json(429, {"error": "Новый код можно запросить через 30 секунд"})
+        p["last_sent"] = time.time()
+        sent = issue_code(p["user_id"], p["email"])
+        return self.send_json(200, {"ok": True, "sent": bool(sent)})
 
     def api_users(self, me, q):
         s = (q.get("q", [""])[0] or "").strip().lower()
@@ -619,13 +775,23 @@ class Handler(BaseHTTPRequestHandler):
         avatar = str(d.get("avatar", "")).strip()[:8]
         if not (1 <= len(name) <= 40):
             return self.send_json(400, {"error": "Имя: от 1 до 40 символов"})
+
+        email = str(d.get("email", "")).strip()[:120]
+        if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", email):
+            return self.send_json(400, {"error": "Похоже, email указан неверно"})
+        want_twofa = bool(d.get("twofa"))
+        if want_twofa and not email:
+            return self.send_json(400, {"error": "Для кода на почту нужен email"})
+
         hide = 1 if d.get("hide_online") else 0
-        write("UPDATE users SET display_name = ?, bio = ?, avatar = ?, hide_online = ? WHERE id = ?",
-              (name, bio or None, avatar or None, hide, me["id"]))
+        write("UPDATE users SET display_name = ?, bio = ?, avatar = ?, hide_online = ?, "
+              "email = ?, twofa = ? WHERE id = ?",
+              (name, bio or None, avatar or None, hide, email or None,
+               1 if want_twofa else 0, me["id"]))
         if d.get("remove_avatar"):
             write("UPDATE users SET avatar_url = NULL WHERE id = ?", (me["id"],))
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
-        return self.send_json(200, {"user": user_json(u)})
+        return self.send_json(200, {"user": me_json(u)})
 
     def api_avatar(self, me):
         length = int(self.headers.get("Content-Length") or 0)
@@ -654,7 +820,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "Не удалось загрузить файл"})
         write("UPDATE users SET avatar_url = ? WHERE id = ?", ("/media/" + name, me["id"]))
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
-        return self.send_json(200, {"user": user_json(u)})
+        return self.send_json(200, {"user": me_json(u)})
 
     # ---------- действия с сообщениями ----------
 

@@ -234,6 +234,13 @@ async function submitForm(form){
   $('#auth-error').classList.add('hidden');
   try{
     const r = await api(form.id === 'form-register' ? '/api/register' : '/api/login', { method: 'POST', body: data });
+
+    // второй фактор: код на почту
+    if(r && r.twofa){
+      openOtp(data.username, data.password, $('#remember').checked, r);
+      return;
+    }
+
     me = r.user;
     if(form.id === 'form-login'){
       rememberCreds(data.username, data.password, $('#remember').checked);
@@ -254,6 +261,109 @@ $('#btn-logout').addEventListener('click', async () => {
   forgetCreds();
   try{ await fetch('/api/logout', { method: 'POST' }); }catch(e){}
   location.reload();
+});
+
+// ---------------- вход по коду с почты ----------------
+
+let otpState = null;
+
+function isCloudMode(){
+  return !!(window.VOLNA_CLOUD && window.VOLNA_CLOUD.url);
+}
+
+async function cloudOtpCall(fn, body){
+  const sb = window.__volnaCloud;
+  const s = sb ? await sb.auth.getSession() : null;
+  const tok = s && s.data && s.data.session ? s.data.session.access_token : '';
+  const cfg = window.VOLNA_CLOUD;
+  const res = await fetch(cfg.url + '/functions/v1/' + fn, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: cfg.key,
+      Authorization: 'Bearer ' + tok
+    },
+    body: JSON.stringify(body || {})
+  });
+  const data = await res.json().catch(() => ({}));
+  if(!res.ok) throw new Error(data.error || 'Не удалось проверить код');
+  return data;
+}
+
+function openOtp(username, password, remember, resp){
+  otpState = { username, password, remember, resp: resp || {} };
+  document.querySelector('#otp-code').value = '';
+  document.querySelector('#otp-error').textContent = '';
+  let hint = resp && resp.email ? 'Код отправлен на ' + resp.email : 'Введите код из письма';
+  if(resp && resp.sent === false) hint += '. Письмо не ушло — код смотрите в консоли сервера';
+  document.querySelector('#otp-hint').textContent = hint;
+  document.querySelector('#otp').classList.remove('hidden');
+  setTimeout(() => { try{ document.querySelector('#otp-code').focus(); }catch(e){} }, 80);
+}
+
+function closeOtp(){
+  otpState = null;
+  document.querySelector('#otp').classList.add('hidden');
+}
+
+async function verifyOtp(){
+  if(!otpState) return;
+  const code = (document.querySelector('#otp-code').value || '').replace(/\D/g, '');
+  const err = document.querySelector('#otp-error');
+  if(code.length !== 6){ err.textContent = 'Код — 6 цифр'; return; }
+  document.querySelector('#otp-verify').disabled = true;
+  try{
+    let user = null;
+    if(isCloudMode()){
+      await cloudOtpCall('check-otp', { code });
+      const r = await api('/api/me');
+      user = r.user;
+    } else {
+      const r = await api('/api/login/code', {
+        method: 'POST',
+        body: { token: otpState.resp.token, code: code }
+      });
+      user = r.user;
+    }
+    if(!user) throw new Error('Не удалось войти — попробуйте заново');
+    me = user;
+    rememberCreds(otpState.username, otpState.password, otpState.remember);
+    closeOtp();
+    enterApp();
+  }catch(e){
+    err.textContent = e.message;
+  }finally{
+    document.querySelector('#otp-verify').disabled = false;
+  }
+}
+
+async function resendOtp(){
+  if(!otpState) return;
+  const err = document.querySelector('#otp-error');
+  try{
+    if(isCloudMode()){
+      await cloudOtpCall('send-otp', {});
+    } else {
+      await api('/api/login/resend', {
+        method: 'POST',
+        body: { token: otpState.resp.token }
+      });
+    }
+    err.textContent = '';
+    toast('Код отправлен ещё раз');
+  }catch(e){
+    err.textContent = e.message;
+  }
+}
+
+document.querySelector('#otp-verify').addEventListener('click', verifyOtp);
+document.querySelector('#otp-resend').addEventListener('click', resendOtp);
+document.querySelector('#otp-cancel').addEventListener('click', closeOtp);
+document.querySelector('#otp-code').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); verifyOtp(); }
+});
+document.querySelector('#otp-code').addEventListener('input', e => {
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6);
 });
 
 function applyMe(){
@@ -1453,6 +1563,8 @@ function startEditProfile(){
   $('#profile-edit').classList.remove('hidden');
   $('#edit-name').value = me.name;
   $('#edit-bio').value = me.bio || '';
+  const em = ($('#edit-email')); if(em) em.value = me.email || '';
+  const tf = ($('#edit-twofa')); if(tf) tf.checked = !!me.twofa;
   const g = $('#edit-ghost');
   if(g) g.checked = !!(me.hide_online || me.ghost);
   renderAvatarGrid();
@@ -1488,16 +1600,25 @@ function renderAvatarGrid(){
 async function saveProfile(){
   const name = $('#edit-name').value.trim();
   const bio = $('#edit-bio').value.trim();
+  const email = ($('#edit-email') ? $('#edit-email').value : '').trim();
+  const twofa = !!($('#edit-twofa') && $('#edit-twofa').checked);
   if(!name) return toast('Введите имя');
+  if(twofa && !email) return toast('Для кода на почту укажите email');
   try{
     const r = await api('/api/profile', {
       method: 'POST',
-      body: { name, bio, avatar: editAvatar, remove_avatar: !editingAvatarUrl, hide_online: !!(document.querySelector('#edit-ghost') || {}).checked }
+      body: {
+        name, bio, avatar: editAvatar,
+        remove_avatar: !editingAvatarUrl,
+        hide_online: !!(document.querySelector('#edit-ghost') || {}).checked,
+        email: email,
+        twofa: twofa
+      }
     });
     me = r.user;
     applyMe();
     closeModal('profile');
-    toast('Профиль обновлён');
+    toast(twofa ? 'Профиль обновлён, вход по коду включён' : 'Профиль обновлён');
   }catch(e){ toast(e.message); }
 }
 

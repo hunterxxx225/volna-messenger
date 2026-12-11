@@ -108,6 +108,42 @@
     };
   }
 
+  function selfJson(p) {
+    var u = userJson(p);
+    if (!u) return u;
+    u.email = p.email || '';
+    u.twofa = !!p.twofa;
+    return u;
+  }
+
+  function maskEmail(email) {
+    var parts = String(email || '').split('@');
+    if (parts.length < 2) return 'почту';
+    var n = parts[0];
+    return (n.length > 2 ? n.slice(0, 2) : n.slice(0, 1)) + '***@' + parts[1];
+  }
+
+  function callFn(name, body) {
+    return sb.auth.getSession().then(function (s) {
+      var tok = s && s.data && s.data.session ? s.data.session.access_token : '';
+      return fetch(cfg.url + '/functions/v1/' + name, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: cfg.key,
+          Authorization: 'Bearer ' + tok
+        },
+        body: JSON.stringify(body || {})
+      });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) {
+        return { ok: r.ok, data: d };
+      });
+    }).catch(function () {
+      return { ok: false, data: {} };
+    });
+  }
+
   function userJson(p) {
     if (!p) return null;
     var pr = presenceOf(p);
@@ -416,7 +452,7 @@
       startHeartbeat();
       setupRealtime();
     }
-    return { user: userJson(p ? await enrich(p) : null) };
+    return { user: p ? selfJson(await enrich(p)) : null };
   }
 
   async function apiRegister(body) {
@@ -462,7 +498,7 @@
     syncCalls = 0;
     startHeartbeat();
     setupRealtime();
-    return { user: userJson(await enrich(meCache)) };
+    return { user: selfJson(await enrich(meCache)) };
   }
 
   async function apiLogin(body) {
@@ -480,7 +516,17 @@
       await sb.auth.signOut();
       fail('Аккаунт без профиля — зарегистрируйтесь заново');
     }
-    return { user: userJson(await enrich(p)) };
+    var full = await enrich(p);
+    if (full.twofa && full.email) {
+      var sent = await callFn('send-otp', {});
+      return {
+        twofa: true,
+        cloud: true,
+        email: maskEmail(full.email),
+        sent: !!(sent && sent.ok && sent.data && sent.data.sent)
+      };
+    }
+    return { user: selfJson(full) };
   }
 
   async function apiUser(q) {
@@ -632,12 +678,21 @@
     var avatar = String(body.avatar || '').trim().slice(0, 8);
     if (!name || name.length > 40) fail('Имя: от 1 до 40 символов');
 
+    var email = String(body.email || '').trim().slice(0, 120);
+    if (email && !/^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(email)) {
+      fail('Похоже, email указан неверно');
+    }
+    var wantTwofa = !!body.twofa;
+    if (wantTwofa && !email) fail('Для кода на почту нужен email');
+
     var upd = await sb.from('profiles')
       .update({
         display_name: name,
         bio: bio || null,
         avatar: avatar || null,
-        avatar_url: body.remove_avatar ? null : undefined
+        avatar_url: body.remove_avatar ? null : undefined,
+        email: email || null,
+        twofa: wantTwofa
       })
       .eq('id', me.id)
       .select('*')
@@ -662,7 +717,7 @@
         extrasCache[me.id] = { bio: bio, avatar: avatar, avatar_url: keepUrl };
         meCache = Object.assign({}, onlyName.data, { bio: bio, avatar: avatar, avatar_url: keepUrl });
         peerCache = {};
-        return { user: userJson(meCache) };
+        return { user: selfJson(meCache) };
       }
       fail(upd.error.message);
     }
@@ -692,7 +747,7 @@
       if (exNow && exNow.avatar_url) meCache.avatar_url = exNow.avatar_url;
     }
     peerCache = {};
-    return { user: userJson(meCache) };
+    return { user: selfJson(meCache) };
   }
 
   async function apiAvatar(file, me) {
@@ -729,13 +784,13 @@
         base.avatar_url = url;
         meCache = base;
         peerCache = {};
-        return { user: userJson(meCache) };
+        return { user: selfJson(meCache) };
       }
       fail(upd.error.message);
     }
     meCache = upd.data;
     peerCache = {};
-    return { user: userJson(meCache) };
+    return { user: selfJson(meCache) };
   }
 
   async function messageById(id, me) {
