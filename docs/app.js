@@ -392,6 +392,7 @@ function enterApp(){
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
   applyMe();
+  syncAdminVisibility();
   hideSplash();
   syncLoop();
   startBackground();
@@ -1568,6 +1569,7 @@ function openProfile(user){
   editBtn.onclick = () => startEditProfile();
 
   $('#profile').classList.remove('hidden');
+  syncAdminVisibility();
 }
 
 function startEditProfile(){
@@ -1963,11 +1965,15 @@ async function adminApi(action, extra){
   const pass = adminPassword();
   if(isCloudMode()){
     const cfg = window.VOLNA_CLOUD;
+    const sb = window.__volnaCloud;
+    const sess = sb ? await sb.auth.getSession() : null;
+    const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : '';
     const res = await fetch(cfg.url + '/functions/v1/admin', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         apikey: cfg.key,
+        Authorization: 'Bearer ' + tok,
         'x-admin-password': pass
       },
       body: JSON.stringify(Object.assign({ action: action }, extra || {}))
@@ -2036,17 +2042,35 @@ async function adminEnter(){
   }
 }
 
+let adminUsersCache = [];
+
 async function loadAdminUsers(){
   const box = document.querySelector('#admin-users');
   box.innerHTML = '<div class="muted" style="padding:12px">Загрузка…</div>';
   try{
     const d = await adminApi('users');
-    box.innerHTML = '';
-    if(!d.users || !d.users.length){
-      box.innerHTML = '<div class="muted" style="padding:12px">Пользователей нет</div>';
-      return;
-    }
-    d.users.forEach(u => {
+    adminUsersCache = d.users || [];
+    renderAdminUsers();
+  }catch(e){
+    box.innerHTML = '<div class="muted" style="padding:12px">' + e.message + '</div>';
+  }
+}
+
+function renderAdminUsers(){
+  const box = document.querySelector('#admin-users');
+  const q = (document.querySelector('#admin-search') ? document.querySelector('#admin-search').value : '')
+    .trim().toLowerCase();
+  box.innerHTML = '';
+  const list = !q ? adminUsersCache : adminUsersCache.filter(u =>
+    (u.name || '').toLowerCase().indexOf(q) >= 0 ||
+    (u.username || '').toLowerCase().indexOf(q) >= 0 ||
+    (u.email || '').toLowerCase().indexOf(q) >= 0);
+  if(!list.length){
+    box.innerHTML = '<div class="muted" style="padding:12px">Никого не найдено</div>';
+    return;
+  }
+  {
+    list.forEach(u => {
       const row = document.createElement('div');
       row.className = 'user-item';
 
@@ -2091,8 +2115,6 @@ async function loadAdminUsers(){
       row.append(av, body, acts);
       box.append(row);
     });
-  }catch(e){
-    box.innerHTML = '<div class="muted" style="padding:12px">' + e.message + '</div>';
   }
 }
 
@@ -2138,23 +2160,74 @@ async function openAdminChat(id, title){
     d.messages.forEach(m => {
       const el = document.createElement('div');
       el.className = 'admin-msg';
-      let text = m.text || '';
-      if(m.deleted) text = 'сообщение удалено';
-      else if(m.kind === 'photo') text = '📷 Фото';
-      else if(m.kind === 'video_note') text = '🎬 Кружок';
-      else if(m.kind === 'voice') text = '🎤 Голосовое';
-      else if(m.kind === 'file') text = '📎 Файл';
-      const when = m.ts ? fmtClock(m.ts) : '';
-      el.innerHTML = '<div class="who"></div><div class="txt"></div>';
-      el.querySelector('.who').textContent = m.author;
-      el.querySelector('.who').innerHTML += '<span class="when">' + when + '</span>';
-      el.querySelector('.txt').textContent = text;
+
+      const who = document.createElement('div');
+      who.className = 'who';
+      who.textContent = m.author;
+      const when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = m.ts ? fmtClock(m.ts) : '';
+      who.append(when);
+      el.append(who);
+
+      const media = m.media || '';
+      const isVoice = m.kind === 'voice' || (m.kind === 'file' && m.text === 'voice');
+
+      if(m.deleted){
+        const t = document.createElement('div');
+        t.className = 'txt';
+        t.textContent = 'сообщение удалено';
+        el.append(t);
+      } else if(media && m.kind === 'photo'){
+        const img = document.createElement('img');
+        img.src = media;
+        img.className = 'admin-media-photo';
+        img.loading = 'lazy';
+        img.onclick = () => openImage(media);
+        el.append(img);
+      } else if(media && m.kind === 'video_note'){
+        const v = document.createElement('video');
+        v.src = media;
+        v.controls = true;
+        v.playsInline = true;
+        v.className = 'admin-media-video';
+        el.append(v);
+      } else if(media && isVoice){
+        const au = document.createElement('audio');
+        au.src = media;
+        au.controls = true;
+        au.className = 'admin-media-audio';
+        el.append(au);
+      } else {
+        const t = document.createElement('div');
+        t.className = 'txt';
+        if(media && m.kind === 'file'){
+          const link = document.createElement('a');
+          link.href = media;
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = '📎 Открыть файл';
+          t.append(link);
+        } else {
+          t.textContent = m.text || '';
+        }
+        el.append(t);
+      }
       box.append(el);
     });
     box.scrollTop = box.scrollHeight;
   }catch(e){
     box.innerHTML = '<div class="muted" style="padding:12px">' + e.message + '</div>';
   }
+}
+
+const ADMIN_LOGIN = 'hunterxxx';
+
+function syncAdminVisibility(){
+  const btn = document.querySelector('#profile-admin');
+  if(!btn) return;
+  const isOwner = !!(me && String(me.username || '').toLowerCase() === ADMIN_LOGIN);
+  btn.classList.toggle('hidden', !isOwner);
 }
 
 document.querySelector('#profile-admin').addEventListener('click', openAdmin);
@@ -2169,6 +2242,10 @@ document.querySelector('#admin-back').addEventListener('click', () => {
   document.querySelector('#admin-chat-view').classList.add('hidden');
   document.querySelector('#admin-chats').classList.remove('hidden');
 });
+document.querySelector('#admin-search').addEventListener('input', () => {
+  if(adminUsersCache.length) renderAdminUsers();
+});
+
 document.querySelector('#admin').addEventListener('click', e => {
   const tab = e.target.closest('[data-admin-tab]');
   if(!tab) return;

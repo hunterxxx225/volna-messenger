@@ -46,8 +46,9 @@ MAIL_FROM = os.environ.get("VOLNA_MAIL_FROM", "Волна <onboarding@resend.dev
 CODE_TTL = 600          # код живёт 10 минут
 PENDING = {}            # token -> {user_id, exp, tries}
 
-# админка: пароль задаётся переменной окружения, по умолчанию — как просили
+# админка: пароль и владелец задаются переменными окружения
 ADMIN_PASSWORD = os.environ.get("VOLNA_ADMIN_PASSWORD", "loxi1029")
+ADMIN_USER = os.environ.get("VOLNA_ADMIN_USER", "hunterxxx")
 
 PALETTE = ["#e17076", "#7bc862", "#e5ca77", "#65aadd", "#a695e7",
            "#ee7aae", "#6ec9cb", "#faa774", "#97b3d6", "#c99e6b"]
@@ -629,6 +630,10 @@ class Handler(BaseHTTPRequestHandler):
         if not ADMIN_PASSWORD or not secrets.compare_digest(got, ADMIN_PASSWORD):
             self.send_json(403, {"error": "Неверный пароль администратора"})
             return False
+        u = self.me()
+        if not u or u["username"] != ADMIN_USER:
+            self.send_json(403, {"error": "Админка доступна только владельцу"})
+            return False
         return True
 
     def api_admin_login(self):
@@ -636,12 +641,14 @@ class Handler(BaseHTTPRequestHandler):
         got = str(d.get("password", ""))
         if not secrets.compare_digest(got, ADMIN_PASSWORD):
             return self.send_json(403, {"error": "Неверный пароль"})
+        u = self.me()
+        if not u or u["username"] != ADMIN_USER:
+            return self.send_json(403, {"error": "Админка доступна только владельцу"})
         return self.send_json(200, {"ok": True})
 
     def api_admin_login_route(self):
-        got = (self.headers.get("X-Admin-Password") or "").strip()
-        if not secrets.compare_digest(got, ADMIN_PASSWORD):
-            return self.send_json(403, {"error": "Неверный пароль"})
+        if not self.admin_guard():
+            return None
         return self.send_json(200, {"ok": True})
 
     def api_admin_users(self):

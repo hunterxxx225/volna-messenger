@@ -17,6 +17,8 @@ function json(body: unknown, status = 200) {
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ADMIN_PASSWORD = Deno.env.get('ADMIN_PASSWORD') || 'loxi1029';
+const ADMIN_USER = Deno.env.get('ADMIN_USER') || 'hunterxxx';
+const ANON = Deno.env.get('SUPABASE_ANON_KEY') || SERVICE;
 
 function rest(path: string, init: RequestInit = {}) {
   return fetch(SB_URL + '/rest/v1/' + path, {
@@ -34,6 +36,21 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Метод не поддерживается' }, 405);
 
+  // 1) вызывающий должен быть владельцем аккаунта hunterxxx
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) return json({ error: 'Нужен вход' }, 401);
+
+  const userRes = await fetch(SB_URL + '/auth/v1/user', {
+    headers: { apikey: ANON, Authorization: 'Bearer ' + token }
+  });
+  if (!userRes.ok) return json({ error: 'Сессия недействительна' }, 401);
+  const authUser = await userRes.json();
+
+  const profRows = await rest('profiles?id=eq.' + authUser.id + '&select=username');
+  const username = Array.isArray(profRows) && profRows[0] ? String(profRows[0].username) : '';
+  if (username !== ADMIN_USER) return json({ error: 'Админка доступна только владельцу' }, 403);
+
+  // 2) и знать пароль
   const got = (req.headers.get('x-admin-password') || '').trim();
   if (!got || got !== ADMIN_PASSWORD) return json({ error: 'Неверный пароль администратора' }, 403);
 
