@@ -480,7 +480,10 @@ function renderChats(){
     const av = document.createElement('div');
     av.className = 'avatar';
     setAvatar(av, c.color, c.title, c.avatar, c.avatar_url);
-    if(c.type === 'channel'){ av.textContent = '#'; av.classList.add('channel-av'); }
+    if(c.type === 'channel' && !c.avatar_url && !c.avatar){
+      av.textContent = '#';
+      av.classList.add('channel-av');
+    }
     av.classList.toggle('online', c.type === 'dm' && !!c.peer_online);
     const body = document.createElement('div');
     body.className = 'chat-body';
@@ -543,8 +546,9 @@ function updateHeader(){
   if(!current) return;
   const av = $('#chat-avatar');
   setAvatar(av, current.color, current.title, current.avatar, current.avatar_url);
-  av.classList.toggle('channel-av', current.type === 'channel');
-  if(current.type === 'channel') av.textContent = '#';
+  const chPlain = current.type === 'channel' && !current.avatar_url && !current.avatar;
+  av.classList.toggle('channel-av', chPlain);
+  if(chPlain) av.textContent = '#';
   av.classList.toggle('online', current.type === 'dm' && !!current.peer_online);
   $('#chat-title').textContent = current.title;
   applyBadges($('#chat-badge'), current.peer_badges);
@@ -2574,6 +2578,16 @@ async function openChatInfo(){
   about.textContent = current.about || '';
   about.classList.toggle('hidden', !current.about);
   const canManage = current.role === 'owner' || current.role === 'admin';
+  const canEdit = canManage && current.type !== 'dm';
+  const edit = $('#ci-edit');
+  if(edit){
+    edit.classList.toggle('hidden', !canEdit);
+    if(canEdit){
+      $('#ci-name').value = current.title || '';
+      $('#ci-desc').value = current.about || '';
+      setAvatar($('#ci-avatar'), current.color, current.title, current.avatar, current.avatar_url);
+    }
+  }
   $('#ci-add-search').classList.toggle('hidden', !canManage || current.type === 'dm');
   $('#ci-add-search').value = '';
   $('#ci-add-list').innerHTML = '';
@@ -2757,6 +2771,82 @@ function backToList(){
   side.addEventListener('touchend', lend);
   side.addEventListener('touchcancel', lend);
 })();
+
+// ---------------- РЕДАКТИРОВАНИЕ ГРУППЫ И КАНАЛА ----------------
+
+function applyChatUpdate(chat){
+  if(!chat) return;
+  const idx = chats.findIndex(c => String(c.id) === String(chat.id));
+  if(idx >= 0) chats[idx] = Object.assign({}, chats[idx], chat);
+  if(current && String(current.id) === String(chat.id)){
+    current = Object.assign({}, current, chat);
+  }
+  if(ciChat && String(ciChat.id) === String(chat.id)){
+    ciChat = Object.assign({}, ciChat, chat);
+    const about = $('#ci-about');
+    about.textContent = chat.about || '';
+    about.classList.toggle('hidden', !chat.about);
+    setAvatar($('#ci-avatar'), chat.color, chat.title, chat.avatar, chat.avatar_url);
+    $('#ci-title').textContent = chat.title;
+  }
+  renderChats();
+  updateHeader();
+}
+
+async function saveChatInfo(){
+  if(!ciChat) return;
+  const title = ($('#ci-name').value || '').trim();
+  const about = ($('#ci-desc').value || '').trim();
+  if(!title){ toast('Название не может быть пустым'); return; }
+  try{
+    const r = await api('/api/chat/update', {
+      method: 'POST',
+      body: { chat_id: ciChat.id, title, about }
+    });
+    applyChatUpdate(r.chat);
+    toast('Сохранено');
+  }catch(e){ toast(e.message); }
+}
+
+async function uploadChatAvatar(file){
+  if(!file || !ciChat) return;
+  try{
+    toast('Загружаю…');
+    const res = await fetch('/api/chat/avatar?chat_id=' + encodeURIComponent(ciChat.id), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file
+    });
+    let data = null;
+    try { data = await res.json(); } catch(e){}
+    if(!res.ok) throw new Error((data && data.error) || 'Ошибка загрузки');
+    applyChatUpdate(data.chat);
+    toast('Аватар обновлён');
+  }catch(e){ toast(e.message); }
+}
+
+async function removeChatAvatar(){
+  if(!ciChat) return;
+  try{
+    const r = await api('/api/chat/update', {
+      method: 'POST',
+      body: { chat_id: ciChat.id, remove_avatar: true }
+    });
+    applyChatUpdate(r.chat);
+    toast('Аватар убран');
+  }catch(e){ toast(e.message); }
+}
+
+$('#ci-save').addEventListener('click', saveChatInfo);
+$('#ci-avatar-pick').addEventListener('click', () => $('#ci-avatar-file').click());
+$('#ci-avatar-file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if(f) uploadChatAvatar(f);
+});
+$('#ci-avatar-remove').addEventListener('click', removeChatAvatar);
+
 
 // ---------------- МОБИЛЬНАЯ КЛАВИАТУРА ----------------
 

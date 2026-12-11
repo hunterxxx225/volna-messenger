@@ -212,6 +212,8 @@
       title: (r.ctype === 'group' || r.ctype === 'channel') ? (r.title || (r.ctype === 'channel' ? 'Канал' : 'Группа')) : '',
       about: r.about || '',
       role: r.role || 'member',
+      avatar: r.avatar || '',
+      avatar_url: r.avatar_url || '',
       peer_badges: r.peer_badges || '',
       color: r.color,
       peer_id: r.peer_id,
@@ -682,6 +684,44 @@
     return { ok: true };
   }
 
+  async function apiChatUpdate(body) {
+    var res = await sb.rpc('update_chat_info', {
+      cid: body.chat_id,
+      ctitle: body.title === undefined ? null : String(body.title || ''),
+      cabout: body.about === undefined ? null : String(body.about || ''),
+      cavatar: body.avatar === undefined ? null : String(body.avatar || ''),
+      cavatar_url: body.remove_avatar ? '' : null
+    });
+    if (res.error) fail(res.error.message);
+    chatsCache = null;
+    var chat = await chatJsonById(body.chat_id);
+    return { chat: chat };
+  }
+
+  async function apiChatAvatar(q, file, me) {
+    var cid = q.get('chat_id');
+    if (!cid) fail('Не указан чат');
+    if (!file) fail('Пустой файл');
+    var type = String(file.type || '').split(';')[0];
+    var EXTS = {
+      'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif',
+      'video/webm': '.webm', 'video/mp4': '.mp4'
+    };
+    var ext = EXTS[type];
+    if (!ext) fail('Нужно фото или короткое видео');
+    var path = 'chats/' + cid + '/' + Date.now() + ext;
+    var up = await sb.storage.from('media').upload(path, file, { contentType: type, upsert: false });
+    if (up.error) fail('Не удалось загрузить: ' + up.error.message);
+    var url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    var res = await sb.rpc('update_chat_info', {
+      cid: cid, ctitle: null, cabout: null, cavatar: null, cavatar_url: url
+    });
+    if (res.error) fail(res.error.message);
+    chatsCache = null;
+    var chat = await chatJsonById(cid);
+    return { chat: chat };
+  }
+
   async function apiLeaveChat(body) {
     var res = await sb.rpc('leave_channel', { cid: body.chat_id });
     if (res.error) fail(res.error.message);
@@ -1116,6 +1156,8 @@
     if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
     if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
     if (p === '/api/chat/leave' && method === 'POST') return apiLeaveChat(json || {});
+    if (p === '/api/chat/update' && method === 'POST') return apiChatUpdate(json || {});
+    if (p === '/api/chat/avatar' && method === 'POST') return apiChatAvatar(q, rawBody, me);
     if (p === '/api/chats/join' && method === 'POST') return apiJoin(json || {});
     if (p === '/api/user') return apiUser(q);
     if (p === '/api/chats/dm' && method === 'POST') return apiDm(json || {});

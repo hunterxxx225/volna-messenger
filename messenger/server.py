@@ -133,7 +133,9 @@ def init_db():
                      "ALTER TABLE messages ADD COLUMN forwarded_from TEXT",
                      "ALTER TABLE users ADD COLUMN badges TEXT DEFAULT ''",
                      "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'",
-                     "ALTER TABLE chats ADD COLUMN about TEXT"):
+                     "ALTER TABLE chats ADD COLUMN about TEXT",
+                     "ALTER TABLE chats ADD COLUMN avatar TEXT",
+                     "ALTER TABLE chats ADD COLUMN avatar_url TEXT"):
             try:
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
@@ -373,6 +375,9 @@ def chat_json(c, me):
     cid = c["id"]
     title, color, peer_id, peer_username, peer_last_read = c["title"] or "Чат", "#65aadd", None, None, 0
     avatar, avatar_url, bio = None, None, None
+    if c["type"] != "dm":
+        avatar = c["avatar"] if "avatar" in c.keys() else None
+        avatar_url = c["avatar_url"] if "avatar_url" in c.keys() else None
     peer_badges = ""
     peer_online, peer_last_seen, peer_hide_online = False, None, False
     if c["type"] == "dm":
@@ -651,6 +656,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_add_member(u)
         if path == "/api/chat/leave":
             return self.api_leave_chat(u)
+        if path == "/api/chat/update":
+            return self.api_chat_update(u)
+        if path == "/api/chat/avatar":
+            return self.api_chat_avatar(u)
         if path == "/api/read":
             return self.api_read(u)
         if path == "/api/typing":
@@ -1032,6 +1041,77 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "Такого участника нет"})
         write("UPDATE members SET role = ? WHERE chat_id = ? AND user_id = ?", (role, cid, uid))
         return self.send_json(200, {"ok": True, "role": role})
+
+    def api_chat_update(self, me):
+        d = self.json_body()
+        try:
+            cid = int(d.get("chat_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан чат"})
+        if chat_type(cid) == "dm":
+            return self.send_json(400, {"error": "Личный чат менять нельзя"})
+        if role_in(cid, me["id"]) not in ("owner", "admin"):
+            return self.send_json(403, {"error": "Менять чат могут владелец и админы"})
+        sets, args = [], []
+        if "title" in d:
+            title = str(d.get("title") or "").strip()[:60]
+            if not title:
+                return self.send_json(400, {"error": "Название не может быть пустым"})
+            sets.append("title = ?")
+            args.append(title)
+        if "about" in d:
+            sets.append("about = ?")
+            args.append(str(d.get("about") or "").strip()[:200] or None)
+        if d.get("remove_avatar"):
+            sets.append("avatar_url = NULL")
+            sets.append("avatar = NULL")
+        if "avatar" in d:
+            sets.append("avatar = ?")
+            args.append(str(d.get("avatar") or "").strip()[:8] or None)
+        if not sets:
+            return self.send_json(400, {"error": "Нечего менять"})
+        args.append(cid)
+        write("UPDATE chats SET %s WHERE id = ?" % ", ".join(sets), tuple(args))
+        c = row("SELECT * FROM chats WHERE id = ?", (cid,))
+        return self.send_json(200, {"chat": chat_json(c, me["id"])})
+
+    def api_chat_avatar(self, me):
+        parsed = urlparse(self.path)
+        q = parse_qs(parsed.query)
+        try:
+            cid = int((q.get("chat_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указан чат"})
+        if role_in(cid, me["id"]) not in ("owner", "admin"):
+            return self.send_json(403, {"error": "Менять аватар могут владелец и админы"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return self.send_json(400, {"error": "Пустой файл"})
+        if length > 20 * 1024 * 1024:
+            self.close_connection = True
+            return self.send_json(413, {"error": "Файл больше 20 МБ"})
+        ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
+        ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
+               "image/gif": ".gif", "video/webm": ".webm", "video/mp4": ".mp4"}.get(ctype)
+        if not ext:
+            return self.send_json(400, {"error": "Нужно фото или короткое видео"})
+        name = "chat_%d_%s%s" % (cid, secrets.token_hex(6), ext)
+        path = os.path.join(UPLOADS, name)
+        remaining = length
+        with open(path, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(262144, remaining))
+                if not chunk:
+                    break
+                f.write(chunk)
+                remaining -= len(chunk)
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            return self.send_json(400, {"error": "Не удалось загрузить файл"})
+        write("UPDATE chats SET avatar_url = ?, avatar = NULL WHERE id = ?",
+              ("/media/" + name, cid))
+        c = row("SELECT * FROM chats WHERE id = ?", (cid,))
+        return self.send_json(200, {"chat": chat_json(c, me["id"])})
 
     def api_leave_chat(self, me):
         d = self.json_body()

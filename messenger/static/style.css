@@ -935,3 +935,11 @@ img,video{max-width:100%}
 #input{max-height:min(150px,32vh)}
 .sidebar{transition:transform .26s cubic-bezier(.22,.7,.25,1)}
 .ghost-btn.active-badge{border-color:rgba(74,158,255,.55);color:var(--accent)}
+
+/* ---------- ĞÅÄÀÊÒÈĞÎÂÀÍÈÅ ×ÀÒÀ ---------- */
+.ci-edit{display:flex;flex-direction:column;gap:8px;padding:4px 0 10px}
+.ci-avatar-row{display:flex;align-items:center;gap:12px;margin-bottom:2px}
+.ci-avatar-row .avatar.big{width:64px;height:64px;font-size:26px;margin:0}
+.ci-avatar-btns{display:flex;flex-direction:column;gap:6px}
+.ci-edit .modal-input{margin:0}
+.ci-edit .primary{align-self:flex-start;padding:8px 16px}

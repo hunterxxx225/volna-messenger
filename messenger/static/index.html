@@ -273,6 +273,19 @@
       <button id="close-ci" class="ghost-btn">Закрыть</button>
     </div>
     <div id="ci-about" class="ci-about muted"></div>
+    <div id="ci-edit" class="ci-edit hidden">
+      <div class="ci-avatar-row">
+        <div id="ci-avatar" class="avatar big"></div>
+        <div class="ci-avatar-btns">
+          <button id="ci-avatar-pick" class="ghost-btn" type="button">Сменить аватар</button>
+          <button id="ci-avatar-remove" class="ghost-btn" type="button">Убрать</button>
+        </div>
+        <input id="ci-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/webm,video/mp4" hidden>
+      </div>
+      <input id="ci-name" class="modal-input" maxlength="60" placeholder="Название">
+      <textarea id="ci-desc" class="modal-input" maxlength="200" rows="2" placeholder="Описание"></textarea>
+      <button id="ci-save" class="primary" type="button">Сохранить</button>
+    </div>
     <div id="ci-members" class="user-list ci-members"></div>
     <input id="ci-add-search" class="modal-input hidden" placeholder="Кого добавить в чат">
     <div id="ci-add-list" class="user-list"></div>
