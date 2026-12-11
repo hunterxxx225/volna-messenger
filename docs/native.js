@@ -4,12 +4,10 @@
   var N = window.VolnaNative;
   if (!N) return;
 
-  // в приложении service worker не нужен: файлы и так лежат внутри APK
-  window.__volnaNoSW = true;
-
-  // В облачной сборке данные идут в Supabase, а не на свой сервер —
-  // мост fetch не нужен, но уведомления/вибрация работают в обеих версиях.
+  // в локальной сборке service worker не нужен: файлы и так лежат внутри APK.
+  // в облачной — наоборот, он кеширует интерфейс и приложение открывается мгновенно
   var isCloud = !!(window.VOLNA_CLOUD && window.VOLNA_CLOUD.url);
+  if (!isCloud) window.__volnaNoSW = true;
 
   // ---------- уведомления и вибрация (работают и в облаке, и локально) ----------
   window.__volnaNotify = {
