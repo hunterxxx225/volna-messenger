@@ -857,6 +857,9 @@
     return list;
   }
 
+  var chatsCache = null;
+  var chatsTs = 0;
+
   async function apiSync(after, me) {
     // первый запрос после входа отдаём сразу, чтобы список чатов появился
     // без ожидания; дальше держим соединение до 20 секунд
@@ -864,22 +867,27 @@
       return { messages: [], chats: await loadChats(), now: Date.now() };
     }
 
-    // держим недолго: чтение/«печатает» должны появляться за секунды
+    // список чатов пересобираем не чаще раза в 2 секунды:
+    // иначе каждое сообщение ждёт тяжёлый запрос и приходит с задержкой
     var deadline = Date.now() + 12000;
-    var chats = await loadChats();
+    if (!chatsCache || (Date.now() - chatsTs) > 2000) {
+      chatsCache = await loadChats();
+      chatsTs = Date.now();
+    }
+    var chats = chatsCache;
 
     for (;;) {
       var msgs = await loadNew(after, me.id);
       if (msgs.length) {
-        return { messages: msgs.map(stripRt), chats: await loadChats(), now: Date.now() };
+        return { messages: msgs.map(stripRt), chats: chats, now: Date.now() };
       }
       if (Date.now() >= deadline) {
         return { messages: [], chats: chats, now: Date.now() };
       }
 
-      // ждём либо realtime-событие (мгновенно), либо таймер 1500 мс
+      // ждём либо realtime-событие (мгновенно), либо таймер
       var evt = await new Promise(function (resolve) {
-        var tm = setTimeout(function () { rtWake = null; resolve(null); }, 600);
+        var tm = setTimeout(function () { rtWake = null; resolve(null); }, 400);
         rtWake = function (m) { clearTimeout(tm); resolve(m); };
         if (!rtChannel) wakeSync([]);
       });
@@ -887,7 +895,7 @@
       if (evt && evt.length) {
         var fresh = await loadNew(after, me.id);
         if (fresh.length) {
-          return { messages: fresh, chats: await loadChats(), now: Date.now() };
+          return { messages: fresh, chats: chats, now: Date.now() };
         }
       }
     }
@@ -901,6 +909,9 @@
     var url = new URL(path, location.origin);
     var p = url.pathname;
     var q = url.searchParams;
+
+    // после любого изменения список чатов пересоберём при следующем опросе
+    if (method === 'POST') { chatsCache = null; chatsTs = 0; }
 
     var json = null;
     if (typeof rawBody === 'string' && rawBody) {

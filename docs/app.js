@@ -206,7 +206,11 @@ function rememberCreds(username, password, on){
   } catch(e){}
 }
 function forgetCreds(){
-  try { localStorage.removeItem(CREDS_KEY); } catch(e){}
+  try {
+    localStorage.removeItem(CREDS_KEY);
+    localStorage.removeItem(USER_KEY);
+    localStorage.removeItem('volna.cache.v1');
+  } catch(e){}
 }
 
 $('.tabs').addEventListener('click', e => {
@@ -497,6 +501,14 @@ function stamp(m, own){
   const s = document.createElement('span');
   s.className = 'stamp';
   s.textContent = fmtClock(m.ts);
+  if(m.pending){
+    // сообщение ещё летит на сервер
+    const clock = document.createElement('span');
+    clock.className = 'pending-mark';
+    clock.textContent = '🕓';
+    s.prepend(clock);
+    return s;
+  }
   if(m.edited && !m.deleted){
     const e = document.createElement('span');
     e.className = 'edited-mark';
@@ -957,10 +969,42 @@ async function sendText(){
   }
 
   $('#input').value = ''; autoGrow();
+
+  const chatId = current.id;
+  const list = (messages[chatId] = messages[chatId] || []);
+  const tmp = {
+    id: 'tmp-' + Date.now() + '-' + Math.random().toString(16).slice(2),
+    chat_id: chatId,
+    user_id: me.id,
+    author: me.name,
+    color: me.color,
+    kind: 'text',
+    text: text,
+    ts: Date.now(),
+    pending: true
+  };
+  list.push(tmp);
+  if(current && String(current.id) === String(chatId)) renderPreserve();
+
   try{
-    const r = await api('/api/messages', { method: 'POST', body: { chat_id: current.id, text } });
-    receiveMessages([r.message]);
-  }catch(e){ toast(e.message); }
+    const r = await api('/api/messages', { method: 'POST', body: { chat_id: chatId, text } });
+    removePending(chatId, tmp.id);
+    seen.add(r.message.id);
+    (messages[chatId] = messages[chatId] || []).push(r.message);
+    if(current && String(current.id) === String(chatId)) renderPreserve();
+    updateDocTitle();
+  }catch(e){
+    removePending(chatId, tmp.id);
+    $('#input').value = text;
+    autoGrow();
+    toast(e.message);
+  }
+}
+
+function removePending(chatId, tmpId){
+  const arr = messages[chatId] || [];
+  const i = arr.findIndex(x => x.id === tmpId);
+  if(i >= 0) arr.splice(i, 1);
 }
 
 // ---------------- вложения ----------------
@@ -1826,6 +1870,12 @@ async function boot(){
       setNetBanner(true);
       return;
     }
+    // сессии нет — значит вышли из аккаунта: чистим кэш и показываем вход
+    me = null;
+    chats = [];
+    try{ localStorage.removeItem('volna.cache.v1'); }catch(err){}
+    $('#app').classList.add('hidden');
+    $('#auth').classList.remove('hidden');
   }catch(e){
     if(isNetworkError(e) && me){
       // сети нет, но мы уже вошли ранее — остаёмся в приложении
