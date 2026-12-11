@@ -84,37 +84,43 @@ function applyThemeNow(t){
   if(meta) meta.setAttribute('content', t === 'light' ? '#ffffff' : '#17212b');
 }
 
-// смена темы: волна «смывает» верхний слой сверху вниз, тема меняется под ней
+// смена темы: цвета плавно перетекают, поверх проходит полупрозрачная волна
+function themeWaveSweep(){
+  const root = document.documentElement;
+  const accent = (getComputedStyle(root).getPropertyValue('--accent') || '').trim() || '#5288c1';
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('class', 'theme-wave');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML =
+    '<defs><linearGradient id="volnaWaveGrad" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0" stop-color="' + accent + '" stop-opacity="0"/>' +
+    '<stop offset="0.35" stop-color="' + accent + '" stop-opacity="0.22"/>' +
+    '<stop offset="0.65" stop-color="' + accent + '" stop-opacity="0.22"/>' +
+    '<stop offset="1" stop-color="' + accent + '" stop-opacity="0"/>' +
+    '</linearGradient></defs>' +
+    '<path d="M0 32 C12 26 24 38 36 32 C48 26 60 38 72 32 C84 26 92 36 100 31 ' +
+    'L100 69 C88 75 76 63 64 69 C52 75 40 63 28 69 C16 75 8 65 0 70 Z" fill="url(#volnaWaveGrad)"/>';
+  document.body.appendChild(svg);
+  void svg.getBoundingClientRect();
+  svg.classList.add('run');
+  setTimeout(() => { try{ svg.remove(); }catch(e){} }, 800);
+}
+
 function applyTheme(t, animate){
   const root = document.documentElement;
   const cur = root.dataset.theme;
   if(animate && cur && cur !== t && !themeWiping){
     themeWiping = true;
-
-    const oldColor = cur === 'light' ? '#eef2f7' : '#0e1621';
-    const svgNS = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(svgNS, 'svg');
-    svg.setAttribute('class', 'theme-wave');
-    svg.setAttribute('viewBox', '0 0 100 100');
-    svg.setAttribute('preserveAspectRatio', 'none');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.innerHTML =
-      '<defs><linearGradient id="volnaWaveGrad" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0" stop-color="' + oldColor + '"/>' +
-      '<stop offset="0.8" stop-color="' + oldColor + '"/>' +
-      '<stop offset="1" stop-color="' + oldColor + '" stop-opacity="0.05"/>' +
-      '</linearGradient></defs>' +
-      '<path d="M0 0 H100 V92 C92 99 84 89 76 94 C68 99 58 89 50 94 C42 99 32 89 24 94 C16 99 8 90 0 95 Z" fill="url(#volnaWaveGrad)"/>';
-    document.body.appendChild(svg);
-
-    void svg.getBoundingClientRect();
+    root.classList.add('theme-anim');
     applyThemeNow(t);
-    svg.classList.add('run');
-
+    themeWaveSweep();
     setTimeout(() => {
-      try{ svg.remove(); }catch(e){}
+      root.classList.remove('theme-anim');
       themeWiping = false;
-    }, 700);
+    }, 430);
     return;
   }
   applyThemeNow(t);
