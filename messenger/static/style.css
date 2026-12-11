@@ -703,3 +703,14 @@ img,video{max-width:100%}
   display:block;transform:translateY(-100%);will-change:transform}
 .theme-wave.run{animation:waveDown .72s cubic-bezier(.45,.05,.25,1) forwards}
 @keyframes waveDown{to{transform:translateY(100%)}}
+
+/* ---------- КРУЖКИ: ПЕРЕМОТКА И СМЕНА КАМЕРЫ ---------- */
+.note{touch-action:none;-webkit-user-select:none}
+.note video{pointer-events:none}
+.rec-stage{position:relative}
+.rec-flip{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:50%;
+  border:0;background:rgba(255,255,255,.14);color:#e9edf1;display:flex;align-items:center;
+  justify-content:center;cursor:pointer;backdrop-filter:blur(4px);transition:transform .12s,background .2s;z-index:2}
+.rec-flip:hover{background:rgba(255,255,255,.22)}
+.rec-flip:active{transform:scale(.92)}
+.rec-flip.hidden{display:none}

@@ -569,11 +569,49 @@ function noteEl(m){
   durEl.className = 'dur';
   durEl.textContent = fmtDur(m.duration);
   wrap.append(v, play, ring, durEl);
-  wrap.addEventListener('click', async () => {
+
+  let dragging = false, dragMoved = false, wasPlaying = false, sx = 0, sy = 0;
+
+  const seekTo = clientX => {
+    const r = wrap.getBoundingClientRect();
+    const k = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    const d = v.duration || m.duration || 0;
+    if(!d) return;
+    try{ v.currentTime = k * d; }catch(e){}
+    const p = k;
+    c.style.strokeDashoffset = C * (1 - p);
+    durEl.textContent = fmtDur(k * d);
+  };
+
+  wrap.addEventListener('pointerdown', e => {
+    dragging = true;
+    dragMoved = false;
+    sx = e.clientX; sy = e.clientY;
+    wasPlaying = !v.paused;
+    try{ wrap.setPointerCapture(e.pointerId); }catch(err){}
+  });
+
+  wrap.addEventListener('pointermove', e => {
+    if(!dragging) return;
+    if(!dragMoved && (Math.abs(e.clientX - sx) > 6 || Math.abs(e.clientY - sy) > 6)) dragMoved = true;
+    if(dragMoved){ e.preventDefault(); seekTo(e.clientX); }
+  });
+
+  wrap.addEventListener('pointerup', async e => {
+    if(!dragging) return;
+    dragging = false;
+    try{ wrap.releasePointerCapture(e.pointerId); }catch(err){}
+    if(dragMoved){
+      if(wasPlaying){ try{ await v.play(); }catch(err){} }
+      return;
+    }
+    // короткое нажатие — пауза или воспроизведение
     document.querySelectorAll('.note video').forEach(o => { if(o !== v) o.pause(); });
-    if(v.paused){ try{ await v.play(); }catch(e){ toast('Не удалось воспроизвести'); } }
+    if(v.paused){ try{ await v.play(); }catch(err){ toast('Не удалось воспроизвести'); } }
     else v.pause();
   });
+
+  wrap.addEventListener('pointercancel', () => { dragging = false; });
   v.addEventListener('play', () => wrap.classList.add('playing'));
   v.addEventListener('pause', () => wrap.classList.remove('playing'));
   const set = () => {
@@ -1046,6 +1084,39 @@ function debounce(fn, ms){ let t; return (...a) => { clearTimeout(t); t = setTim
 
 // ---------------- запись кружка ----------------
 
+let recFacing = 'user';
+
+$('#rec-flip').addEventListener('click', flipCamera);
+
+async function flipCamera(){
+  if(!rec || !rec.stream){
+    // до начала записи просто меняем выбранную камеру
+    recFacing = recFacing === 'user' ? 'environment' : 'user';
+    toast(recFacing === 'user' ? 'Фронтальная камера' : 'Задняя камера');
+    return;
+  }
+  const next = rec.facing === 'user' ? 'environment' : 'user';
+  try{
+    const fresh = await navigator.mediaDevices.getUserMedia({
+      video: { width: 480, height: 480, facingMode: next },
+      audio: false
+    });
+    const freshTrack = fresh.getVideoTracks()[0];
+    const oldTrack = rec.stream.getVideoTracks()[0];
+    if(oldTrack){ try{ rec.stream.removeTrack(oldTrack); }catch(e){} }
+    rec.stream.addTrack(freshTrack);
+    if(oldTrack){ try{ oldTrack.stop(); }catch(e){} }
+    rec.facing = next;
+    recFacing = next;
+    const v = $('#rec-video');
+    v.srcObject = rec.stream;
+    try{ await v.play(); }catch(e){}
+    toast(next === 'user' ? 'Фронтальная камера' : 'Задняя камера');
+  }catch(e){
+    toast('Не удалось переключить камеру');
+  }
+}
+
 $('#btn-record').addEventListener('click', () => {
   if(rec){ rec.stop(); if(rec.cleanup) rec.cleanup(); return; }
   startRecording();
@@ -1067,10 +1138,17 @@ async function startRecording(){
   let stream;
   try{
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 480, height: 480, facingMode: 'user' },
+      video: { width: 480, height: 480, facingMode: recFacing },
       audio: true,
     });
   }catch(e){ toast('Не удалось открыть камеру/микрофон'); return; }
+
+  // кнопка смены камеры — только если камер больше одной
+  try{
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const cams = devs.filter(d => d.kind === 'videoinput').length;
+    $('#rec-flip').classList.toggle('hidden', cams < 2);
+  }catch(e){ $('#rec-flip').classList.add('hidden'); }
 
   const mimeCands = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
   const mime = mimeCands.find(t => MediaRecorder.isTypeSupported(t)) || '';
@@ -1106,7 +1184,12 @@ async function startRecording(){
     rec = null;
   };
   mr.start(250);
-  rec = { stop: () => { try{ mr.stop(); }catch(e){} }, cancel: () => { cancelled = true; try{ mr.stop(); }catch(e){} } };
+  rec = {
+    stop: () => { try{ mr.stop(); }catch(e){} },
+    cancel: () => { cancelled = true; try{ mr.stop(); }catch(e){} },
+    stream: stream,
+    facing: recFacing
+  };
 
   const progress = $('#rec-progress');
   const C = 2 * Math.PI * 57;
