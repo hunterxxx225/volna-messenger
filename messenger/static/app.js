@@ -1524,10 +1524,55 @@ async function startCall(){
 }
 
 function connectFailText(){
-  if(!getTurnCfg()){
-    return 'Не удалось соединиться. Для звонков между разными сетями нужен TURN: Профиль → Настройки звонков';
+  if(getTurnCfg()){
+    return 'Не удалось соединиться — проверьте интернет и настройки TURN';
   }
-  return 'Не удалось соединиться — проверьте интернет и настройки TURN';
+  const c = call && call.cands;
+  let extra = '';
+  if(c){
+    const parts = [];
+    if(c.host4) parts.push('IPv4');
+    if(c.host6) parts.push('IPv6');
+    if(c.srflx4 || c.srflx6) parts.push('STUN');
+    if(parts.length) extra = ' Найдено: ' + parts.join(', ') + '.';
+  }
+  return 'Не удалось соединиться.' + extra + ' Нужна общая сеть или IPv6 у обоих.';
+}
+
+async function checkNet(){
+  const status = document.querySelector('#turn-status');
+  if(!status) return;
+  status.textContent = 'Проверяю сеть…';
+  let pc = null;
+  const res = { host4: 0, host6: 0, srflx4: 0, srflx6: 0, relay: 0 };
+  try{
+    pc = new RTCPeerConnection(iceConfig());
+    pc.onicecandidate = e => {
+      if(!e.candidate) return;
+      const i = candInfo(e.candidate);
+      if(!i) return;
+      if(i.type === 'relay') res.relay++;
+      else if(i.type === 'srflx') res[i.v6 ? 'srflx6' : 'srflx4']++;
+      else res[i.v6 ? 'host6' : 'host4']++;
+    };
+    try{ pc.createDataChannel('n'); }catch(e){}
+    const o = await pc.createOffer();
+    await pc.setLocalDescription(o);
+    await waitIce(pc, 5000);
+    const v6 = res.host6 > 0 || res.srflx6 > 0;
+    const parts = [];
+    if(res.host4) parts.push('локальный IPv4');
+    if(res.host6) parts.push('IPv6');
+    if(res.srflx4) parts.push('внешний IP (STUN)');
+    if(res.srflx6) parts.push('внешний IPv6 (STUN)');
+    if(res.relay) parts.push('TURN');
+    status.textContent = (parts.length ? 'Найдено: ' + parts.join(', ') + '. ' : 'Кандидатов нет. ')
+      + (v6 ? 'IPv6 есть — звонки могут идти напрямую.' : 'IPv6 нет — напрямую только в одной Wi-Fi.');
+  }catch(e){
+    status.textContent = 'Не удалось проверить: ' + ((e && e.message) || 'ошибка');
+  } finally {
+    if(pc){ try{ pc.close(); }catch(e){} }
+  }
 }
 
 function waitIce(pc, ms){
@@ -1587,19 +1632,29 @@ function setTurnCfg(cfg){
 
 function iceConfig(){
   const list = [
+    // STUN бесплатный и без регистрации. IPv6 отдаётся автоматически,
+    // если он есть у сети — тогда соединение идёт напрямую.
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun2.l.google.com:19302' }
+    { urls: 'stun:stun.cloudflare.com:3478' },
+    { urls: 'stun:stun.nextcloud.com:443' }
   ];
   const t = getTurnCfg();
   if(t && t.urls){
-    // адреса можно вставить через запятую или с новой строки
     const urls = String(t.urls).split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
     if(urls.length){
       list.push({ urls: urls, username: t.username || '', credential: t.credential || '' });
     }
   }
   return { iceServers: list };
+}
+
+function candInfo(c){
+  if(!c) return null;
+  const type = c.type || '';
+  const addr = (c.address || c.ip || '');
+  const v6 = addr.indexOf(':') >= 0;
+  return { type: type, v6: v6, proto: c.protocol || '' };
 }
 
 async function testTurn(){
@@ -1673,6 +1728,15 @@ async function initMediaAndPeer(){
   };
 
   call.pc.onicecandidate = ev => {
+    if(ev.candidate){
+      const info = candInfo(ev.candidate);
+      if(info){
+        call.cands = call.cands || { host4: 0, host6: 0, srflx4: 0, srflx6: 0, relay: 0 };
+        if(info.type === 'relay') call.cands.relay++;
+        else if(info.type === 'srflx') call.cands[info.v6 ? 'srflx6' : 'srflx4']++;
+        else call.cands[info.v6 ? 'host6' : 'host4']++;
+      }
+    }
     if(ev.candidate && call && call.peer){
       callTransportSend(call.peer, { type: 'ice', candidate: ev.candidate.toJSON() }).catch(() => {});
     }
@@ -1754,13 +1818,46 @@ function markConnected(){
   clearTimeout(call.connectTimer);
   call.state = 'active';
   call.startTs = Date.now();
-  $('#call-state').textContent = call.noMic ? 'Соединено · без микрофона' : 'Соединено';
+  const base = call.noMic ? 'Соединено · без микрофона' : 'Соединено';
+  $('#call-state').textContent = base;
+  describeTransport(call.pc).then(desc => {
+    if(desc && call && call.state === 'active'){
+      $('#call-state').textContent = base + ' · ' + desc;
+    }
+  });
   $('#call-screen').classList.remove('ringing');
   stopRingTone();
   nativeCallAudio(true);
   resumeRemoteAudio();
   setTimeout(resumeRemoteAudio, 700);
   callTick();
+}
+
+// как именно соединились: напрямую (IPv4/IPv6) или через TURN
+async function describeTransport(pc){
+  try{
+    const stats = await pc.getStats();
+    let pairId = null, pair = null;
+    stats.forEach(r => {
+      if(r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
+    });
+    if(pairId) pair = stats.get(pairId);
+    if(!pair){
+      stats.forEach(r => {
+        if(r.type === 'candidate-pair' && (r.selected || r.nominated)){
+          if(!pair || (r.state === 'succeeded' && pair.state !== 'succeeded')) pair = r;
+        }
+      });
+    }
+    if(!pair) return '';
+    const local = stats.get(pair.localCandidateId) || {};
+    const remote = stats.get(pair.remoteCandidateId) || {};
+    const kind = (local.candidateType || remote.candidateType || '');
+    const v6 = String(local.address || local.ip || '').indexOf(':') >= 0;
+    let how = 'P2P';
+    if(kind === 'relay' || (remote.candidateType === 'relay')) how = 'через TURN';
+    return how + (v6 ? ' · IPv6' : ' · IPv4');
+  }catch(e){ return ''; }
 }
 
 function toggleMute(){
@@ -1918,6 +2015,7 @@ document.querySelector('#turn-clear').addEventListener('click', () => {
   document.querySelector('#turn-status').textContent = 'TURN убран.';
 });
 document.querySelector('#turn-test').addEventListener('click', testTurn);
+document.querySelector('#turn-net').addEventListener('click', checkNet);
 
 // ---------------- установка как приложение ----------------
 
