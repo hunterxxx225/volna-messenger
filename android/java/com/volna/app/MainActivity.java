@@ -11,9 +11,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Base64;
@@ -74,6 +76,8 @@ public class MainActivity extends Activity {
                 != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
         }
+        startKeepAlive();
+        askIgnoreBattery();
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setStatusBarColor(0xFF17212B);
@@ -166,6 +170,27 @@ public class MainActivity extends Activity {
     }
 
     // ---------- уведомления ----------
+
+    private void startKeepAlive() {
+        try {
+            Intent i = new Intent(this, VolnaService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
+            else startService(i);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void askIgnoreBattery() {
+        try {
+            if (Build.VERSION.SDK_INT < 23) return;
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm == null || pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+            i.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {
+        }
+    }
 
     private void createChannels() {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -316,15 +341,49 @@ public class MainActivity extends Activity {
         web.evaluateJavascript(
                 "(function(){var c=document.getElementById('chat');" +
                 "var s=document.getElementById('volna-setup');" +
+                "var cs=document.getElementById('call-screen');" +
+                "if(cs && !cs.classList.contains('hidden')){return 'call';}" +
                 "if(s){return 'setup';}" +
                 "if(c && !c.classList.contains('hidden')){var b=document.getElementById('btn-back');if(b){b.click();return 'chat';}}" +
                 "return 'exit';})()",
                 new ValueCallback<String>() {
                     public void onReceiveValue(String v) {
                         if (v == null || !v.contains("exit")) return;
-                        finish();
+                        // сворачиваем приложение вместо закрытия: тогда
+                        // сообщения и звонки продолжают приходить в фоне
+                        moveTaskToBack(true);
                     }
                 });
+    }
+
+    // ---------- звук звонка ----------
+
+    private AudioManager am() {
+        return (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+    }
+
+    private void callAudio(boolean on) {
+        AudioManager a = am();
+        if (a == null) return;
+        try {
+            if (on) {
+                a.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                a.setSpeakerphoneOn(false);
+            } else {
+                a.setSpeakerphoneOn(false);
+                a.setMode(AudioManager.MODE_NORMAL);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void setSpeaker(boolean on) {
+        AudioManager a = am();
+        if (a == null) return;
+        try {
+            a.setSpeakerphoneOn(on);
+        } catch (Exception ignored) {
+        }
     }
 
     // ---------- статика из assets ----------
@@ -465,6 +524,46 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void vibrate(final String pattern) {
             vibrateNow(pattern);
+        }
+
+        @JavascriptInterface
+        public void callAudio(final boolean on) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.callAudio(on);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setSpeaker(final boolean on) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.setSpeaker(on);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void keepAlive() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    startKeepAlive();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void requestNotifPerm() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (Build.VERSION.SDK_INT >= 33
+                            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+                    }
+                }
+            });
         }
     }
 

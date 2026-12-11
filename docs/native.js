@@ -24,6 +24,18 @@
     },
     vibrate: function (pattern) {
       try { if (N.vibrate) N.vibrate(String(pattern)); } catch (e) {}
+    },
+    callAudio: function (on) {
+      try { if (N.callAudio) N.callAudio(!!on); } catch (e) {}
+    },
+    setSpeaker: function (on) {
+      try { if (N.setSpeaker) N.setSpeaker(!!on); } catch (e) {}
+    },
+    keepAlive: function () {
+      try { if (N.keepAlive) N.keepAlive(); } catch (e) {}
+    },
+    requestNotifPerm: function () {
+      try { if (N.requestNotifPerm) N.requestNotifPerm(); } catch (e) {}
     }
   };
 

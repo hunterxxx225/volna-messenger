@@ -217,9 +217,27 @@ function enterApp(){
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
   applyMe();
+  hideSplash();
   syncLoop();
   setupCallTransport();
+  startBackground();
   setInterval(refreshCurrentChat, 10000);
+}
+
+function hideSplash(){
+  const s = document.getElementById('boot-splash');
+  if(!s || s.classList.contains('hide')) return;
+  s.classList.add('hide');
+  setTimeout(() => { try{ s.remove(); }catch(e){} }, 400);
+}
+
+function startBackground(){
+  try{
+    const n = window.__volnaNotify;
+    if(!n) return;
+    if(n.keepAlive) n.keepAlive();
+    if(n.requestNotifPerm) setTimeout(() => n.requestNotifPerm(), 1500);
+  }catch(e){}
 }
 
 // ---------------- список чатов ----------------
@@ -585,7 +603,9 @@ function receiveMessages(list){
 }
 
 function notifyFresh(list){
-  const external = list.filter(m => m.user_id !== me.id && (!current || m.chat_id !== current.id));
+  const hidden = document.hidden || document.visibilityState === 'hidden';
+  const external = list.filter(m =>
+    m.user_id !== me.id && (hidden || !current || m.chat_id !== current.id));
   if(external.length) beep();
   if(external.length){
     try{
@@ -666,7 +686,9 @@ async function syncLoop(){
       if(r.status === 401){ location.reload(); return; }
       const data = await r.json();
       applySync(data);
+      setNetBanner(true);
     }catch(e){
+      setNetBanner(false);
       await sleep(1500);
     }
   }
@@ -693,6 +715,7 @@ function applySync(data){
   // перерисовываем список только когда он реально изменился —
   // иначе строки «прыгают» и клики попадают в исчезающий элемент
   if(chatsSignature(chats) !== chatSig) renderChats();
+  saveCache();
 }
 
 // ---------------- отправка ----------------
@@ -1384,14 +1407,15 @@ function handleCallPayload(payload){
   if(!call) return;
   if(payload.type === 'answer'){
     if(call.direction !== 'out' || call.state !== 'ringing') return;
-    call.state = 'active';
-    call.startTs = Date.now();
-    $('#call-state').textContent = 'Соединено';
+    call.state = 'connecting';
+    $('#call-state').textContent = 'Соединяемся…';
     stopRingTone();
-    callTick();
     if(call.pc && payload.sdp){
       call.pc.setRemoteDescription(payload.sdp)
-        .then(() => flushIceBuffer(call))
+        .then(() => {
+          flushIceBuffer(call);
+          armConnectTimeout();
+        })
         .catch(err => endCall('Ошибка соединения'));
     }
     return;
@@ -1468,6 +1492,7 @@ async function startCall(){
 
   try{
     await initMediaAndPeer();
+    nativeCallAudio(true);
     const offer = await call.pc.createOffer();
     await call.pc.setLocalDescription(offer);
     await callTransportSend(call.peer, {
@@ -1475,6 +1500,9 @@ async function startCall(){
       sdp: offer,
       name: me.name, avatar: me.avatar || '', color: me.color, avatar_url: me.avatar_url || ''
     });
+    call.connectTimer = setTimeout(() => {
+      if(call && call.state === 'ringing') endCall('Нет ответа');
+    }, 45000);
   }catch(err){
     endCall('Не удалось начать звонок');
   }
@@ -1502,50 +1530,69 @@ async function initMediaAndPeer(){
     ]
   };
   call.iceBuffer = [];
+  call.stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: false
+  });
   call.pc = new RTCPeerConnection(cfg);
-  call.stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
   call.stream.getTracks().forEach(t => call.pc.addTrack(t, call.stream));
+
   call.pc.ontrack = ev => {
     const el = document.createElement('audio');
+    el.id = 'call-audio';
     el.srcObject = ev.streams[0];
     el.autoplay = true;
+    el.muted = false;
+    el.volume = 1;
     el.setAttribute('playsinline', '');
     el.style.display = 'none';
     document.body.appendChild(el);
     call.remoteAudio = el;
+    const tryPlay = () => { try { el.play().catch(() => {}); } catch(e){} };
+    tryPlay();
+    setTimeout(tryPlay, 500);
+    setTimeout(tryPlay, 1500);
   };
+
   call.pc.onicecandidate = ev => {
     if(ev.candidate && call && call.peer){
       callTransportSend(call.peer, { type: 'ice', candidate: ev.candidate.toJSON() }).catch(() => {});
     }
   };
+
+  call.pc.oniceconnectionstatechange = () => {
+    if(!call || !call.pc) return;
+    const st = call.pc.iceConnectionState;
+    if(st === 'connected' || st === 'completed'){
+      markConnected();
+    } else if(st === 'failed'){
+      endCall('Не удалось соединиться — проверьте интернет');
+    } else if(st === 'disconnected'){
+      clearTimeout(call.dcTimer);
+      call.dcTimer = setTimeout(() => {
+        if(call && call.state === 'active' && call.pc && call.pc.iceConnectionState === 'disconnected'){
+          endCall('Связь потеряна');
+        }
+      }, 7000);
+    }
+  };
+
   call.pc.onconnectionstatechange = () => {
     if(!call || !call.pc) return;
     const st = call.pc.connectionState;
-    if(st === 'connected' || st === 'completed'){
-      if(call.state === 'ringing'){
-        call.state = 'active';
-        call.startTs = Date.now();
-        $('#call-state').textContent = 'Соединено';
-        stopRingTone();
-        callTick();
-      }
-    } else if(st === 'failed' || st === 'closed'){
-      if(call && call.state !== 'ended') endCall(st === 'failed' ? 'Соединение прервано' : 'Звонок завершён');
-    }
-    // 'disconnected' не завершаем сразу: на мобильном бывают паузы;
-    // вернёмся в connected, если сеть ожила
+    if(st === 'connected') markConnected();
+    else if(st === 'failed') endCall('Не удалось соединиться — проверьте интернет');
   };
 }
 
 async function acceptCall(){
   if(!call || call.direction !== 'in' || call.state !== 'ringing') return;
-  call.state = 'active';
-  call.startTs = Date.now();
+  call.state = 'connecting';
   $('#call-screen').classList.remove('ringing');
-  $('#call-state').textContent = 'Соединено';
+  $('#call-state').textContent = 'Соединяемся…';
   stopRingTone();
   showIncomingActions(false);
+  nativeCallAudio(true);
   try{
     await initMediaAndPeer();
     if(call.pc && call.pendingOffer){
@@ -1556,10 +1603,31 @@ async function acceptCall(){
     const answer = await call.pc.createAnswer();
     await call.pc.setLocalDescription(answer);
     await callTransportSend(call.peer, { type: 'answer', sdp: answer });
-    callTick();
+    armConnectTimeout();
   }catch(err){
     endCall('Не удалось ответить');
   }
+}
+
+function armConnectTimeout(){
+  clearTimeout(call.connectTimer);
+  call.connectTimer = setTimeout(() => {
+    if(call && call.state === 'connecting'){
+      endCall('Не удалось соединиться — проверьте интернет');
+    }
+  }, 32000);
+}
+
+function markConnected(){
+  if(!call || call.state === 'active') return;
+  clearTimeout(call.connectTimer);
+  call.state = 'active';
+  call.startTs = Date.now();
+  $('#call-state').textContent = 'Соединено';
+  $('#call-screen').classList.remove('ringing');
+  stopRingTone();
+  nativeCallAudio(true);
+  callTick();
 }
 
 function toggleMute(){
@@ -1573,12 +1641,14 @@ function toggleSpeaker(){
   if(!call) return;
   call.speaker = !call.speaker;
   $('#call-speaker').classList.toggle('muted', call.speaker);
+  try{
+    const n = window.__volnaNotify;
+    if(n && n.setSpeaker) n.setSpeaker(call.speaker);
+  }catch(e){}
   if(call.remoteAudio){
-    call.remoteAudio.muted = call.speaker;
-    try{
-      const audio = $('audio');
-      if(audio) audio.setSinkId(call.speaker ? 'speaker' : 'default');
-    }catch(e){}
+    call.remoteAudio.muted = false;
+    try{ call.remoteAudio.setSinkId(call.speaker ? 'speaker' : 'default'); }catch(e){}
+    try{ call.remoteAudio.play().catch(() => {}); }catch(e){}
   }
 }
 
@@ -1586,30 +1656,33 @@ function callTick(){
   if(!call || call.state !== 'active') return;
   const s = Math.floor((Date.now() - call.startTs) / 1000);
   $('#call-timer').textContent = fmtDur(s);
-  setTimeout(callTick, 1000);
+  call.tickTimer = setTimeout(callTick, 1000);
 }
 
 function endCall(reason, notify = true){
   if(!call) return;
   stopRingTone();
-  clearTimeout(callTick);
+  clearTimeout(call.tickTimer);
+  clearTimeout(call.connectTimer);
+  clearTimeout(call.dcTimer);
   if(call.pc){ try{ call.pc.close(); }catch(e){} }
   if(call.stream){ call.stream.getTracks().forEach(t => t.stop()); }
   if(call.remoteAudio){ try{ call.remoteAudio.remove(); }catch(e){} }
+  nativeCallAudio(false);
+
   const wasActive = call.state === 'active';
   const peer = call.peer;
-  if(wasActive && notify){ callTransportSend(peer, { type: 'hangup' }).catch(() => {}); }
-  else if(call.direction === 'in' && call.state === 'ringing' && notify){
-    callTransportSend(peer, { type: 'cancel' }).catch(() => {});
+  if(notify){
+    if(wasActive) callTransportSend(peer, { type: 'hangup' }).catch(() => {});
+    else if(call.direction === 'in') callTransportSend(peer, { type: 'decline' }).catch(() => {});
+    else callTransportSend(peer, { type: 'cancel' }).catch(() => {});
   }
-  const old = call;
+
   call = null;
   $('#call-screen').classList.add('hidden');
   $('#call-screen').classList.remove('ringing');
   showIncomingActions(false);
-  if(reason){
-    toast(reason);
-  }
+  if(reason) toast(reason);
   nativeNotifyClear();
 }
 
@@ -1645,6 +1718,12 @@ function nativeNotifyCall(name, body){
   try{
     const n = window.__volnaNotify;
     if(n && n.notifyCall) n.notifyCall(name, body);
+  }catch(e){}
+}
+function nativeCallAudio(on){
+  try{
+    const n = window.__volnaNotify;
+    if(n && n.callAudio) n.callAudio(!!on);
   }catch(e){}
 }
 function nativeNotifyClear(){
@@ -1703,11 +1782,82 @@ if('serviceWorker' in navigator && window.isSecureContext && !window.__volnaNoSW
 
 // ---------------- старт ----------------
 
-(async function boot(){
+const CACHE_KEY = 'volna.cache.v1';
+
+function isNetworkError(e){
+  const m = String((e && e.message) || e || '').toLowerCase();
+  return /fetch|network|failed|timeout|abort|offline|соедин|сети|не удалось получить/i.test(m);
+}
+
+function saveCache(){
+  try{
+    if(!me) return;
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      me: me,
+      chats: chats,
+      ts: Date.now()
+    }));
+  }catch(e){}
+}
+
+function loadCache(){
+  try{
+    const raw = localStorage.getItem(CACHE_KEY);
+    if(!raw) return null;
+    const d = JSON.parse(raw);
+    if(!d || !d.me) return null;
+    return d;
+  }catch(e){ return null; }
+}
+
+function enterOffline(cache){
+  me = cache.me;
+  chats = cache.chats || [];
+  enterApp();
+  renderChats();
+  setNetBanner(false);
+}
+
+async function boot(){
+  setTimeout(hideSplash, 2400);
+  // 1) сразу показываем сохранённое — без ожидания сети
+  const cache = loadCache();
+  if(cache){
+    me = cache.me;
+    chats = cache.chats || [];
+    $('#auth').classList.add('hidden');
+    $('#app').classList.remove('hidden');
+    applyMe();
+    renderChats();
+    if(!chats.length) showListSkeleton();
+    setTimeout(hideSplash, 120);
+  }
+
   try{
     const r = await api('/api/me');
-    if(r.user){ me = r.user; enterApp(); return; }
-  }catch(e){}
+    if(r.user){
+      me = r.user;
+      enterApp();
+      setNetBanner(true);
+      return;
+    }
+  }catch(e){
+    if(isNetworkError(e) && me){
+      // сети нет, но мы уже вошли ранее — остаёмся в приложении
+      enterOffline({ me: me, chats: chats });
+      return;
+    }
+    // сессия недействительна — показываем вход
+    if(cache){
+      try{ localStorage.removeItem(CACHE_KEY); }catch(err){}
+    }
+    me = null;
+    chats = [];
+    $('#app').classList.add('hidden');
+    $('#auth').classList.remove('hidden');
+  }
+
+  hideSplash();
 
   let lastUser = null;
   try { lastUser = localStorage.getItem(USER_KEY); } catch(e){}
@@ -1723,8 +1873,37 @@ if('serviceWorker' in navigator && window.isSecureContext && !window.__volnaNoSW
     me = r.user;
     enterApp();
   }catch(e){
+    if(isNetworkError(e) && cache){
+      enterOffline(cache);
+      return;
+    }
     const el = $('#auth-error');
-    el.textContent = 'Сохранённый пароль не подошёл — войдите заново';
+    el.textContent = isNetworkError(e)
+      ? 'Нет интернета — проверьте подключение'
+      : 'Сохранённый пароль не подошёл — войдите заново';
     el.classList.remove('hidden');
   }
-})();
+}
+
+boot();
+
+function showListSkeleton(){
+  const list = $('#chat-list');
+  if(!list || list.children.length) return;
+  list.innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+}
+
+function setNetBanner(online){
+  let el = document.getElementById('net-banner');
+  if(online){
+    if(el) el.remove();
+    return;
+  }
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'net-banner';
+    el.className = 'net-banner';
+    el.textContent = 'Нет интернета — показаны сохранённые сообщения';
+    document.body.appendChild(el);
+  }
+}
