@@ -660,3 +660,5 @@ img,video{max-width:100%}
   .net-banner,.call-screen:not(.hidden),.toast:not(.hidden),.skel{animation:none!important}
   #messages{scroll-behavior:auto}
 }
+.chat-actions .round-btn{color:var(--accent)}
+.chat-actions .round-btn:active{background:var(--hover)}
