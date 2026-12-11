@@ -327,6 +327,7 @@ async function verifyOtp(){
     }
     if(!user) throw new Error('Не удалось войти — попробуйте заново');
     me = user;
+    err.textContent = '';
     rememberCreds(otpState.username, otpState.password, otpState.remember);
     closeOtp();
     enterApp();
