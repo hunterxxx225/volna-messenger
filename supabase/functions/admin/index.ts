@@ -54,24 +54,42 @@ Deno.serve(async (req) => {
   const got = (req.headers.get('x-admin-password') || '').trim();
   if (!got || got !== ADMIN_PASSWORD) return json({ error: 'Неверный пароль администратора' }, 403);
 
-  let body: { action?: string; user_id?: string; banned?: boolean; chat_id?: string } = {};
+  let body: { action?: string; user_id?: string; banned?: boolean; chat_id?: string; badge?: string; on?: boolean } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
   const action = String(body.action || 'ping');
 
   if (action === 'ping') return json({ ok: true });
 
   if (action === 'users') {
-    const users = await rest('profiles?select=id,username,display_name,email,banned,device_id,last_seen&order=created_at.asc');
+    const users = await rest('profiles?select=id,username,display_name,email,banned,device_id,last_seen,badges&order=created_at.asc');
     const list = (users || []).map((u: Record<string, unknown>) => ({
       id: u.id,
       username: u.username,
       name: u.display_name,
       email: u.email || null,
       banned: !!u.banned,
+      badges: u.badges || '',
       device: u.device_id ? String(u.device_id).slice(0, 10) : '',
       online: u.last_seen ? (Date.now() - new Date(String(u.last_seen)).getTime() < 60000) : false
     }));
     return json({ users: list });
+  }
+
+  if (action === 'badge') {
+    const uid = String(body.user_id || '');
+    const badge = String(body.badge || '');
+    const on = !!body.on;
+    if (!uid || ['owner', 'verified'].indexOf(badge) < 0) {
+      return json({ error: 'Неверные данные' }, 400);
+    }
+    const rows = await rest('profiles?id=eq.' + uid + '&select=badges');
+    const cur = Array.isArray(rows) && rows[0] ? String((rows[0] as Record<string, unknown>).badges || '') : '';
+    let list = cur.split(',').filter(Boolean);
+    if (on && list.indexOf(badge) < 0) list.push(badge);
+    if (!on) list = list.filter(b => b !== badge);
+    const joined = list.join(',');
+    await rest('profiles?id=eq.' + uid, { method: 'PATCH', body: JSON.stringify({ badges: joined }) });
+    return json({ ok: true, badges: joined });
   }
 
   if (action === 'chats') {

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=d10277ba">
+<link rel="stylesheet" href="style.css?v=346dd71c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -105,8 +105,13 @@
         <button id="btn-back" class="round-btn back" title="Назад">‹</button>
         <div id="chat-avatar" class="avatar"></div>
         <div class="chat-meta">
-          <div id="chat-title"></div>
+          <div class="chat-title-row"><span id="chat-title"></span><span id="chat-badge" class="badges"></span></div>
           <div id="chat-sub" class="muted"></div>
+        </div>
+        <div class="chat-actions">
+          <button id="btn-chat-info" class="round-btn" title="О чате">
+            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 15a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4zm1.2-5.2h-2.4V7h2.4v4.8z" fill="currentColor"/></svg>
+          </button>
         </div>
       </header>
 
@@ -116,6 +121,8 @@
         <span>Редактирование сообщения</span>
         <button id="edit-cancel" class="ghost-btn">Отмена</button>
       </div>
+
+      <div id="composer-lock" class="composer-lock hidden">В канале пишут только администраторы</div>
 
       <div class="composer">
         <button id="btn-attach" class="round-btn" title="Вложение">📎</button>
@@ -234,6 +241,7 @@
     <div class="tabs small">
       <button class="tab active" data-ntab="dm">Личный</button>
       <button class="tab" data-ntab="group">Группа</button>
+      <button class="tab" data-ntab="channel">Канал</button>
     </div>
     <div id="ntab-dm">
       <input id="user-search" class="modal-input" placeholder="Поиск по имени или @логину">
@@ -244,6 +252,32 @@
       <input id="group-search" class="modal-input" placeholder="Кого добавить">
       <div id="group-users" class="user-list"></div>
       <button id="create-group" class="primary">Создать группу</button>
+    </div>
+    <div id="ntab-channel" class="hidden">
+      <input id="channel-title" class="modal-input" placeholder="Название канала">
+      <textarea id="channel-about" class="modal-input" maxlength="200" rows="2" placeholder="О чём канал (необязательно)"></textarea>
+      <div class="muted" style="padding:2px 2px 8px;font-size:12.5px">Писать посты смогут владелец и назначенные админы.</div>
+      <button id="create-channel" class="primary">Создать канал</button>
+      <div class="modal-sub">Найти канал</div>
+      <input id="channel-search" class="modal-input" placeholder="Поиск каналов">
+      <div id="channel-list" class="user-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- О ЧАТЕ: УЧАСТНИКИ И РОЛИ -->
+<div id="chat-info" class="modal hidden">
+  <div class="modal-card chat-info-card">
+    <div class="modal-head">
+      <b id="ci-title">О чате</b>
+      <button id="close-ci" class="ghost-btn">Закрыть</button>
+    </div>
+    <div id="ci-about" class="ci-about muted"></div>
+    <div id="ci-members" class="user-list ci-members"></div>
+    <input id="ci-add-search" class="modal-input hidden" placeholder="Кого добавить в чат">
+    <div id="ci-add-list" class="user-list"></div>
+    <div class="ci-actions">
+      <button id="ci-leave" class="ghost-btn hidden">Покинуть канал</button>
     </div>
   </div>
 </div>
@@ -341,10 +375,10 @@
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=d10277ba"></script>
-    <script src="config.js?v=d10277ba"></script>
-    <script src="cloud.js?v=d10277ba"></script>
-<script src="native.js?v=d10277ba"></script>
-<script src="app.js?v=d10277ba"></script>
+    <script src="supabase.js?v=346dd71c"></script>
+    <script src="config.js?v=346dd71c"></script>
+    <script src="cloud.js?v=346dd71c"></script>
+<script src="native.js?v=346dd71c"></script>
+<script src="app.js?v=346dd71c"></script>
 </body>
 </html>

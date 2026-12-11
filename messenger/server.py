@@ -130,7 +130,10 @@ def init_db():
                      "ALTER TABLE users ADD COLUMN banned INTEGER DEFAULT 0",
                      "ALTER TABLE messages ADD COLUMN edited_at INTEGER",
                      "ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0",
-                     "ALTER TABLE messages ADD COLUMN forwarded_from TEXT"):
+                     "ALTER TABLE messages ADD COLUMN forwarded_from TEXT",
+                     "ALTER TABLE users ADD COLUMN badges TEXT DEFAULT ''",
+                     "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'",
+                     "ALTER TABLE chats ADD COLUMN about TEXT"):
             try:
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
@@ -157,6 +160,15 @@ def init_db():
             )
             """
         )
+        # роли в существующих чатах: создатель группы/канала становится владельцем
+        try:
+            CONN.execute(
+                "UPDATE members SET role = 'owner' WHERE role IS NULL OR role = 'member' AND user_id IN "
+                "(SELECT created_by FROM chats WHERE chats.id = members.chat_id)"
+            )
+            CONN.execute("UPDATE users SET badges = 'owner,verified' WHERE username = 'hunterxxx' AND (badges IS NULL OR badges = '')")
+        except sqlite3.OperationalError:
+            pass
 
 
 def now_ms() -> int:
@@ -199,6 +211,7 @@ def user_json(r):
         "bio": r["bio"] if "bio" in r.keys() else None,
         "avatar": r["avatar"] if "avatar" in r.keys() else None,
         "avatar_url": r["avatar_url"] if "avatar_url" in r.keys() else None,
+        "badges": (r["badges"] or "") if "badges" in r.keys() else "",
         "online": peer_online,
         "last_seen": peer_last_seen,
         "hide_online": hide,
@@ -302,6 +315,7 @@ def message_json(r, reactions=None):
         "chat_id": r["chat_id"],
         "user_id": r["user_id"],
         "author": r["author"],
+        "author_badges": (r["author_badges"] or "") if "author_badges" in r.keys() else "",
         "color": r["color"] if "color" in r.keys() else "#9db2c5",
         "kind": r["kind"],
         "text": r["text"],
@@ -334,7 +348,8 @@ def reactions_map(ids, me):
     return out
 
 
-MSG_SELECT = ("SELECT m.*, u.display_name AS author, u.color AS color FROM messages m "
+MSG_SELECT = ("SELECT m.*, u.display_name AS author, u.color AS color, u.badges AS author_badges "
+              "FROM messages m "
               "JOIN users u ON u.id = m.user_id ")
 
 
@@ -358,11 +373,13 @@ def chat_json(c, me):
     cid = c["id"]
     title, color, peer_id, peer_username, peer_last_read = c["title"] or "Чат", "#65aadd", None, None, 0
     avatar, avatar_url, bio = None, None, None
+    peer_badges = ""
     peer_online, peer_last_seen, peer_hide_online = False, None, False
     if c["type"] == "dm":
         peer = other_member(cid, me)
         if peer:
             title, color, peer_id = peer["display_name"], peer["color"], peer["id"]
+            peer_badges = (peer["badges"] or "") if "badges" in peer.keys() else ""
             peer_username = peer["username"]
             avatar = peer["avatar"] if "avatar" in peer.keys() else None
             avatar_url = peer["avatar_url"] if "avatar_url" in peer.keys() else None
@@ -380,13 +397,17 @@ def chat_json(c, me):
         (cid, last_read, me),
     )["c"]
     lm = last_message(cid)
+    mine = row("SELECT role FROM members WHERE chat_id = ? AND user_id = ?", (cid, me))
     return {
         "id": cid,
         "type": c["type"],
         "title": title,
+        "about": (c["about"] or "") if "about" in c.keys() else "",
+        "role": (mine["role"] if mine and mine["role"] else "member"),
         "color": color,
         "peer_id": peer_id,
         "peer_username": peer_username,
+        "peer_badges": peer_badges,
         "avatar": avatar,
         "avatar_url": avatar_url,
         "bio": bio,
@@ -414,6 +435,27 @@ def chat_list(me):
 
 def is_member(chat_id, user_id) -> bool:
     return row("SELECT 1 FROM members WHERE chat_id = ? AND user_id = ?", (chat_id, user_id)) is not None
+
+
+def role_in(chat_id, user_id) -> str:
+    r = row("SELECT role FROM members WHERE chat_id = ? AND user_id = ?", (chat_id, user_id))
+    if not r:
+        return ""
+    return r["role"] or "member"
+
+
+def chat_type(chat_id) -> str:
+    r = row("SELECT type FROM chats WHERE id = ?", (chat_id,))
+    return (r["type"] if r else "") or ""
+
+
+def can_post(chat_id, user_id) -> bool:
+    """В каналах писать могут только владелец и администраторы."""
+    if not is_member(chat_id, user_id):
+        return False
+    if chat_type(chat_id) != "channel":
+        return True
+    return role_in(chat_id, user_id) in ("owner", "admin")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -533,7 +575,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_admin_messages(q) if self.admin_guard() else None
         if path == "/api/admin/check":
             return self.api_admin_login_route()
-
         u = self.need()
         if not u:
             return
@@ -544,6 +585,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"chats": chat_list(u["id"])})
         if path == "/api/users":
             return self.api_users(u, q)
+        if path == "/api/channels":
+            return self.api_channels(u, q)
+        if path == "/api/chat/members":
+            return self.api_chat_members(u, q)
         if path == "/api/user":
             uid = (q.get("id") or ["0"])[0]
             try:
@@ -570,6 +615,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_admin_ban() if self.admin_guard() else None
         if path == "/api/admin/device-reset":
             return self.api_admin_device_reset() if self.admin_guard() else None
+        if path == "/api/admin/badge":
+            return self.api_admin_badge() if self.admin_guard() else None
 
         if path == "/api/login":
             return self.api_login()
@@ -596,6 +643,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_dm(u)
         if path == "/api/chats/group":
             return self.api_group(u)
+        if path == "/api/chats/join":
+            return self.api_join_channel(u)
+        if path == "/api/chat/role":
+            return self.api_set_role(u)
+        if path == "/api/chat/member":
+            return self.api_add_member(u)
+        if path == "/api/chat/leave":
+            return self.api_leave_chat(u)
         if path == "/api/read":
             return self.api_read(u)
         if path == "/api/typing":
@@ -662,6 +717,7 @@ class Handler(BaseHTTPRequestHandler):
                 "name": r["display_name"],
                 "email": r["email"] if "email" in r.keys() else None,
                 "banned": bool(r["banned"]) if "banned" in r.keys() else False,
+                "badges": (r["badges"] or "") if "badges" in r.keys() else "",
                 "device": (r["device_id"] or "")[:10] if "device_id" in r.keys() else "",
                 "online": online,
                 "last_seen": seen,
@@ -699,6 +755,27 @@ class Handler(BaseHTTPRequestHandler):
         cid = int((q.get("chat_id") or ["0"])[0])
         rs = rows(MSG_SELECT + "WHERE m.chat_id = ? ORDER BY m.id DESC LIMIT 200", (cid,))[::-1]
         return self.send_json(200, {"messages": [message_json(r) for r in rs]})
+
+    def api_admin_badge(self):
+        d = self.json_body()
+        try:
+            uid = int(d.get("user_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан пользователь"})
+        badge = str(d.get("badge") or "")
+        if badge not in ("owner", "verified"):
+            return self.send_json(400, {"error": "Неизвестная галочка"})
+        on = bool(d.get("on"))
+        r = row("SELECT badges FROM users WHERE id = ?", (uid,))
+        if not r:
+            return self.send_json(404, {"error": "Пользователь не найден"})
+        cur = [b for b in ((r["badges"] or "") if "badges" in r.keys() else "").split(",") if b]
+        if on and badge not in cur:
+            cur.append(badge)
+        if not on and badge in cur:
+            cur.remove(badge)
+        write("UPDATE users SET badges = ? WHERE id = ?", (",".join(cur), uid))
+        return self.send_json(200, {"ok": True, "badges": ",".join(cur)})
 
     def api_admin_ban(self):
         d = self.json_body()
@@ -868,7 +945,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_group(self, me):
         d = self.json_body()
-        title = str(d.get("title", "")).strip() or "Группа"
+        kind = "channel" if str(d.get("type") or "") == "channel" else "group"
+        title = str(d.get("title", "")).strip() or ("Канал" if kind == "channel" else "Группа")
+        about = str(d.get("about", "")).strip()[:200]
         ids = []
         for m in (d.get("members") or []):
             try:
@@ -877,13 +956,108 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         ids = [i for i in dict.fromkeys(ids) if i != me["id"]]
         ids = [i for i in ids if row("SELECT 1 FROM users WHERE id = ?", (i,))]
-        if not ids:
+        if kind == "group" and not ids:
             return self.send_json(400, {"error": "Выберите хотя бы одного участника"})
-        cid = write("INSERT INTO chats(type, title, created_by, created_at) VALUES('group', ?, ?, ?)",
-                    (title[:60], me["id"], now_ms()))
-        for uid in [me["id"]] + ids:
-            write("INSERT INTO members(chat_id, user_id, joined_at) VALUES(?,?,?)", (cid, uid, now_ms()))
+        cid = write("INSERT INTO chats(type, title, about, created_by, created_at) VALUES(?,?,?,?,?)",
+                    (kind, title[:60], about or None, me["id"], now_ms()))
+        write("INSERT INTO members(chat_id, user_id, joined_at, role) VALUES(?,?,?,?)",
+              (cid, me["id"], now_ms(), "owner"))
+        for uid in ids:
+            write("INSERT OR IGNORE INTO members(chat_id, user_id, joined_at, role) VALUES(?,?,?,?)",
+                  (cid, uid, now_ms(), "member"))
         return self.send_json(200, {"chat_id": cid})
+
+    def api_join_channel(self, me):
+        d = self.json_body()
+        try:
+            cid = int(d.get("chat_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан канал"})
+        if chat_type(cid) != "channel":
+            return self.send_json(400, {"error": "Это не канал"})
+        if not is_member(cid, me["id"]):
+            write("INSERT INTO members(chat_id, user_id, joined_at, role) VALUES(?,?,?,?)",
+                  (cid, me["id"], now_ms(), "member"))
+        return self.send_json(200, {"chat_id": cid})
+
+    def api_channels(self, me, q):
+        s = (q.get("q", [""])[0] or "").strip().lower()
+        rs = rows("SELECT * FROM chats WHERE type = 'channel' ORDER BY created_at DESC LIMIT 50")
+        out = []
+        for c in rs:
+            if s and s not in ((c["title"] or "") + " " + ((c["about"] or "") if "about" in c.keys() else "")).lower():
+                continue
+            out.append({
+                "id": c["id"],
+                "title": c["title"] or "Канал",
+                "about": c["about"] if "about" in c.keys() else "",
+                "members": row("SELECT COUNT(*) AS c FROM members WHERE chat_id = ?", (c["id"],))["c"],
+                "joined": is_member(c["id"], me["id"]),
+            })
+        return self.send_json(200, {"channels": out})
+
+    def api_chat_members(self, me, q):
+        try:
+            cid = int((q.get("chat_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указан чат"})
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        rs = rows("SELECT u.*, m.role AS role FROM members m JOIN users u ON u.id = m.user_id "
+                  "WHERE m.chat_id = ? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, "
+                  "u.display_name", (cid,))
+        out = []
+        for r in rs:
+            u = user_json(r)
+            u["role"] = r["role"] or "member"
+            out.append(u)
+        return self.send_json(200, {"members": out, "my_role": role_in(cid, me["id"]),
+                                    "type": chat_type(cid)})
+
+    def api_set_role(self, me):
+        d = self.json_body()
+        try:
+            cid = int(d.get("chat_id"))
+            uid = int(d.get("user_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан участник"})
+        role = str(d.get("role") or "member")
+        if role not in ("admin", "member", "owner"):
+            return self.send_json(400, {"error": "Неизвестная роль"})
+        if role_in(cid, me["id"]) != "owner":
+            return self.send_json(403, {"error": "Менять роли может только владелец"})
+        if uid == me["id"] and role != "owner":
+            return self.send_json(400, {"error": "Владелец не может снять роль с себя"})
+        if not is_member(cid, uid):
+            return self.send_json(404, {"error": "Такого участника нет"})
+        write("UPDATE members SET role = ? WHERE chat_id = ? AND user_id = ?", (role, cid, uid))
+        return self.send_json(200, {"ok": True, "role": role})
+
+    def api_leave_chat(self, me):
+        d = self.json_body()
+        try:
+            cid = int(d.get("chat_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан чат"})
+        if role_in(cid, me["id"]) == "owner":
+            return self.send_json(400, {"error": "Владелец не может покинуть свой канал"})
+        write("DELETE FROM members WHERE chat_id = ? AND user_id = ?", (cid, me["id"]))
+        return self.send_json(200, {"ok": True})
+
+    def api_add_member(self, me):
+        d = self.json_body()
+        try:
+            cid = int(d.get("chat_id"))
+            uid = int(d.get("user_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан участник"})
+        if role_in(cid, me["id"]) not in ("owner", "admin"):
+            return self.send_json(403, {"error": "Добавлять участников могут админы"})
+        if not row("SELECT 1 FROM users WHERE id = ?", (uid,)):
+            return self.send_json(404, {"error": "Пользователь не найден"})
+        write("INSERT OR IGNORE INTO members(chat_id, user_id, joined_at, role) VALUES(?,?,?,?)",
+              (cid, uid, now_ms(), "member"))
+        return self.send_json(200, {"ok": True})
 
     def api_read(self, me):
         d = self.json_body()
@@ -1013,6 +1187,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "Сообщение не найдено"})
         if not is_member(cid, me["id"]):
             return self.send_json(403, {"error": "Нет доступа к чату"})
+        if not can_post(cid, me["id"]):
+            return self.send_json(403, {"error": "В канале пишут только администраторы"})
         new_id = write(
             "INSERT INTO messages(chat_id, user_id, kind, text, media, duration, forwarded_from, created_at) "
             "VALUES(?,?,?,?,?,?,?,?)",
@@ -1089,6 +1265,8 @@ class Handler(BaseHTTPRequestHandler):
         text = str(d.get("text") or "").strip()
         if not is_member(cid, me["id"]):
             return self.send_json(403, {"error": "Нет доступа"})
+        if not can_post(cid, me["id"]):
+            return self.send_json(403, {"error": "В канале пишут только администраторы"})
         if not text:
             return self.send_json(400, {"error": "Пустое сообщение"})
         if len(text) > 4000:
@@ -1104,6 +1282,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "Неизвестный тип вложения"})
         if not is_member(cid, me["id"]):
             return self.send_json(403, {"error": "Нет доступа"})
+        if not can_post(cid, me["id"]):
+            return self.send_json(403, {"error": "В канале пишут только администраторы"})
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0:
             return self.send_json(400, {"error": "Пустой файл"})

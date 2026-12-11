@@ -66,7 +66,7 @@
       if (r && r.user_id && ids.indexOf(r.user_id) === -1) ids.push(r.user_id);
     });
     if (!ids.length) return rows;
-    var res = await sb.from('profiles').select('id,display_name,color').in('id', ids);
+    var res = await sb.from('profiles').select('id,display_name,color,badges').in('id', ids);
     var map = {};
     (res.data || []).forEach(function (p) { map[p.id] = p; });
     list.forEach(function (r) { if (r) r.profiles = map[r.user_id] || null; });
@@ -155,6 +155,7 @@
       bio: p.bio || '',
       avatar: p.avatar || '',
       avatar_url: p.avatar_url || '',
+      badges: p.badges || '',
       online: pr.online,
       last_seen: pr.last_seen,
       hide_online: pr.hide_online
@@ -168,6 +169,7 @@
       chat_id: m.chat_id,
       user_id: m.user_id,
       author: p.display_name || m.author || '',
+      author_badges: p.badges || '',
       color: p.color || '#9db2c5',
       kind: m.kind,
       text: m.text,
@@ -207,7 +209,10 @@
     return {
       id: r.chat_id,
       type: r.ctype,
-      title: r.ctype === 'group' ? (r.title || 'Группа') : '',
+      title: (r.ctype === 'group' || r.ctype === 'channel') ? (r.title || (r.ctype === 'channel' ? 'Канал' : 'Группа')) : '',
+      about: r.about || '',
+      role: r.role || 'member',
+      peer_badges: r.peer_badges || '',
       color: r.color,
       peer_id: r.peer_id,
       peer_username: r.peer_username,
@@ -583,6 +588,14 @@
   }
 
   async function apiGroup(body) {
+    if (body.type === 'channel') {
+      var ch = await sb.rpc('create_channel', {
+        ctitle: body.title || 'Канал',
+        cabout: body.about || ''
+      });
+      if (ch.error) fail(ch.error.message);
+      return { chat_id: ch.data };
+    }
     var members = (body.members || []).map(String).filter(function (m) { return UUID_RE.test(m); });
     if (!members.length) fail('Выберите хотя бы одного участника');
     var res = await sb.rpc('create_group', {
@@ -591,6 +604,89 @@
     });
     if (res.error) fail(res.error.message);
     return { chat_id: res.data };
+  }
+
+  async function ensureCanPost(chatId, me) {
+    var ch = await sb.from('chats').select('type').eq('id', chatId).maybeSingle();
+    if (!ch.data || ch.data.type !== 'channel') return;
+    var mr = await sb.from('chat_members').select('role')
+      .eq('chat_id', chatId).eq('user_id', me.id).maybeSingle();
+    var role = mr.data && mr.data.role;
+    if (role !== 'owner' && role !== 'admin') fail('В канале пишут только администраторы');
+  }
+
+  async function apiChannels(q) {
+    var res = await sb.rpc('channel_list', { q: q.get('q') || '' });
+    if (res.error) fail(res.error.message);
+    var chats = await loadChats();
+    var mine = {};
+    chats.forEach(function (c) { if (c.type === 'channel') mine[c.id] = true; });
+    return { channels: (res.data || []).map(function (c) {
+      return {
+        id: c.id,
+        title: c.title || 'Канал',
+        about: c.about || '',
+        members: c.members,
+        joined: c.joined || !!mine[c.id]
+      };
+    }) };
+  }
+
+  async function apiJoin(body) {
+    var res = await sb.rpc('join_channel', { cid: body.chat_id });
+    if (res.error) fail(res.error.message);
+    chatsCache = null;
+    return { chat_id: body.chat_id };
+  }
+
+  async function apiChatMembers(q, me) {
+    var cid = q.get('chat_id');
+    var res = await sb.rpc('chat_members_list', { cid: cid });
+    if (res.error) fail(res.error.message);
+    var chat = await chatJsonById(cid);
+    var members = (res.data || []).map(function (m) {
+      return {
+        id: m.id,
+        username: m.username,
+        name: m.display_name,
+        color: m.color,
+        avatar: m.avatar || '',
+        avatar_url: '',
+        badges: m.badges || '',
+        role: m.role,
+        online: false,
+        last_seen: null,
+        hide_online: false
+      };
+    });
+    var mine = members.filter(function (m) { return m.id === me.id; })[0];
+    return {
+      members: members,
+      my_role: mine ? mine.role : '',
+      type: chat ? chat.type : ''
+    };
+  }
+
+  async function apiSetRole(body) {
+    var res = await sb.rpc('set_member_role', {
+      cid: body.chat_id, uid: body.user_id, newrole: body.role
+    });
+    if (res.error) fail(res.error.message);
+    return { ok: true, role: body.role };
+  }
+
+  async function apiAddMember(body) {
+    var res = await sb.rpc('add_chat_member', { cid: body.chat_id, uid: body.user_id });
+    if (res.error) fail(res.error.message);
+    chatsCache = null;
+    return { ok: true };
+  }
+
+  async function apiLeaveChat(body) {
+    var res = await sb.rpc('leave_channel', { cid: body.chat_id });
+    if (res.error) fail(res.error.message);
+    chatsCache = null;
+    return { ok: true };
   }
 
   async function apiMessages(q, me) {
@@ -609,6 +705,7 @@
   async function apiSend(body, me) {
     var text = String(body.text || '').trim();
     if (!text) fail('Пустое сообщение');
+    await ensureCanPost(body.chat_id, me);
     var msg = await insertAndReturn(body.chat_id, {
       chat_id: body.chat_id,
       user_id: me.id,
@@ -862,6 +959,7 @@
   async function apiForward(body, me) {
     var id = Number(body.id);
     var cid = String(body.chat_id || '');
+    await ensureCanPost(cid, me);
     var src = await sb.from('messages').select(MSG).eq('id', id).maybeSingle();
     if (src.error) schemaHint(src.error);
     if (!src.data || src.data.deleted) fail('Сообщение не найдено');
@@ -1013,6 +1111,12 @@
     if (p === '/api/sync') return apiSync(Number(q.get('after')) || 0, me);
     if (p === '/api/chats') return { chats: await loadChats() };
     if (p === '/api/users') return apiUsers(q);
+    if (p === '/api/channels') return apiChannels(q);
+    if (p === '/api/chat/members') return apiChatMembers(q, me);
+    if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
+    if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
+    if (p === '/api/chat/leave' && method === 'POST') return apiLeaveChat(json || {});
+    if (p === '/api/chats/join' && method === 'POST') return apiJoin(json || {});
     if (p === '/api/user') return apiUser(q);
     if (p === '/api/chats/dm' && method === 'POST') return apiDm(json || {});
     if (p === '/api/chats/group' && method === 'POST') return apiGroup(json || {});
