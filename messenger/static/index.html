@@ -263,14 +263,15 @@
       <b>Настройки звонков</b>
       <button id="turn-close" class="ghost-btn">Закрыть</button>
     </div>
-    <div class="turn-hint">Для звонков между разными сетями (мобильный интернет, другой Wi-Fi)
-      нужен TURN-сервер. Возьмите его у своего хостера или в бесплатном тарифе
-      облачного провайдера и вставьте данные ниже.</div>
-    <input id="turn-urls" class="modal-input" placeholder="turn:ваш-сервер:3478">
-    <input id="turn-user" class="modal-input" placeholder="Логин (необязательно)">
-    <input id="turn-pass" class="modal-input" placeholder="Пароль (необязательно)">
+    <div class="turn-hint">Нужен для звонков между разными сетями (мобильный интернет, другой Wi-Fi).
+      Вставьте данные TURN-сервера — например, из Cloudflare Realtime TURN.
+      Несколько адресов можно указать через запятую.</div>
+    <input id="turn-urls" class="modal-input" placeholder="turn:turn.cloudflare.com:3478?transport=udp">
+    <input id="turn-user" class="modal-input" placeholder="Логин (username)">
+    <input id="turn-pass" class="modal-input" placeholder="Пароль (credential)">
     <div class="turn-actions">
       <button id="turn-save" class="primary">Сохранить</button>
+      <button id="turn-test" class="ghost-btn">Проверить</button>
       <button id="turn-clear" class="ghost-btn">Убрать</button>
     </div>
     <div id="turn-status" class="turn-status"></div>

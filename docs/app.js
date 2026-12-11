@@ -1593,9 +1593,45 @@ function iceConfig(){
   ];
   const t = getTurnCfg();
   if(t && t.urls){
-    list.push({ urls: t.urls, username: t.username || '', credential: t.credential || '' });
+    // адреса можно вставить через запятую или с новой строки
+    const urls = String(t.urls).split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+    if(urls.length){
+      list.push({ urls: urls, username: t.username || '', credential: t.credential || '' });
+    }
   }
   return { iceServers: list };
+}
+
+async function testTurn(){
+  const status = document.querySelector('#turn-status');
+  if(!status) return;
+  status.textContent = 'Проверяю соединение…';
+  let pc = null;
+  try{
+    const cfg = iceConfig();
+    const types = { host: 0, srflx: 0, prflx: 0, relay: 0 };
+    pc = new RTCPeerConnection({ iceServers: cfg.iceServers });
+    pc.onicecandidate = ev => {
+      if(ev.candidate && ev.candidate.type){
+        types[ev.candidate.type] = (types[ev.candidate.type] || 0) + 1;
+      }
+    };
+    try{ pc.createDataChannel('t'); }catch(e){}
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await waitIce(pc, 6000);
+    if(types.relay > 0){
+      status.textContent = 'TURN работает — relay-кандидатов: ' + types.relay + '. Можно звонить.';
+    } else if(!getTurnCfg()){
+      status.textContent = 'TURN не указан — звонки только в одной сети.';
+    } else {
+      status.textContent = 'TURN не отвечает. Проверьте адрес, логин и пароль.';
+    }
+  }catch(e){
+    status.textContent = 'Не удалось проверить: ' + ((e && e.message) || 'ошибка');
+  } finally {
+    if(pc){ try{ pc.close(); }catch(e){} }
+  }
 }
 
 async function initMediaAndPeer(){
@@ -1881,6 +1917,7 @@ document.querySelector('#turn-clear').addEventListener('click', () => {
   document.querySelector('#turn-pass').value = '';
   document.querySelector('#turn-status').textContent = 'TURN убран.';
 });
+document.querySelector('#turn-test').addEventListener('click', testTurn);
 
 // ---------------- установка как приложение ----------------
 
