@@ -1090,31 +1090,79 @@ $('#rec-flip').addEventListener('click', flipCamera);
 
 async function flipCamera(){
   if(!rec || !rec.stream){
-    // до начала записи просто меняем выбранную камеру
     recFacing = recFacing === 'user' ? 'environment' : 'user';
     toast(recFacing === 'user' ? 'Фронтальная камера' : 'Задняя камера');
     return;
   }
-  const next = rec.facing === 'user' ? 'environment' : 'user';
+  const btn = $('#rec-flip');
+  if(btn) btn.disabled = true;
+
+  const prevFacing = rec.facing;
+  const next = prevFacing === 'user' ? 'environment' : 'user';
+  const oldTrack = rec.stream.getVideoTracks()[0];
+
+  // выбираем следующую камеру по deviceId — в Android WebView это надёжнее, чем facingMode
+  let constraints = { video: { width: 480, height: 480, facingMode: { ideal: next } }, audio: false };
   try{
-    const fresh = await navigator.mediaDevices.getUserMedia({
-      video: { width: 480, height: 480, facingMode: next },
-      audio: false
-    });
-    const freshTrack = fresh.getVideoTracks()[0];
-    const oldTrack = rec.stream.getVideoTracks()[0];
-    if(oldTrack){ try{ rec.stream.removeTrack(oldTrack); }catch(e){} }
-    rec.stream.addTrack(freshTrack);
-    if(oldTrack){ try{ oldTrack.stop(); }catch(e){} }
-    rec.facing = next;
-    recFacing = next;
-    const v = $('#rec-video');
-    v.srcObject = rec.stream;
-    try{ await v.play(); }catch(e){}
-    toast(next === 'user' ? 'Фронтальная камера' : 'Задняя камера');
-  }catch(e){
-    toast('Не удалось переключить камеру');
+    const devs = (await navigator.mediaDevices.enumerateDevices())
+      .filter(d => d.kind === 'videoinput' && d.deviceId);
+    if(devs.length >= 2){
+      const curId = oldTrack && oldTrack.getSettings ? oldTrack.getSettings().deviceId : '';
+      let idx = devs.findIndex(d => d.deviceId === curId);
+      if(idx < 0) idx = next === 'user' ? 0 : devs.length - 1;
+      const dev = devs[(idx + 1) % devs.length];
+      constraints = { video: { deviceId: { exact: dev.deviceId }, width: 480, height: 480 }, audio: false };
+    }
+  }catch(e){}
+
+  // на Android вторая камера не откроется, пока занята первая: сначала освобождаем
+  if(oldTrack){
+    try{ rec.stream.removeTrack(oldTrack); }catch(e){}
+    try{ oldTrack.stop(); }catch(e){}
   }
+  await new Promise(r => setTimeout(r, 220));
+
+  let fresh = null, lastErr = null;
+  for(let attempt = 0; attempt < 3 && !fresh; attempt++){
+    try{
+      fresh = await navigator.mediaDevices.getUserMedia(constraints);
+    }catch(e){
+      lastErr = e;
+      // если камеру не отдали — пробуем по facingMode
+      if(attempt === 1){
+        constraints = { video: { width: 480, height: 480, facingMode: next }, audio: false };
+      }
+      await new Promise(r => setTimeout(r, 300));
+    }
+  }
+
+  if(!fresh){
+    // не получилось — возвращаем прежнюю камеру, чтобы запись не оборвалась
+    try{
+      const back = await navigator.mediaDevices.getUserMedia({
+        video: { width: 480, height: 480, facingMode: { ideal: prevFacing } }, audio: false
+      });
+      rec.stream.addTrack(back.getVideoTracks()[0]);
+      const v0 = $('#rec-video');
+      v0.srcObject = rec.stream;
+      try{ await v0.play(); }catch(e){}
+    }catch(e){}
+    if(btn) btn.disabled = false;
+    const name = (lastErr && lastErr.name) || '';
+    toast(name === 'NotReadableError'
+      ? 'Камера занята другим приложением'
+      : 'Не удалось переключить камеру');
+    return;
+  }
+
+  rec.stream.addTrack(fresh.getVideoTracks()[0]);
+  rec.facing = next;
+  recFacing = next;
+  const v = $('#rec-video');
+  v.srcObject = rec.stream;
+  try{ await v.play(); }catch(e){}
+  if(btn) btn.disabled = false;
+  toast(next === 'user' ? 'Фронтальная камера' : 'Задняя камера');
 }
 
 $('#btn-record').addEventListener('click', () => {
