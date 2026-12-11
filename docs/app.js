@@ -70,7 +70,9 @@ const THEME_KEY = 'volna.theme';
 const AVATARS = ['🦊', '🐼', '🦉', '🐸', '🐳', '🌵', '🚀', '🎧',
                  '🍀', '🐙', '🦄', '🐺', '🍉', '⚡', '🌙', '🔥'];
 
-function applyTheme(t){
+let themeWiping = false;
+
+function applyThemeNow(t){
   document.documentElement.dataset.theme = t;
   try { localStorage.setItem(THEME_KEY, t); } catch(e){}
   const btn = $('#btn-theme');
@@ -81,16 +83,39 @@ function applyTheme(t){
   const meta = document.querySelector('meta[name="theme-color"]');
   if(meta) meta.setAttribute('content', t === 'light' ? '#ffffff' : '#17212b');
 }
+
+// смена темы «заливкой» сверху вниз
+function applyTheme(t, animate){
+  const cur = document.documentElement.dataset.theme;
+  if(animate && cur && cur !== t && !themeWiping){
+    themeWiping = true;
+    const cover = document.createElement('div');
+    cover.className = 'theme-wipe';
+    cover.style.background = t === 'light' ? '#ffffff' : '#17212b';
+    document.body.appendChild(cover);
+    void cover.offsetWidth;
+    cover.classList.add('run');
+    setTimeout(() => {
+      applyThemeNow(t);
+      cover.classList.add('out');
+      setTimeout(() => { themeWiping = false; }, 300);
+      setTimeout(() => { try{ cover.remove(); }catch(e){} }, 420);
+    }, 430);
+    return;
+  }
+  applyThemeNow(t);
+}
+
 let theme = 'dark';
 try { theme = localStorage.getItem(THEME_KEY) || 'dark'; } catch(e){}
 applyTheme(theme);
 
 $('#btn-theme').addEventListener('click', () => {
-  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true);
 });
 $('#theme-switch').addEventListener('click', e => {
   const b = e.target.closest('[data-theme-set]');
-  if(b) applyTheme(b.dataset.themeSet);
+  if(b) applyTheme(b.dataset.themeSet, true);
 });
 function fmtClock(ts){
   const d = new Date(ts);
@@ -132,6 +157,7 @@ function previewText(m){
   const pre = own ? 'Вы: ' : '';
   if(m.deleted) return pre + 'Сообщение удалено';
   if(m.kind === 'video_note') return pre + '🎬 Кружок';
+  if(isVoice(m)) return pre + '🎤 Голосовое сообщение';
   if(m.kind === 'photo') return pre + '📷 Фото';
   if(m.kind === 'file') return pre + '📎 Файл';
   if(!m.text) return pre + 'Вложение';
@@ -219,7 +245,6 @@ function enterApp(){
   applyMe();
   hideSplash();
   syncLoop();
-  setupCallTransport();
   startBackground();
   setInterval(refreshCurrentChat, 10000);
 }
@@ -391,6 +416,11 @@ function buildMessage(m, prevMsg){
   } else if(m.kind === 'video_note'){
     bubble.className = 'bubble media note-bubble';
     bubble.append(noteEl(m));
+  } else if(isVoice(m)){
+    bubble.className = 'bubble media voice-bubble';
+    if(fwd) bubble.append(fwd);
+    bubble.append(voiceEl(m));
+    bubble.append(stamp(m, own));
   } else if(m.kind === 'photo'){
     bubble.className = 'bubble media';
     if(fwd) bubble.append(fwd);
@@ -538,8 +568,80 @@ function noteEl(m){
   return wrap;
 }
 
-function scrollBottom(){
-  const el = $('#messages');
+function isVoice(m){
+  return !!m && (m.kind === 'voice' || (m.kind === 'file' && m.text === 'voice'));
+}
+
+function voiceEl(m){
+  const wrap = document.createElement('div');
+  wrap.className = 'voice';
+
+  const btn = document.createElement('button');
+  btn.className = 'voice-play';
+  btn.type = 'button';
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+
+  const mid = document.createElement('div');
+  mid.className = 'voice-mid';
+  const bar = document.createElement('div');
+  bar.className = 'voice-bar';
+  const fill = document.createElement('div');
+  fill.className = 'voice-fill';
+  bar.append(fill);
+  const dur = document.createElement('div');
+  dur.className = 'voice-dur';
+  dur.textContent = fmtDur(m.duration || 0);
+  mid.append(bar, dur);
+
+  const audio = document.createElement('audio');
+  audio.preload = 'metadata';
+  audio.src = m.media;
+
+  wrap.append(btn, mid, audio);
+  audio.style.display = 'none';
+
+  const setPlay = on => {
+    btn.innerHTML = on
+      ? '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+    wrap.classList.toggle('playing', on);
+  };
+
+  btn.addEventListener('click', async e => {
+    e.stopPropagation();
+    document.querySelectorAll('.voice audio').forEach(o => { if(o !== audio) o.pause(); });
+    if(audio.paused){
+      try{ await audio.play(); }catch(err){ toast('Не удалось воспроизвести'); }
+    } else {
+      audio.pause();
+    }
+  });
+
+  audio.addEventListener('play', () => setPlay(true));
+  audio.addEventListener('pause', () => setPlay(false));
+  const tick = () => {
+    const d = audio.duration || m.duration || 1;
+    const p = Math.min(1, (audio.currentTime || 0) / d);
+    fill.style.width = (p * 100) + '%';
+    dur.textContent = fmtDur(audio.currentTime ? Math.round(audio.currentTime) : (m.duration || 0));
+  };
+  audio.addEventListener('timeupdate', tick);
+  audio.addEventListener('loadedmetadata', tick);
+  audio.addEventListener('ended', () => { setPlay(false); fill.style.width = '0%'; dur.textContent = fmtDur(m.duration || 0); });
+
+  bar.addEventListener('click', e => {
+    e.stopPropagation();
+    const d = audio.duration || m.duration || 0;
+    if(!d) return;
+    const r = bar.getBoundingClientRect();
+    const pos = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    try{ audio.currentTime = pos * d; tick(); }catch(err){}
+  });
+
+  return wrap;
+}
+
+function scrollBottom(){  const el = $('#messages');
   el.scrollTop = el.scrollHeight;
 }
 function nearBottom(){
@@ -625,6 +727,7 @@ function notifyFresh(list){
         const chatTitle = (chats.find(c => String(c.id) === String(last.chat_id)) || {}).title || 'Волна';
         let text = '';
         if(last.kind === 'text') text = last.text || '';
+        else if(isVoice(last)) text = '🎤 Голосовое сообщение';
         else if(last.kind === 'photo') text = '📷 Фото';
         else if(last.kind === 'video_note') text = '🎬 Видеосообщение';
         else text = '📎 Вложение';
@@ -968,6 +1071,92 @@ async function startRecording(){
 
 $('#rec-cancel').addEventListener('click', () => { if(rec){ rec.cancel(); rec.cleanup(); } });
 $('#rec-stop').addEventListener('click', () => { if(rec){ rec.stop(); rec.cleanup(); } });
+
+// ---------------- запись голосового сообщения ----------------
+
+let voiceRec = null;
+
+$('#btn-voice-msg').addEventListener('click', () => {
+  if(voiceRec) stopVoice();
+  else startVoice();
+});
+
+async function startVoice(){
+  if(!current){ toast('Откройте чат'); return; }
+  if(!isSecure){ toast('Запись звука доступна по HTTPS'); return; }
+  if(typeof MediaRecorder === 'undefined'){ toast('Браузер не умеет записывать звук'); return; }
+  let stream;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+      video: false
+    });
+  }catch(e){ toast('Нет доступа к микрофону'); return; }
+
+  const mimeCands = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  const mime = mimeCands.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  let mr;
+  try{
+    mr = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined);
+  }catch(e){
+    stream.getTracks().forEach(t => t.stop());
+    toast('Запись недоступна в этом браузере');
+    return;
+  }
+
+  const chunks = [];
+  const t0 = performance.now();
+  let cancelled = false;
+  let tm = null;
+
+  mr.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    if(tm){ clearInterval(tm); tm = null; }
+    document.querySelector('#voice-rec').classList.add('hidden');
+    if(cancelled){ voiceRec = null; return; }
+    const dur = (performance.now() - t0) / 1000;
+    if(dur < 0.7){ voiceRec = null; toast('Слишком короткая запись'); return; }
+    const type = (mr.mimeType || 'audio/webm').split(';')[0];
+    const blob = new Blob(chunks, { type });
+    const ext = type.includes('ogg') ? '.ogg' : type.includes('mp4') ? '.m4a' : '.webm';
+    try{
+      await uploadFile(new File([blob], 'voice' + ext, { type }), 'voice', dur.toFixed(1));
+    }catch(e){ toast(e.message); }
+    voiceRec = null;
+  };
+
+  mr.start(250);
+  document.querySelector('#voice-timer').textContent = '0:00';
+  document.querySelector('#voice-rec').classList.remove('hidden');
+  voiceRec = {
+    stop: () => { try{ mr.stop(); }catch(e){} },
+    cancel: () => { cancelled = true; try{ mr.stop(); }catch(e){} },
+    cleanup: () => { if(tm){ clearInterval(tm); tm = null; } }
+  };
+
+  tm = setInterval(() => {
+    const d = (performance.now() - t0) / 1000;
+    document.querySelector('#voice-timer').textContent = fmtDur(d);
+    if(d >= 300 && voiceRec) voiceRec.stop();
+  }, 200);
+}
+
+function stopVoice(){
+  if(!voiceRec) return;
+  const r = voiceRec;
+  r.stop();
+  r.cleanup();
+}
+
+$('#voice-cancel').addEventListener('click', () => {
+  if(!voiceRec) return;
+  const r = voiceRec;
+  voiceRec = null;
+  r.cancel();
+  r.cleanup();
+});
+$('#voice-send').addEventListener('click', stopVoice);
 
 // ---------------- профиль и настройки ----------------
 
@@ -1359,663 +1548,6 @@ $('#btn-back').addEventListener('click', () => {
 $('#search').addEventListener('input', renderChats);
 window.addEventListener('resize', () => { if(current) toggleChatUI(true); });
 document.title = 'Волна';
-
-// ---------------- звонки ----------------
-
-let call = null;              // активный звонок
-let callPollTimer = null;
-let callPollAfter = 0;
-let callRingTimer = null;
-
-function callChan(uid){ return 'call-' + String(uid); }
-
-function isCloud(){
-  return !!(window.VOLNA_CLOUD && window.VOLNA_CLOUD.url);
-}
-
-function callTransportSend(to, payload){
-  if(isCloud()){
-    const sb = window.__volnaCloud;
-    if(!sb) return Promise.reject(new Error('Нет соединения'));
-    return sb.channel(callChan(to)).send({
-      type: 'broadcast',
-      event: 'call',
-      payload: Object.assign({}, payload, { from: me.id })
-    });
-  }
-  return api('/api/call/send', { method: 'POST', body: { to, payload } });
-}
-
-function handleCallPayload(payload){
-  if(!me || !payload || payload.from === me.id) return;
-  if(payload.type === 'offer'){
-    if(call && call.state === 'active'){
-      callTransportSend(payload.from, { type: 'decline' }).catch(() => {});
-      return;
-    }
-    call = {
-      peer: payload.from, peerName: payload.name || 'Собеседник',
-      peerAvatar: payload.avatar || '', peerColor: payload.color || '#5288c1',
-      peerUrl: payload.avatar_url || '',
-      direction: 'in', state: 'ringing', pc: null, stream: null,
-      mute: false, speaker: false, startTs: 0,
-      pendingOffer: payload.sdp || null
-    };
-    setAvatar($('#call-avatar'), call.peerColor, call.peerName, call.peerAvatar, call.peerUrl);
-    $('#call-name').textContent = call.peerName;
-    $('#call-state').textContent = 'Входящий звонок…';
-    $('#call-timer').textContent = '';
-    $('#call-mute').classList.remove('muted');
-    $('#call-screen').classList.remove('hidden');
-    $('#call-screen').classList.add('ringing');
-    showIncomingActions(true);
-    startRingTone(true);
-    nativeNotifyCall(call.peerName, 'Входящий звонок');
-    vibrate([0, 400, 300, 400]);
-    return;
-  }
-  if(!call) return;
-  if(payload.type === 'answer'){
-    if(call.direction !== 'out' || call.state !== 'ringing') return;
-    call.state = 'connecting';
-    $('#call-state').textContent = 'Соединяемся…';
-    stopRingTone();
-    if(call.pc && payload.sdp){
-      call.pc.setRemoteDescription(payload.sdp)
-        .then(() => {
-          flushIceBuffer(call);
-          armConnectTimeout();
-        })
-        .catch(err => endCall('Ошибка соединения'));
-    }
-    return;
-  }
-  if(payload.type === 'ice'){
-    if(call && payload.candidate){
-      if(call.pc && call.pc.remoteDescription && call.pc.remoteDescription.type){
-        call.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
-      } else {
-        call.iceBuffer = call.iceBuffer || [];
-        call.iceBuffer.push(payload.candidate);
-      }
-    }
-    return;
-  }
-  if(payload.type === 'decline'){
-    if(call.direction === 'out' && call.state === 'ringing'){
-      endCall('Отклонено');
-    }
-    return;
-  }
-  if(payload.type === 'cancel'){
-    if(call.direction === 'in' && call.state === 'ringing'){
-      endCall('Пропущенный звонок');
-    }
-    return;
-  }
-  if(payload.type === 'hangup'){
-    endCall('Звонок завершён');
-  }
-}
-
-function setupCallTransport(){
-  if(isCloud()){
-    const sb = window.__volnaCloud;
-    if(!sb) return;
-    sb.channel(callChan(me.id))
-      .on('broadcast', { event: 'call' }, msg => { handleCallPayload(msg.payload || {}); })
-      .subscribe();
-    return;
-  }
-  callPollTimer = setInterval(async () => {
-    if(!me) return;
-    try{
-      const d = await api('/api/call/poll?after=' + callPollAfter);
-      callPollAfter = d.after || 0;
-      if(d.events) d.events.forEach(e => handleCallPayload(e));
-    }catch(e){}
-  }, 700);
-}
-
-async function startCall(){
-  if(!current || current.type !== 'dm'){ toast('Звонок доступен в личном чате'); return; }
-  if(call){ toast('Уже есть звонок'); return; }
-  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-    toast('Звонки не поддерживаются этим устройством');
-    return;
-  }
-  call = {
-    peer: current.peer_id || current.id, peerName: current.title,
-    peerAvatar: current.avatar || '', peerColor: current.color || '#5288c1',
-    peerUrl: current.avatar_url || '',
-    direction: 'out', state: 'ringing', pc: null, stream: null,
-    mute: false, speaker: false, startTs: 0
-  };
-  setAvatar($('#call-avatar'), call.peerColor, call.peerName, call.peerAvatar, call.peerUrl);
-  $('#call-name').textContent = call.peerName;
-  $('#call-state').textContent = 'Вызываем…';
-  $('#call-timer').textContent = '';
-  $('#call-mute').classList.remove('muted');
-  $('#call-screen').classList.remove('hidden');
-  $('#call-screen').classList.add('ringing');
-  startRingTone(false);
-
-  try{
-    await initMediaAndPeer();
-    nativeCallAudio(true);
-    const offer = await call.pc.createOffer();
-    await call.pc.setLocalDescription(offer);
-    // ждём сбор кандидатов и отправляем их прямо в SDP:
-    // так соединение не зависит от доставки отдельных ICE-сообщений
-    await waitIce(call.pc, 3500);
-    const full = call.pc.localDescription || offer;
-    await callTransportSend(call.peer, {
-      type: 'offer',
-      sdp: full,
-      name: me.name, avatar: me.avatar || '', color: me.color, avatar_url: me.avatar_url || ''
-    });
-    call.connectTimer = setTimeout(() => {
-      if(call && call.state === 'ringing') endCall('Нет ответа');
-    }, 45000);
-  }catch(err){
-    console.warn('call start failed', err);
-    endCall(call && call.direction === 'in' ? 'Не удалось принять звонок' : 'Не удалось начать: нужен микрофон');
-  }
-}
-
-function connectFailText(){
-  if(getTurnCfg()){
-    return 'Не удалось соединиться — проверьте интернет и настройки TURN';
-  }
-  const c = call && call.cands;
-  let extra = '';
-  if(c){
-    const parts = [];
-    if(c.host4) parts.push('IPv4');
-    if(c.host6) parts.push('IPv6');
-    if(c.srflx4 || c.srflx6) parts.push('STUN');
-    if(parts.length) extra = ' Найдено: ' + parts.join(', ') + '.';
-  }
-  return 'Не удалось соединиться.' + extra + ' Нужна общая сеть или IPv6 у обоих.';
-}
-
-async function checkNet(){
-  const status = document.querySelector('#turn-status');
-  if(!status) return;
-  status.textContent = 'Проверяю сеть…';
-  let pc = null;
-  const res = { host4: 0, host6: 0, srflx4: 0, srflx6: 0, relay: 0 };
-  try{
-    pc = new RTCPeerConnection(iceConfig());
-    pc.onicecandidate = e => {
-      if(!e.candidate) return;
-      const i = candInfo(e.candidate);
-      if(!i) return;
-      if(i.type === 'relay') res.relay++;
-      else if(i.type === 'srflx') res[i.v6 ? 'srflx6' : 'srflx4']++;
-      else res[i.v6 ? 'host6' : 'host4']++;
-    };
-    try{ pc.createDataChannel('n'); }catch(e){}
-    const o = await pc.createOffer();
-    await pc.setLocalDescription(o);
-    await waitIce(pc, 5000);
-    const v6 = res.host6 > 0 || res.srflx6 > 0;
-    const parts = [];
-    if(res.host4) parts.push('локальный IPv4');
-    if(res.host6) parts.push('IPv6');
-    if(res.srflx4) parts.push('внешний IP (STUN)');
-    if(res.srflx6) parts.push('внешний IPv6 (STUN)');
-    if(res.relay) parts.push('TURN');
-    status.textContent = (parts.length ? 'Найдено: ' + parts.join(', ') + '. ' : 'Кандидатов нет. ')
-      + (v6 ? 'IPv6 есть — звонки могут идти напрямую.' : 'IPv6 нет — напрямую только в одной Wi-Fi.');
-  }catch(e){
-    status.textContent = 'Не удалось проверить: ' + ((e && e.message) || 'ошибка');
-  } finally {
-    if(pc){ try{ pc.close(); }catch(e){} }
-  }
-}
-
-function waitIce(pc, ms){
-  return new Promise(resolve => {
-    if(!pc || pc.iceGatheringState === 'complete') return resolve();
-    let done = false;
-    const finish = () => {
-      if(done) return;
-      done = true;
-      try{ pc.removeEventListener('icegatheringstatechange', onChange); }catch(e){}
-      clearTimeout(timer);
-      resolve();
-    };
-    const onChange = () => {
-      if(pc.iceGatheringState === 'complete') finish();
-    };
-    pc.addEventListener('icegatheringstatechange', onChange);
-    const timer = setTimeout(finish, ms || 3500);
-  });
-}
-
-function micErrorText(err){
-  const n = (err && err.name) || '';
-  if(n === 'NotAllowedError' || n === 'SecurityError'){
-    return 'Микрофон запрещён — разрешите доступ в настройках сайта. Пока вы только слышите.';
-  }
-  if(n === 'NotFoundError' || n === 'OverconstrainedError'){
-    return 'Микрофон не найден — вы будете только слышать собеседника.';
-  }
-  return 'Микрофон недоступен — вы будете только слышать собеседника.';
-}
-
-function flushIceBuffer(c){  if(!c || !c.pc || !c.iceBuffer) return;
-  const buf = c.iceBuffer;
-  c.iceBuffer = [];
-  (buf || []).forEach(cand => {
-    try{ c.pc.addIceCandidate(new RTCIceCandidate(cand)); }catch(e){}
-  });
-}
-
-const TURN_KEY = 'volna.turn.v1';
-
-function getTurnCfg(){
-  try{
-    const t = JSON.parse(localStorage.getItem(TURN_KEY) || 'null');
-    if(t && t.urls) return t;
-  }catch(e){}
-  return null;
-}
-
-function setTurnCfg(cfg){
-  try{
-    if(cfg && cfg.urls) localStorage.setItem(TURN_KEY, JSON.stringify(cfg));
-    else localStorage.removeItem(TURN_KEY);
-  }catch(e){}
-}
-
-function iceConfig(){
-  const list = [
-    // STUN бесплатный и без регистрации. IPv6 отдаётся автоматически,
-    // если он есть у сети — тогда соединение идёт напрямую.
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-    { urls: 'stun:stun.cloudflare.com:3478' },
-    { urls: 'stun:stun.nextcloud.com:443' }
-  ];
-  const t = getTurnCfg();
-  if(t && t.urls){
-    const urls = String(t.urls).split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
-    if(urls.length){
-      list.push({ urls: urls, username: t.username || '', credential: t.credential || '' });
-    }
-  }
-  return { iceServers: list };
-}
-
-function candInfo(c){
-  if(!c) return null;
-  const type = c.type || '';
-  const addr = (c.address || c.ip || '');
-  const v6 = addr.indexOf(':') >= 0;
-  return { type: type, v6: v6, proto: c.protocol || '' };
-}
-
-async function testTurn(){
-  const status = document.querySelector('#turn-status');
-  if(!status) return;
-  status.textContent = 'Проверяю соединение…';
-  let pc = null;
-  try{
-    const cfg = iceConfig();
-    const types = { host: 0, srflx: 0, prflx: 0, relay: 0 };
-    pc = new RTCPeerConnection({ iceServers: cfg.iceServers });
-    pc.onicecandidate = ev => {
-      if(ev.candidate && ev.candidate.type){
-        types[ev.candidate.type] = (types[ev.candidate.type] || 0) + 1;
-      }
-    };
-    try{ pc.createDataChannel('t'); }catch(e){}
-    const offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    await waitIce(pc, 6000);
-    if(types.relay > 0){
-      status.textContent = 'TURN работает — relay-кандидатов: ' + types.relay + '. Можно звонить.';
-    } else if(!getTurnCfg()){
-      status.textContent = 'TURN не указан — звонки только в одной сети.';
-    } else {
-      status.textContent = 'TURN не отвечает. Проверьте адрес, логин и пароль.';
-    }
-  }catch(e){
-    status.textContent = 'Не удалось проверить: ' + ((e && e.message) || 'ошибка');
-  } finally {
-    if(pc){ try{ pc.close(); }catch(e){} }
-  }
-}
-
-async function initMediaAndPeer(){
-  const cfg = iceConfig();
-  call.iceBuffer = [];
-
-  let stream = null;
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: false
-    });
-  }catch(err){
-    // На приёме звонка микрофон не обязателен: можно просто слушать.
-    if(!call || call.direction !== 'in') throw err;
-    call.noMic = true;
-    toast(micErrorText(err));
-  }
-  call.stream = stream;
-
-  call.pc = new RTCPeerConnection(cfg);
-  if(stream) stream.getTracks().forEach(t => call.pc.addTrack(t, stream));
-
-  call.pc.ontrack = ev => {
-    const el = document.createElement('audio');
-    el.id = 'call-audio';
-    el.srcObject = ev.streams[0];
-    el.autoplay = true;
-    el.muted = false;
-    el.volume = 1;
-    el.setAttribute('playsinline', '');
-    el.style.display = 'none';
-    document.body.appendChild(el);
-    call.remoteAudio = el;
-    const tryPlay = () => { try { el.play().catch(() => {}); } catch(e){} };
-    tryPlay();
-    setTimeout(tryPlay, 500);
-    setTimeout(tryPlay, 1500);
-  };
-
-  call.pc.onicecandidate = ev => {
-    if(ev.candidate){
-      const info = candInfo(ev.candidate);
-      if(info){
-        call.cands = call.cands || { host4: 0, host6: 0, srflx4: 0, srflx6: 0, relay: 0 };
-        if(info.type === 'relay') call.cands.relay++;
-        else if(info.type === 'srflx') call.cands[info.v6 ? 'srflx6' : 'srflx4']++;
-        else call.cands[info.v6 ? 'host6' : 'host4']++;
-      }
-    }
-    if(ev.candidate && call && call.peer){
-      callTransportSend(call.peer, { type: 'ice', candidate: ev.candidate.toJSON() }).catch(() => {});
-    }
-  };
-
-  call.pc.oniceconnectionstatechange = () => {
-    if(!call || !call.pc) return;
-    const st = call.pc.iceConnectionState;
-    if(st === 'connected' || st === 'completed'){
-      markConnected();
-    } else if(st === 'failed'){
-      endCall(connectFailText());
-    } else if(st === 'disconnected'){
-      clearTimeout(call.dcTimer);
-      call.dcTimer = setTimeout(() => {
-        if(call && call.state === 'active' && call.pc && call.pc.iceConnectionState === 'disconnected'){
-          endCall('Связь потеряна');
-        }
-      }, 7000);
-    }
-  };
-
-  call.pc.onconnectionstatechange = () => {
-    if(!call || !call.pc) return;
-    const st = call.pc.connectionState;
-    if(st === 'connected') markConnected();
-    else if(st === 'failed') endCall(connectFailText());
-  };
-}
-
-async function acceptCall(){
-  if(!call || call.direction !== 'in' || call.state !== 'ringing') return;
-  call.state = 'connecting';
-  $('#call-screen').classList.remove('ringing');
-  $('#call-state').textContent = 'Соединяемся…';
-  stopRingTone();
-  showIncomingActions(false);
-  nativeCallAudio(true);
-  try{
-    await initMediaAndPeer();
-    if(call.pc && call.pendingOffer){
-      await call.pc.setRemoteDescription(call.pendingOffer);
-      call.pendingOffer = null;
-      flushIceBuffer(call);
-    }
-    const answer = await call.pc.createAnswer();
-    await call.pc.setLocalDescription(answer);
-    await waitIce(call.pc, 3500);
-    const fullAnswer = call.pc.localDescription || answer;
-    await callTransportSend(call.peer, { type: 'answer', sdp: fullAnswer });
-    armConnectTimeout();
-  }catch(err){
-    console.warn('call accept failed', err);
-    endCall('Не удалось принять звонок');
-  }
-}
-
-function armConnectTimeout(){
-  clearTimeout(call.connectTimer);
-  call.connectTimer = setTimeout(() => {
-    if(call && call.state === 'connecting'){
-      endCall(connectFailText());
-    }
-  }, 32000);
-}
-
-function resumeRemoteAudio(){
-  if(!call || !call.remoteAudio) return;
-  const el = call.remoteAudio;
-  try{ el.muted = false; }catch(e){}
-  try{
-    const pr = el.play();
-    if(pr && pr.catch) pr.catch(() => {});
-  }catch(e){}
-}
-
-function markConnected(){
-  if(!call || call.state === 'active') return;
-  clearTimeout(call.connectTimer);
-  call.state = 'active';
-  call.startTs = Date.now();
-  const base = call.noMic ? 'Соединено · без микрофона' : 'Соединено';
-  $('#call-state').textContent = base;
-  describeTransport(call.pc).then(desc => {
-    if(desc && call && call.state === 'active'){
-      $('#call-state').textContent = base + ' · ' + desc;
-    }
-  });
-  $('#call-screen').classList.remove('ringing');
-  stopRingTone();
-  nativeCallAudio(true);
-  resumeRemoteAudio();
-  setTimeout(resumeRemoteAudio, 700);
-  callTick();
-}
-
-// как именно соединились: напрямую (IPv4/IPv6) или через TURN
-async function describeTransport(pc){
-  try{
-    const stats = await pc.getStats();
-    let pairId = null, pair = null;
-    stats.forEach(r => {
-      if(r.type === 'transport' && r.selectedCandidatePairId) pairId = r.selectedCandidatePairId;
-    });
-    if(pairId) pair = stats.get(pairId);
-    if(!pair){
-      stats.forEach(r => {
-        if(r.type === 'candidate-pair' && (r.selected || r.nominated)){
-          if(!pair || (r.state === 'succeeded' && pair.state !== 'succeeded')) pair = r;
-        }
-      });
-    }
-    if(!pair) return '';
-    const local = stats.get(pair.localCandidateId) || {};
-    const remote = stats.get(pair.remoteCandidateId) || {};
-    const kind = (local.candidateType || remote.candidateType || '');
-    const v6 = String(local.address || local.ip || '').indexOf(':') >= 0;
-    let how = 'P2P';
-    if(kind === 'relay' || (remote.candidateType === 'relay')) how = 'через TURN';
-    return how + (v6 ? ' · IPv6' : ' · IPv4');
-  }catch(e){ return ''; }
-}
-
-function toggleMute(){
-  if(!call) return;
-  call.mute = !call.mute;
-  $('#call-mute').classList.toggle('muted', call.mute);
-  if(call.stream) call.stream.getAudioTracks().forEach(t => { t.enabled = !call.mute; });
-}
-
-function toggleSpeaker(){
-  if(!call) return;
-  call.speaker = !call.speaker;
-  $('#call-speaker').classList.toggle('muted', call.speaker);
-  try{
-    const n = window.__volnaNotify;
-    if(n && n.setSpeaker) n.setSpeaker(call.speaker);
-  }catch(e){}
-  if(call.remoteAudio){
-    call.remoteAudio.muted = false;
-    try{ call.remoteAudio.setSinkId(call.speaker ? 'speaker' : 'default'); }catch(e){}
-    try{ call.remoteAudio.play().catch(() => {}); }catch(e){}
-  }
-}
-
-function callTick(){
-  if(!call || call.state !== 'active') return;
-  const s = Math.floor((Date.now() - call.startTs) / 1000);
-  $('#call-timer').textContent = fmtDur(s);
-  call.tickTimer = setTimeout(callTick, 1000);
-}
-
-function endCall(reason, notify = true){
-  if(!call) return;
-  stopRingTone();
-  clearTimeout(call.tickTimer);
-  clearTimeout(call.connectTimer);
-  clearTimeout(call.dcTimer);
-  if(call.pc){ try{ call.pc.close(); }catch(e){} }
-  if(call.stream){ call.stream.getTracks().forEach(t => t.stop()); }
-  if(call.remoteAudio){ try{ call.remoteAudio.remove(); }catch(e){} }
-  nativeCallAudio(false);
-
-  const wasActive = call.state === 'active';
-  const peer = call.peer;
-  if(notify){
-    if(wasActive) callTransportSend(peer, { type: 'hangup' }).catch(() => {});
-    else if(call.direction === 'in') callTransportSend(peer, { type: 'decline' }).catch(() => {});
-    else callTransportSend(peer, { type: 'cancel' }).catch(() => {});
-  }
-
-  call = null;
-  $('#call-screen').classList.add('hidden');
-  $('#call-screen').classList.remove('ringing');
-  showIncomingActions(false);
-  if(reason) toast(reason);
-  nativeNotifyClear();
-}
-
-function startRingTone(incoming){
-  stopRingTone();
-  try{
-    const ctx = window._actx || (window._actx = new (window.AudioContext || window.webkitAudioContext)());
-    if(ctx.state === 'suspended') ctx.resume();
-    const freq = incoming ? 880 : 620;
-    const play = () => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine';
-      o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.03);
-      g.gain.setValueAtTime(0.18, ctx.currentTime + 0.9);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.0);
-      o.connect(g); g.connect(ctx.destination);
-      o.start();
-      o.stop(ctx.currentTime + 1.0);
-    };
-    const ring = () => { if(call) play(); };
-    callRingTimer = setInterval(ring, 1500);
-    ring();
-  }catch(e){}
-}
-function stopRingTone(){
-  if(callRingTimer){ clearInterval(callRingTimer); callRingTimer = null; }
-}
-
-function nativeNotifyCall(name, body){
-  try{
-    const n = window.__volnaNotify;
-    if(n && n.notifyCall) n.notifyCall(name, body);
-  }catch(e){}
-}
-function nativeCallAudio(on){
-  try{
-    const n = window.__volnaNotify;
-    if(n && n.callAudio) n.callAudio(!!on);
-  }catch(e){}
-}
-function nativeNotifyClear(){
-  try{
-    const n = window.__volnaNotify;
-    if(n && n.clearCall) n.clearCall();
-  }catch(e){}
-}
-function vibrate(pattern){
-  try{
-    if(navigator.vibrate) navigator.vibrate(pattern);
-    else{
-      const n = window.__volnaNotify;
-      if(n && n.vibrate) n.vibrate(pattern.join(','));
-    }
-  }catch(e){}
-}
-
-$('#btn-voice').addEventListener('click', startCall);
-$('#call-end').addEventListener('click', () => endCall(''));
-function showIncomingActions(show){
-  $('#call-incoming').classList.toggle('hidden', !show);
-}
-$('#call-answer').addEventListener('click', acceptCall);
-$('#call-screen').addEventListener('click', () => { if(call) resumeRemoteAudio(); });
-
-// ---- настройки TURN для звонков ----
-function openTurnModal(){
-  const t = getTurnCfg();
-  $('#turn-urls').value = t ? t.urls : '';
-  $('#turn-user').value = t ? (t.username || '') : '';
-  $('#turn-pass').value = t ? (t.credential || '') : '';
-  $('#turn-status').textContent = t
-    ? 'Сейчас используется ваш TURN-сервер.'
-    : 'Сейчас только STUN: звонки работают в одной сети.';
-  try{ closeModal('profile'); }catch(e){}
-  document.querySelector('#turn-modal').classList.remove('hidden');
-}
-document.querySelector('#profile-turn').addEventListener('click', openTurnModal);
-document.querySelector('#turn-close').addEventListener('click', () => {
-  document.querySelector('#turn-modal').classList.add('hidden');
-});
-document.querySelector('#turn-save').addEventListener('click', () => {
-  const urls = document.querySelector('#turn-urls').value.trim();
-  const status = document.querySelector('#turn-status');
-  if(!urls){ status.textContent = 'Укажите адрес TURN-сервера, например turn:1.2.3.4:3478'; return; }
-  setTurnCfg({
-    urls: urls,
-    username: document.querySelector('#turn-user').value.trim(),
-    credential: document.querySelector('#turn-pass').value
-  });
-  status.textContent = 'Сохранено. Новые звонки пойдут через этот сервер.';
-});
-document.querySelector('#turn-clear').addEventListener('click', () => {
-  setTurnCfg(null);
-  document.querySelector('#turn-urls').value = '';
-  document.querySelector('#turn-user').value = '';
-  document.querySelector('#turn-pass').value = '';
-  document.querySelector('#turn-status').textContent = 'TURN убран.';
-});
-document.querySelector('#turn-test').addEventListener('click', testTurn);
-document.querySelector('#turn-net').addEventListener('click', checkNet);
 
 // ---------------- установка как приложение ----------------
 

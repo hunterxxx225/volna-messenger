@@ -572,14 +572,27 @@
     }
 
     var pub = sb.storage.from('media').getPublicUrl(path);
-    var msg = await insertAndReturn(cid, {
+    var row = {
       chat_id: cid,
       user_id: me.id,
       kind: kind,
       text: kind === 'file' ? (file.name || null) : null,
       media_url: pub.data.publicUrl,
       duration: duration
-    });
+    };
+    var msg;
+    try {
+      msg = await insertAndReturn(cid, row);
+    } catch (e) {
+      // если в базе ещё старое ограничение на kind — сохраняем как файл с пометкой
+      if (kind === 'voice' && /check|constraint|kind/i.test(String(e && e.message))) {
+        row.kind = 'file';
+        row.text = 'voice';
+        msg = await insertAndReturn(cid, row);
+      } else {
+        throw e;
+      }
+    }
     return { message: msg };
   }
 
@@ -839,7 +852,7 @@
 
       // ждём либо realtime-событие (мгновенно), либо таймер 1500 мс
       var evt = await new Promise(function (resolve) {
-        var tm = setTimeout(function () { rtWake = null; resolve(null); }, 1500);
+        var tm = setTimeout(function () { rtWake = null; resolve(null); }, 600);
         rtWake = function (m) { clearTimeout(tm); resolve(m); };
         if (!rtChannel) wakeSync([]);
       });

@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=b962d27f">
+<link rel="stylesheet" href="style.css?v=e53678e3">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='48' fill='%232b5278'/><path d='M25 38h50M25 50h50M25 62h32' stroke='white' stroke-width='7' stroke-linecap='round'/></svg>">
 </head>
 <body>
@@ -96,11 +96,6 @@
           <div id="chat-title"></div>
           <div id="chat-sub" class="muted"></div>
         </div>
-        <div class="chat-actions">
-          <button id="btn-voice" class="round-btn" title="Голосовой звонок">
-            <svg viewBox="0 0 24 24" width="20" height="20"><path d="M6.6 10.8c1.2 2.4 3.2 4.4 5.6 5.6l1.9-1.9c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V19c0 .6-.4 1-1 1-8.3 0-15-6.7-15-15 0-.6.4-1 1-1h2.9c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-1.9 1.9z" fill="currentColor"/></svg>
-          </button>
-        </div>
       </header>
 
       <div id="messages" class="messages"></div>
@@ -114,6 +109,9 @@
         <button id="btn-attach" class="round-btn" title="Вложение">📎</button>
         <input id="file-input" type="file" accept="image/*" hidden>
         <textarea id="input" rows="1" placeholder="Сообщение"></textarea>
+        <button id="btn-voice-msg" class="round-btn" title="Голосовое сообщение">
+          <svg viewBox="0 0 24 24" width="21" height="21"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" fill="currentColor"/></svg>
+        </button>
         <button id="btn-send" class="send-btn" title="Отправить">
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 11.5 21 3l-8.5 18-2.2-7.3L3 11.5z" fill="currentColor"/></svg>
         </button>
@@ -139,7 +137,6 @@
       <div class="profile-actions">
         <button id="profile-write" class="primary small hidden">Написать</button>
         <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
-        <button id="profile-turn" class="ghost-btn">Настройки звонков</button>
         <button id="profile-notif" class="ghost-btn hidden">Включить уведомления</button>
       </div>
     </div>
@@ -256,60 +253,27 @@
   </div>
 </div>
 
-<!-- НАСТРОЙКИ ЗВОНКОВ (TURN) -->
-<div id="turn-modal" class="modal hidden">
-  <div class="modal-card">
-    <div class="modal-head">
-      <b>Настройки звонков</b>
-      <button id="turn-close" class="ghost-btn">Закрыть</button>
+<!-- ЗАПИСЬ ГОЛОСОВОГО -->
+<div id="voice-rec" class="voice-rec hidden">
+  <div class="voice-rec-box">
+    <div class="voice-rec-top">
+      <span class="voice-rec-dot"></span>
+      <span id="voice-timer" class="voice-timer">0:00</span>
     </div>
-    <div class="turn-hint">Нужен для звонков между разными сетями (мобильный интернет, другой Wi-Fi).
-      Бесплатный вариант: ExpressTURN — адрес <b>turn:free.expressturn.com:3478</b>,
-      логин и пароль из личного кабинета. Несколько адресов — через запятую.</div>
-    <input id="turn-urls" class="modal-input" placeholder="turn:free.expressturn.com:3478">
-    <input id="turn-user" class="modal-input" placeholder="Логин (username)">
-    <input id="turn-pass" class="modal-input" placeholder="Пароль (credential)">
-    <div class="turn-actions">
-      <button id="turn-save" class="primary">Сохранить</button>
-      <button id="turn-net" class="ghost-btn">Проверить сеть</button>
-      <button id="turn-test" class="ghost-btn">Проверить TURN</button>
-      <button id="turn-clear" class="ghost-btn">Убрать</button>
-    </div>
-    <div id="turn-status" class="turn-status"></div>
-  </div>
-</div>
-
-<!-- ЗВОНОК --><div id="call-screen" class="call-screen hidden">
-  <div class="call-backdrop">
-    <div class="call-avatar" id="call-avatar"></div>
-    <div class="call-name" id="call-name"></div>
-    <div class="call-state" id="call-state">Вызов…</div>
-    <div class="call-timer" id="call-timer">0:00</div>
-    <div class="call-actions">
-      <button id="call-mute" class="call-btn" title="Микрофон">
-        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V22h2v-3.08A7 7 0 0 0 19 12h-2z" fill="currentColor"/></svg>
-      </button>
-      <button id="call-end" class="call-btn end" title="Завершить">
-        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 9c-2.2 0-4.3.4-6.2 1.1L3.6 7.9C6 6.2 8.9 5.2 12 5.2s6 1 8.4 2.7l-2.2 2.2c-1.9-.7-4-1.1-6.2-1.1zM12 12c-1.3 0-2.6.2-3.8.5l3.8 3.8 3.8-3.8c-1.2-.3-2.5-.5-3.8-.5zm-8.4 1.9L12 22l8.4-8.1c-2.3-1.8-5.2-2.9-8.4-2.9s-6.1 1.1-8.4 2.9z" fill="currentColor"/></svg>
-      </button>
-      <button id="call-speaker" class="call-btn" title="Динамик">
-        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" fill="currentColor"/></svg>
-      </button>
-    </div>
-    <div class="call-incoming hidden" id="call-incoming">
-      <button id="call-answer" class="call-btn answer" title="Ответить">
-        <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 9c-2.2 0-4.3.4-6.2 1.1L3.6 7.9C6 6.2 8.9 5.2 12 5.2s6 1 8.4 2.7l-2.2 2.2c-1.9-.7-4-1.1-6.2-1.1zM12 12c-1.3 0-2.6.2-3.8.5l3.8 3.8 3.8-3.8c-1.2-.3-2.5-.5-3.8-.5zm-8.4 1.9L12 22l8.4-8.1c-2.3-1.8-5.2-2.9-8.4-2.9s-6.1 1.1-8.4 2.9z" fill="currentColor"/></svg>
-      </button>
+    <div class="voice-rec-hint">Идёт запись голосового сообщения</div>
+    <div class="voice-rec-actions">
+      <button id="voice-cancel" class="ghost-btn">Отмена</button>
+      <button id="voice-send" class="primary small">Отправить</button>
     </div>
   </div>
 </div>
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=b962d27f"></script>
-    <script src="config.js?v=b962d27f"></script>
-    <script src="cloud.js?v=b962d27f"></script>
-<script src="native.js?v=b962d27f"></script>
-<script src="app.js?v=b962d27f"></script>
+    <script src="supabase.js?v=e53678e3"></script>
+    <script src="config.js?v=e53678e3"></script>
+    <script src="cloud.js?v=e53678e3"></script>
+<script src="native.js?v=e53678e3"></script>
+<script src="app.js?v=e53678e3"></script>
 </body>
 </html>

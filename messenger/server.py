@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """Волна — небольшой мессенджер для своей компании.
 
@@ -49,8 +49,6 @@ COND = threading.Condition(threading.RLock())
 TYPING = {}
 FAILS = {}
 LAST_SEEN = {}
-CALLS = {}          # user_id -> [ (seq, payload), ... ]
-CALL_SEQ = {}       # user_id -> последний выданный seq
 
 
 def online_for(uid):
@@ -436,9 +434,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(404, {"error": "Профиль не найден"})
             return self.send_json(200, {"user": user_json(target)})
 
-        if path == "/api/call/poll":
-            return self.api_call_poll(u, q)
-
         return self.send_json(404, {"error": "Не найдено"})
 
     def route_post(self):
@@ -485,56 +480,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_message_forward(u)
         if path == "/api/reaction":
             return self.api_reaction(u)
-
-        if path == "/api/call/send":
-            return self.api_call_send(u)
-
-        self.send_json(404, {"error": "Не найдено"})
-
-    # ---------- звонки ----------
-
-    def api_call_send(self, u):
-        d = self.json_body()
-        to = d.get("to")
-        payload = d.get("payload")
-        if not to or not isinstance(payload, dict):
-            return self.send_json(400, {"error": "Некорректный запрос"})
-        try:
-            to = int(to)
-        except (TypeError, ValueError):
-            return self.send_json(400, {"error": "Некорректный получатель"})
-        if to == u["id"]:
-            return self.send_json(400, {"error": "Нельзя звонить себе"})
-        rec = row("SELECT id FROM users WHERE id = ?", (to,))
-        if not rec:
-            return self.send_json(404, {"error": "Пользователь не найден"})
-        payload.setdefault("from", u["id"])
-        payload.setdefault("fromName", u["display_name"])
-        with COND:
-            q = CALLS.setdefault(to, [])
-            seq = CALL_SEQ.get(to, 0) + 1
-            CALL_SEQ[to] = seq
-            q.append((seq, payload))
-            if len(q) > 200:
-                del q[: len(q) - 200]
-            COND.notify_all()
-        return self.send_json(200, {"ok": True})
-
-    def api_call_poll(self, u, q):
-        try:
-            after = int((q.get("after") or ["0"])[0])
-        except (TypeError, ValueError):
-            after = 0
-        with COND:
-            qlist = CALLS.get(u["id"], [])
-            events = [p for (seq, p) in qlist if seq > after]
-            last = max([seq for (seq, _) in qlist] or [after])
-            if not events:
-                COND.wait(timeout=15)
-                qlist = CALLS.get(u["id"], [])
-                events = [p for (seq, p) in qlist if seq > after]
-                last = max([seq for (seq, _) in qlist] or [after])
-        self.send_json(200, {"events": events, "after": last})
 
     # ---------- аккаунты ----------
 
@@ -850,7 +795,7 @@ class Handler(BaseHTTPRequestHandler):
     def api_upload(self, me, q):
         cid = int((q.get("chat_id") or ["0"])[0])
         kind = (q.get("kind") or ["photo"])[0]
-        if kind not in ("photo", "video_note", "file"):
+        if kind not in ("photo", "video_note", "file", "voice"):
             return self.send_json(400, {"error": "Неизвестный тип вложения"})
         if not is_member(cid, me["id"]):
             return self.send_json(403, {"error": "Нет доступа"})
