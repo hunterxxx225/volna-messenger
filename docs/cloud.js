@@ -194,9 +194,16 @@
   }
 
   // имя собеседника в личном чате приходит только из профилей участников
+  var peerTs = {};
+
   async function decorateDm(chats) {
-    var need = chats.filter(function (c) { return c.type === 'dm' && !peerCache[c.id]; })
-      .map(function (c) { return c.id; });
+    var nowTs = Date.now();
+    var need = chats.filter(function (c) {
+      if (c.type !== 'dm') return false;
+      if (!peerCache[c.id]) return true;
+      // профиль собеседника (имя, аватарка) обновляем раз в минуту
+      return (nowTs - (peerTs[c.id] || 0)) > 60000;
+    }).map(function (c) { return c.id; });
 
     if (need.length) {
       if (!meCache || !meCache.id) {
@@ -214,6 +221,7 @@
           var p = row.profiles;
           if (!p || p.id === myId) return;
           peerCache[row.chat_id] = p;
+          peerTs[row.chat_id] = nowTs;
         });
       }
     }
@@ -320,9 +328,15 @@
     return !up.error;
   }
 
+  var extrasTs = {};
+
   async function enrich(p) {
     if (!p) return p;
-    if (!extrasCache[p.id]) extrasCache[p.id] = await storageExtras(p.id);
+    var nowEx = Date.now();
+    if (!extrasCache[p.id] || (nowEx - (extrasTs[p.id] || 0)) > 60000) {
+      extrasCache[p.id] = await storageExtras(p.id);
+      extrasTs[p.id] = nowEx;
+    }
     var ex = extrasCache[p.id] || {};
     var out = Object.assign({}, p);
     if (out.bio == null && ex.bio) out.bio = ex.bio;
@@ -448,7 +462,7 @@
     syncCalls = 0;
     startHeartbeat();
     setupRealtime();
-    return { user: userJson(meCache) };
+    return { user: userJson(await enrich(meCache)) };
   }
 
   async function apiLogin(body) {
@@ -466,7 +480,7 @@
       await sb.auth.signOut();
       fail('Аккаунт без профиля — зарегистрируйтесь заново');
     }
-    return { user: userJson(p) };
+    return { user: userJson(await enrich(p)) };
   }
 
   async function apiUser(q) {
@@ -634,7 +648,14 @@
         var onlyName = await sb.from('profiles')
           .update({ display_name: name }).eq('id', me.id).select('*').single();
         if (onlyName.error) fail(onlyName.error.message);
-        var keepUrl = body.remove_avatar ? '' : ((meCache && meCache.avatar_url) || '');
+        var curEx = extrasCache[me.id];
+        if (!curEx || (Date.now() - (extrasTs[me.id] || 0)) > 5000) {
+          curEx = await storageExtras(me.id);
+          extrasCache[me.id] = curEx;
+          extrasTs[me.id] = Date.now();
+        }
+        var keepUrl = body.remove_avatar ? ''
+          : ((curEx && curEx.avatar_url) || (meCache && meCache.avatar_url) || '');
         if (!(await saveExtras(me.id, { bio: bio, avatar: avatar, avatar_url: keepUrl }))) {
           fail('Не удалось сохранить профиль');
         }
@@ -660,9 +681,15 @@
       await saveExtras(me.id, { bio: bio, avatar: avatar });
       delete extrasCache[me.id];
       meCache.avatar_url = '';
-    } else {
-      var exNow = extrasCache[me.id] || {};
-      if (!meCache.avatar_url && exNow.avatar_url) meCache.avatar_url = exNow.avatar_url;
+    } else if (!meCache.avatar_url) {
+      // колонки avatar_url может не быть — добираем ссылку из Storage
+      var exNow = extrasCache[me.id];
+      if (!exNow || (Date.now() - (extrasTs[me.id] || 0)) > 5000) {
+        exNow = await storageExtras(me.id);
+        extrasCache[me.id] = exNow;
+        extrasTs[me.id] = Date.now();
+      }
+      if (exNow && exNow.avatar_url) meCache.avatar_url = exNow.avatar_url;
     }
     peerCache = {};
     return { user: userJson(meCache) };
@@ -887,6 +914,9 @@
       await sb.auth.signOut();
       meCache = null;
       peerCache = {};
+      peerTs = {};
+      extrasCache = {};
+      extrasTs = {};
       syncCalls = 0;
       teardownRealtime();
       return { ok: true };
