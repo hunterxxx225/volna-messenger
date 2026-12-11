@@ -84,35 +84,37 @@ function applyThemeNow(t){
   if(meta) meta.setAttribute('content', t === 'light' ? '#ffffff' : '#17212b');
 }
 
-// смена темы: старая «смывается волной» сверху вниз, новая уже под ней
+// смена темы: волна «смывает» верхний слой сверху вниз, тема меняется под ней
 function applyTheme(t, animate){
-  const cur = document.documentElement.dataset.theme;
+  const root = document.documentElement;
+  const cur = root.dataset.theme;
   if(animate && cur && cur !== t && !themeWiping){
     themeWiping = true;
 
-    const root = document.documentElement;
-    const oldBg = cur === 'light' ? '#eef2f7' : '#0e1621';
-    const newBg = t === 'light' ? '#eef2f7' : '#0e1621';
+    const oldColor = cur === 'light' ? '#eef2f7' : '#0e1621';
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('class', 'theme-wave');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.innerHTML =
+      '<defs><linearGradient id="volnaWaveGrad" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="' + oldColor + '"/>' +
+      '<stop offset="0.8" stop-color="' + oldColor + '"/>' +
+      '<stop offset="1" stop-color="' + oldColor + '" stop-opacity="0.05"/>' +
+      '</linearGradient></defs>' +
+      '<path d="M0 0 H100 V92 C92 99 84 89 76 94 C68 99 58 89 50 94 C42 99 32 89 24 94 C16 99 8 90 0 95 Z" fill="url(#volnaWaveGrad)"/>';
+    document.body.appendChild(svg);
 
-    // фон страницы сразу под волной — чтобы под ней не было «просвета»
-    root.style.background = newBg;
-
-    const wave = document.createElement('div');
-    wave.className = 'theme-wave';
-    wave.style.background = oldBg;
-    document.body.appendChild(wave);
-
-    void wave.offsetWidth;
-
-    // новая тема включается сразу — волна старой темы уходит вниз и открывает её
+    void svg.getBoundingClientRect();
     applyThemeNow(t);
-    wave.classList.add('run');
+    svg.classList.add('run');
 
     setTimeout(() => {
-      try{ wave.remove(); }catch(e){}
-      root.style.background = '';
+      try{ svg.remove(); }catch(e){}
       themeWiping = false;
-    }, 680);
+    }, 700);
     return;
   }
   applyThemeNow(t);
