@@ -743,3 +743,92 @@ img,video{max-width:100%}
 .admin-media-video{width:200px;max-height:240px;border-radius:10px;display:block;margin-top:4px;background:#000}
 .admin-media-audio{width:100%;max-width:260px;margin-top:4px}
 .admin-msg a{color:var(--accent)}
+
+
+/* ================= ФИРМЕННЫЙ СТИЛЬ: СИНЯЯ ВОЛНА ================= */
+
+:root{
+  --accent:#4a9eff;
+  --bubble-out:#2f6fd0;
+  --wave-line:#3b82f6;
+  --wave-opacity:.10;
+}
+[data-theme="light"]{
+  --accent:#2563eb;
+  --bubble-out:#d8ecff;
+  --wave-line:#2563eb;
+  --wave-opacity:.10;
+}
+
+/* логотип */
+.logo-mark{width:100%;height:100%;display:block;border-radius:inherit}
+.auth-logo,.boot-logo{
+  background:transparent !important;padding:0;overflow:hidden;
+  box-shadow:0 12px 30px rgba(37,99,235,.38);
+}
+.auth-logo{width:66px;height:66px;border-radius:18px !important;margin:0 auto 14px}
+.boot-logo{width:74px;height:74px;border-radius:20px !important}
+
+.brand{display:flex;align-items:center;gap:8px}
+.brand-mark{width:22px;height:22px;flex:0 0 22px;color:var(--accent)}
+
+/* пустой экран */
+.empty-logo{width:96px;height:96px;margin-bottom:12px;opacity:.96;
+  filter:drop-shadow(0 14px 30px rgba(37,99,235,.35));animation:fadeUp .4s both}
+.empty-title{font-size:18px;font-weight:600;color:var(--text);margin-bottom:6px}
+.empty .logo-mark{border-radius:18px}
+
+/* волновой фон переписки */
+.messages{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70' viewBox='0 0 140 70'%3E%3Cpath d='M0 35 Q 17.5 12 35 35 T 70 35 T 105 35 T 140 35' fill='none' stroke='%233b82f6' stroke-opacity='0.10' stroke-width='2'/%3E%3C/svg%3E") !important;
+  background-size:140px 70px !important;
+}
+[data-theme="light"] .messages{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70' viewBox='0 0 140 70'%3E%3Cpath d='M0 35 Q 17.5 12 35 35 T 70 35 T 105 35 T 140 35' fill='none' stroke='%232563eb' stroke-opacity='0.12' stroke-width='2'/%3E%3C/svg%3E") !important;
+}
+
+/* свои сообщения — синий градиент */
+.msg-row.own .bubble,
+.msg-row.own .bubble.media{
+  background:linear-gradient(160deg,#3b82f6 0%,#2559a8 100%);
+  color:#fff;
+}
+[data-theme="light"] .msg-row.own .bubble,
+[data-theme="light"] .msg-row.own .bubble.media{
+  background:linear-gradient(160deg,#dcefff 0%,#b9d9ff 100%);
+  color:#0f2a44;
+}
+.msg-row.own .bubble a{color:#eaf4ff}
+[data-theme="light"] .msg-row.own .bubble a{color:#1d4ed8}
+.msg-row.own .stamp{color:rgba(255,255,255,.78)}
+[data-theme="light"] .msg-row.own .stamp{color:rgba(15,42,68,.55)}
+.msg-row.own .readtick{color:rgba(143,214,255,.9)}
+
+/* кнопка отправки и акценты */
+.send-btn{background:linear-gradient(160deg,#4a9eff,#2563eb);box-shadow:0 6px 18px rgba(37,99,235,.35)}
+.send-btn:active{transform:scale(.94)}
+.tab.active{background:linear-gradient(160deg,#4a9eff,#2563eb);color:#fff}
+.primary{background:linear-gradient(160deg,#4a9eff,#2563eb)}
+.voice-play{background:linear-gradient(160deg,#4a9eff,#2563eb)}
+.badge{background:linear-gradient(160deg,#4a9eff,#2563eb)}
+
+/* эквалайзер в сплэше */
+.boot-dot{display:flex;align-items:flex-end;gap:4px;height:26px}
+.boot-dot span{
+  width:5px;height:8px;border-radius:3px;opacity:1;
+  background:linear-gradient(180deg,#7cc4ff,#2563eb);
+  animation:eqBar 1.05s ease-in-out infinite;
+}
+.boot-dot span:nth-child(1){animation-delay:0s;height:10px}
+.boot-dot span:nth-child(2){animation-delay:.12s;height:16px}
+.boot-dot span:nth-child(3){animation-delay:.24s;height:22px}
+.boot-dot span:nth-child(4){animation-delay:.36s;height:16px}
+.boot-dot span:nth-child(5){animation-delay:.48s;height:10px}
+@keyframes eqBar{
+  0%,100%{transform:scaleY(.45)}
+  50%{transform:scaleY(1)}
+}
+
+/* полосы прокрутки в тон */
+.messages::-webkit-scrollbar-thumb,
+.chat-list::-webkit-scrollbar-thumb{background:rgba(74,158,255,.35)}
