@@ -565,6 +565,31 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public boolean notifEnabled() {
+            return hasNotifPerm();
+        }
+
+        @JavascriptInterface
+        public void openNotifSettings() {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        Intent i;
+                        if (Build.VERSION.SDK_INT >= 26) {
+                            i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                        } else {
+                            i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                            i.setData(Uri.parse("package:" + getPackageName()));
+                        }
+                        startActivity(i);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
     }
 
     private void doRequest(int id, String method, String path, String ct, String bodyB64) {

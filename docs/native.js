@@ -36,6 +36,12 @@
     },
     requestNotifPerm: function () {
       try { if (N.requestNotifPerm) N.requestNotifPerm(); } catch (e) {}
+    },
+    notifEnabled: function () {
+      try { return N.notifEnabled ? !!N.notifEnabled() : true; } catch (e) { return true; }
+    },
+    openNotifSettings: function () {
+      try { if (N.openNotifSettings) N.openNotifSettings(); } catch (e) {}
     }
   };
 

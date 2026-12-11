@@ -237,6 +237,16 @@ function startBackground(){
     if(!n) return;
     if(n.keepAlive) n.keepAlive();
     if(n.requestNotifPerm) setTimeout(() => n.requestNotifPerm(), 1500);
+    if(n.notifEnabled && !n.notifEnabled()){
+      const btn = $('#profile-notif');
+      if(btn){
+        btn.classList.remove('hidden');
+        btn.onclick = () => {
+          if(n.openNotifSettings) n.openNotifSettings();
+          if(n.requestNotifPerm) n.requestNotifPerm();
+        };
+      }
+    }
   }catch(e){}
 }
 
