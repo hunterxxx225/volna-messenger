@@ -993,11 +993,14 @@
 
     var sids = list.map(function (s) { return s.id; });
     var vr = await sb.from('story_views').select('story_id,user_id').in('story_id', sids);
-    var counts = {}, seen = {};
+var counts = {}, seen = {}, cmts = {};
+    var vr = await sb.from('story_views').select('story_id,user_id').in('story_id', sids);
     (vr.data || []).forEach(function (v) {
       counts[v.story_id] = (counts[v.story_id] || 0) + 1;
       if (v.user_id === me.id) seen[v.story_id] = true;
     });
+    var cr = await sb.from('story_comments').select('story_id').in('story_id', sids);
+    (cr.data || []).forEach(function (c) { cmts[c.story_id] = (cmts[c.story_id] || 0) + 1; });
 
     var groups = {};
     list.forEach(function (s) {
@@ -1027,6 +1030,7 @@
         text: s.text || '',
         ts: new Date(s.created_at).getTime(),
         views: counts[s.id] || 0,
+        comments: cmts[s.id] || 0,
         viewed: viewed
       });
     });
@@ -1111,6 +1115,45 @@
     var cnt = await sb.from('story_views').select('story_id', { count: 'exact', head: true })
       .eq('story_id', sid);
     return { views: cnt.count || 0 };
+  }
+
+  async function apiStoryComments(q, me) {
+    var sid = Number(q.get('story_id'));
+    if (!sid) fail('Не указана история');
+    var rs = await sb.from('story_comments')
+      .select('id,user_id,text,created_at')
+      .eq('story_id', sid)
+      .order('id', { ascending: true })
+      .limit(100);
+    if (rs.error) fail(rs.error.message);
+    var ids = Array.from(new Set((rs.data || []).map(function (c) { return c.user_id; })));
+    var profs = {};
+    if (ids.length) {
+      var pr = await sb.from('profiles').select('id,display_name,color,avatar,avatar_url').in('id', ids);
+      (pr.data || []).forEach(function (p) { profs[p.id] = p; });
+    }
+    var comments = (rs.data || []).map(function (c) {
+      var p = profs[c.user_id] || {};
+      return {
+        id: c.id, user_id: c.user_id, text: c.text,
+        ts: Date.parse(c.created_at),
+        name: p.display_name || '', color: p.color || '#5288c1',
+        avatar: p.avatar || '', avatar_url: p.avatar_url || ''
+      };
+    });
+    return { comments: comments };
+  }
+
+  async function apiStoryComment(body, me) {
+    var sid = Number(body.story_id);
+    var text = String(body.text || '').trim().slice(0, 500);
+    if (!sid) fail('Не указана история');
+    if (!text) fail('Пустой комментарий');
+    var ins = await sb.from('story_comments').insert({
+      story_id: sid, user_id: me.id, text: text
+    }).select('id').single();
+    if (ins.error) fail(ins.error.message);
+    return { id: ins.data.id };
   }
 
   async function apiStoryDelete(body, me) {
@@ -1580,6 +1623,8 @@
     if (p === '/api/story/create' && method === 'POST') return apiStoryCreate(json || {}, me);
     if (p === '/api/story/view' && method === 'POST') return apiStoryView(json || {}, me);
     if (p === '/api/story/delete' && method === 'POST') return apiStoryDelete(json || {}, me);
+    if (p === '/api/story/comments' && method === 'GET') return apiStoryComments(q, me);
+    if (p === '/api/story/comment' && method === 'POST') return apiStoryComment(json || {}, me);
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
     if (p === '/api/vip/activate' && method === 'POST') return apiVipActivate(json || {});
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);

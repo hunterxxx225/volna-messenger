@@ -147,6 +147,14 @@ def init_db():
                 PRIMARY KEY(story_id, user_id)
             );
             CREATE INDEX IF NOT EXISTS idx_stories_user ON stories(user_id, expires_at);
+            CREATE TABLE IF NOT EXISTS story_comments(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                story_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_story_comments ON story_comments(story_id, id);
             CREATE TABLE IF NOT EXISTS vip_codes(
                 code TEXT PRIMARY KEY,
                 days INTEGER NOT NULL,
@@ -738,12 +746,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"chats": chat_list(u["id"])})
         if path == "/api/stories":
             return self.api_stories(u)
+        if path == "/api/story/comments":
+            return self.api_story_comments(u, q)
         if path == "/api/users":
             return self.api_users(u, q)
         if path == "/api/channels":
             return self.api_channels(u, q)
         if path == "/api/search":
             return self.api_search(u, q)
+        if path == "/api/media/search":
+            return self.api_media_search(u, q)
         if path == "/api/user/stats":
             return self.api_user_stats(u, q)
         if path == "/api/chat/media":
@@ -818,6 +830,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_story_view(u)
         if path == "/api/story/delete":
             return self.api_story_delete(u)
+        if path == "/api/story/comment":
+            return self.api_story_comment(u)
         if path == "/api/vip/activate":
             return self.api_vip_activate(u)
         if path == "/api/chats/dm":
@@ -1409,6 +1423,34 @@ class Handler(BaseHTTPRequestHandler):
             })
         return self.send_json(200, {"chats": found, "messages": msgs})
 
+    def api_media_search(self, me, q):
+        s = (q.get("q") or [""])[0].strip().lower()
+        try:
+            only_chat = int((q.get("chat_id") or ["0"])[0])
+        except ValueError:
+            only_chat = 0
+        like = "%" + s + "%" if s else None
+        sql = (MSG_SELECT +
+               "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
+               "WHERE m.deleted = 0 AND m.media IS NOT NULL "
+               "AND m.kind IN ('photo','video','video_note','voice','file')")
+        args = [me["id"]]
+        if only_chat:
+            sql += " AND m.chat_id = ?"
+            args.append(only_chat)
+        if like:
+            sql += " AND (lower(COALESCE(m.text,'')) LIKE ? OR lower(m.kind) LIKE ?)"
+            args += [like, like]
+        sql += " ORDER BY m.id DESC LIMIT 80"
+        rs = rows(sql, args)
+        return self.send_json(200, {"media": [{
+            "id": r["id"], "chat_id": r["chat_id"],
+            "chat_title": chat_display_title(r["chat_id"], me["id"]),
+            "author": r["author"], "color": r["color"] or "#5288c1",
+            "kind": r["kind"], "media": ("/media/" + r["media"]) if r["media"] else None,
+            "text": r["text"] or "", "ts": r["created_at"],
+        } for r in rs]})
+
     def api_chat_members(self, me, q):
         try:
             cid = int((q.get("chat_id") or ["0"])[0])
@@ -1777,7 +1819,8 @@ class Handler(BaseHTTPRequestHandler):
         rs = rows(
             "SELECT s.*, u.display_name AS name, u.color, u.avatar, u.avatar_url, u.badges, "
             "(SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views, "
-            "(SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS viewed "
+            "(SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS viewed, "
+            "(SELECT COUNT(*) FROM story_comments c WHERE c.story_id = s.id) AS comments "
             "FROM stories s JOIN users u ON u.id = s.user_id "
             "WHERE s.deleted = 0 AND s.expires_at > ? AND (s.user_id = ? OR s.user_id IN ("
             "SELECT DISTINCT m2.user_id FROM members m1 "
@@ -1807,6 +1850,7 @@ class Handler(BaseHTTPRequestHandler):
                 "id": r["id"], "kind": r["kind"], "media": r["media"],
                 "text": r["text"] or "", "ts": r["created_at"],
                 "views": r["views"] if "views" in r.keys() else 0,
+                "comments": r["comments"] if "comments" in r.keys() else 0,
                 "viewed": viewed,
             })
         out = list(groups.values())
@@ -1920,6 +1964,46 @@ class Handler(BaseHTTPRequestHandler):
             )
         views = row("SELECT COUNT(*) AS c FROM story_views WHERE story_id = ?", (sid,))
         return self.send_json(200, {"views": views["c"] if views else 0})
+
+    def api_story_comments(self, me, q):
+        try:
+            sid = int((q.get("story_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указана история"})
+        story = row("SELECT * FROM stories WHERE id = ? AND deleted = 0", (sid,))
+        if not story:
+            return self.send_json(404, {"error": "История не найдена"})
+        rs = rows(
+            "SELECT c.*, u.display_name AS name, u.color, u.avatar, u.avatar_url, u.badges "
+            "FROM story_comments c JOIN users u ON u.id = c.user_id "
+            "WHERE c.story_id = ? ORDER BY c.id LIMIT 100",
+            (sid,),
+        )
+        out = []
+        for r in rs:
+            out.append({
+                "id": r["id"], "user_id": r["user_id"], "text": r["text"],
+                "ts": r["created_at"], "name": r["name"], "color": r["color"] or "#5288c1",
+                "avatar": r["avatar"], "avatar_url": r["avatar_url"],
+            })
+        return self.send_json(200, {"comments": out})
+
+    def api_story_comment(self, me):
+        d = self.json_body()
+        try:
+            sid = int(d.get("story_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указана история"})
+        text = str(d.get("text") or "").strip()[:500]
+        if not text:
+            return self.send_json(400, {"error": "Пустой комментарий"})
+        story = row("SELECT * FROM stories WHERE id = ? AND deleted = 0 AND expires_at > ?",
+                    (sid, now_ms()))
+        if not story:
+            return self.send_json(404, {"error": "История не найдена"})
+        cid = write("INSERT INTO story_comments(story_id, user_id, text, created_at) VALUES(?,?,?,?)",
+                    (sid, me["id"], text, now_ms()))
+        return self.send_json(200, {"id": cid})
 
     def api_story_delete(self, me):
         d = self.json_body()

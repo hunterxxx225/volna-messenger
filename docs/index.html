@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="a35b8f77">
+  <meta name="volna-build" content="f37a6dba">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=a35b8f77">
+<link rel="stylesheet" href="style.css?v=f37a6dba">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -89,6 +89,7 @@
       <input id="search" placeholder="Поиск чатов">
     </div>
     <div id="chat-list" class="chat-list"></div>
+    <div id="folder-bar" class="folder-bar hidden"></div>
     <button id="archive-toggle" class="archive-toggle hidden" type="button">
       <span>Архив</span><span id="archive-count" class="archive-count"></span>
     </button>
@@ -137,6 +138,9 @@
           <button class="chat-menu-item" type="button" data-cm="export" role="menuitem">
             <span class="cm-ic">⬇</span><span class="cm-label">Экспорт переписки</span>
           </button>
+          <button class="chat-menu-item" type="button" data-cm="exportpdf" role="menuitem">
+            <span class="cm-ic">🖨</span><span class="cm-label">Печать / PDF</span>
+          </button>
           <div class="chat-menu-sep"></div>
           <button class="chat-menu-item" type="button" data-cm="search" role="menuitem">
             <span class="cm-ic">🔎</span><span class="cm-label">Найти в чате</span>
@@ -149,6 +153,9 @@
           </button>
           <button class="chat-menu-item" type="button" data-cm="archive" role="menuitem">
             <span class="cm-ic">🗄</span><span class="cm-label" id="cm-archive-label">В архив</span>
+          </button>
+          <button class="chat-menu-item" type="button" data-cm="folder" role="menuitem">
+            <span class="cm-ic">📁</span><span class="cm-label">В папку…</span>
           </button>
         </div>
 
@@ -305,6 +312,11 @@
       <input id="global-search" placeholder="Чаты, сообщения, люди…" autocomplete="off">
       <button id="gs-close" class="ghost-btn" type="button">Закрыть</button>
     </div>
+    <div class="gs-tabs">
+      <button class="gs-tab active" data-gs="all" type="button">Все</button>
+      <button class="gs-tab" data-gs="chats" type="button">Чаты</button>
+      <button class="gs-tab" data-gs="media" type="button">Медиа</button>
+    </div>
     <div id="gs-results" class="gs-results"></div>
   </div>
 </div>
@@ -364,6 +376,16 @@
         <button data-theme-set="dark">Тёмная</button>
         <button data-theme-set="light">Светлая</button>
         <button data-theme-set="auto">Авто</button>
+        <button data-theme-set="schedule">По часам</button>
+      </div>
+    </div>
+
+    <div class="settings-row hidden" id="theme-schedule-row">
+      <span>Ночная тема</span>
+      <div class="theme-schedule">
+        <input type="time" id="theme-dark-start" value="21:00">
+        <span>—</span>
+        <input type="time" id="theme-dark-end" value="07:00">
       </div>
     </div>
 
@@ -627,17 +649,25 @@
     </div>
     <div class="story-foot">
       <span id="story-views" class="story-views"></span>
+      <span id="story-comments" class="story-views" style="margin-left:8px">💬 0</span>
       <button id="story-delete" class="story-delete hidden" type="button">Удалить</button>
+    </div>
+    <div id="story-comments-box" class="story-comments-box hidden">
+      <div id="story-comments-list" class="story-comments-list"></div>
+      <div class="story-comment-input">
+        <input id="story-comment-field" placeholder="Комментарий..." maxlength="500">
+        <button id="story-comment-send" type="button">Отправить</button>
+      </div>
     </div>
   </div>
 </div>
 <input id="story-file" type="file" accept="image/*,video/*" hidden>
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=a35b8f77"></script>
-    <script src="config.js?v=a35b8f77"></script>
-    <script src="cloud.js?v=a35b8f77"></script>
-<script src="native.js?v=a35b8f77"></script>
-<script src="app.js?v=a35b8f77"></script>
+    <script src="supabase.js?v=f37a6dba"></script>
+    <script src="config.js?v=f37a6dba"></script>
+    <script src="cloud.js?v=f37a6dba"></script>
+<script src="native.js?v=f37a6dba"></script>
+<script src="app.js?v=f37a6dba"></script>
 </body>
 </html>

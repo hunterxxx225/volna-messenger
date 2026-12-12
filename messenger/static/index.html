@@ -88,6 +88,7 @@
       <input id="search" placeholder="Поиск чатов">
     </div>
     <div id="chat-list" class="chat-list"></div>
+    <div id="folder-bar" class="folder-bar hidden"></div>
     <button id="archive-toggle" class="archive-toggle hidden" type="button">
       <span>Архив</span><span id="archive-count" class="archive-count"></span>
     </button>
@@ -136,6 +137,9 @@
           <button class="chat-menu-item" type="button" data-cm="export" role="menuitem">
             <span class="cm-ic">⬇</span><span class="cm-label">Экспорт переписки</span>
           </button>
+          <button class="chat-menu-item" type="button" data-cm="exportpdf" role="menuitem">
+            <span class="cm-ic">🖨</span><span class="cm-label">Печать / PDF</span>
+          </button>
           <div class="chat-menu-sep"></div>
           <button class="chat-menu-item" type="button" data-cm="search" role="menuitem">
             <span class="cm-ic">🔎</span><span class="cm-label">Найти в чате</span>
@@ -148,6 +152,9 @@
           </button>
           <button class="chat-menu-item" type="button" data-cm="archive" role="menuitem">
             <span class="cm-ic">🗄</span><span class="cm-label" id="cm-archive-label">В архив</span>
+          </button>
+          <button class="chat-menu-item" type="button" data-cm="folder" role="menuitem">
+            <span class="cm-ic">📁</span><span class="cm-label">В папку…</span>
           </button>
         </div>
 
@@ -304,6 +311,11 @@
       <input id="global-search" placeholder="Чаты, сообщения, люди…" autocomplete="off">
       <button id="gs-close" class="ghost-btn" type="button">Закрыть</button>
     </div>
+    <div class="gs-tabs">
+      <button class="gs-tab active" data-gs="all" type="button">Все</button>
+      <button class="gs-tab" data-gs="chats" type="button">Чаты</button>
+      <button class="gs-tab" data-gs="media" type="button">Медиа</button>
+    </div>
     <div id="gs-results" class="gs-results"></div>
   </div>
 </div>
@@ -363,6 +375,16 @@
         <button data-theme-set="dark">Тёмная</button>
         <button data-theme-set="light">Светлая</button>
         <button data-theme-set="auto">Авто</button>
+        <button data-theme-set="schedule">По часам</button>
+      </div>
+    </div>
+
+    <div class="settings-row hidden" id="theme-schedule-row">
+      <span>Ночная тема</span>
+      <div class="theme-schedule">
+        <input type="time" id="theme-dark-start" value="21:00">
+        <span>—</span>
+        <input type="time" id="theme-dark-end" value="07:00">
       </div>
     </div>
 
@@ -626,7 +648,15 @@
     </div>
     <div class="story-foot">
       <span id="story-views" class="story-views"></span>
+      <span id="story-comments" class="story-views" style="margin-left:8px">💬 0</span>
       <button id="story-delete" class="story-delete hidden" type="button">Удалить</button>
+    </div>
+    <div id="story-comments-box" class="story-comments-box hidden">
+      <div id="story-comments-list" class="story-comments-list"></div>
+      <div class="story-comment-input">
+        <input id="story-comment-field" placeholder="Комментарий..." maxlength="500">
+        <button id="story-comment-send" type="button">Отправить</button>
+      </div>
     </div>
   </div>
 </div>

@@ -168,11 +168,25 @@ function themePref(){
   try { return localStorage.getItem(THEME_KEY) || 'dark'; } catch(e){ return 'dark'; }
 }
 
+function scheduleDarkNow(){
+  try{
+    const a = (localStorage.getItem('volna.sched.start') || '21:00').split(':');
+    const b = (localStorage.getItem('volna.sched.end') || '07:00').split(':');
+    const d = new Date();
+    const cur = d.getHours() * 60 + d.getMinutes();
+    const s = (+a[0] || 0) * 60 + (+a[1] || 0);
+    const e = (+b[0] || 0) * 60 + (+b[1] || 0);
+    if(s === e) return false;
+    return s < e ? (cur >= s && cur < e) : (cur >= s || cur < e);
+  }catch(err){ return false; }
+}
+
 function resolveTheme(t){
   if(t === 'auto'){
     try { return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
     catch(e){ return 'dark'; }
   }
+  if(t === 'schedule') return scheduleDarkNow() ? 'dark' : 'light';
   return t === 'light' ? 'light' : 'dark';
 }
 
@@ -239,9 +253,28 @@ applyTheme(theme);
 $('#btn-theme').addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true);
 });
+function updateThemeScheduleRow(){
+  const row = document.getElementById('theme-schedule-row');
+  if(row) row.classList.toggle('hidden', themePref() !== 'schedule');
+}
+document.getElementById('theme-dark-start').addEventListener('change', () => {
+  try{ localStorage.setItem('volna.sched.start', document.getElementById('theme-dark-start').value); }catch(e){}
+  applyThemeNow('schedule');
+});
+document.getElementById('theme-dark-end').addEventListener('change', () => {
+  try{ localStorage.setItem('volna.sched.end', document.getElementById('theme-dark-end').value); }catch(e){}
+  applyThemeNow('schedule');
+});
+setInterval(() => {
+  if(themePref() === 'schedule') applyThemeNow('schedule');
+}, 60000);
+
 $('#theme-switch').addEventListener('click', e => {
   const b = e.target.closest('[data-theme-set]');
-  if(b) applyTheme(b.dataset.themeSet, true);
+  if(b){
+    applyTheme(b.dataset.themeSet, true);
+    updateThemeScheduleRow();
+  }
 });
 function fmtClock(ts){
   const d = new Date(ts);
@@ -590,7 +623,12 @@ function updatePinButton(){
 }
 
 let chatsQueued = false;
+function renderFolders(){
+  renderFolderBar();
+}
+
 function renderChats(){
+  renderFolderBar();
   if(chatsQueued) return;
   chatsQueued = true;
   Promise.resolve().then(() => {
@@ -605,6 +643,55 @@ function listSection(title){
   return d;
 }
 
+const FOLDER_KEY = 'volna.folders.v1';
+let activeFolder = 'all';
+
+function loadFolders(){
+  try{ return JSON.parse(localStorage.getItem(FOLDER_KEY) || '[]'); }catch(e){ return []; }
+}
+function saveFolders(f){
+  try{ localStorage.setItem(FOLDER_KEY, JSON.stringify(f)); }catch(e){}
+}
+function folderOfChat(f, cid){
+  return f.filter(x => (x.chats || []).indexOf(cid) >= 0).map(x => x.name);
+}
+function renderFolderBar(){
+  const bar = $('#folder-bar');
+  if(!bar || !me) return;
+  const f = loadFolders();
+  bar.classList.toggle('hidden', !f.length && activeFolder === 'all');
+  bar.innerHTML = '';
+  const mk = (name, active) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'folder-chip' + (active ? ' active' : '');
+    b.textContent = name;
+    b.addEventListener('click', () => {
+      activeFolder = name;
+      renderFolderBar();
+      renderChats();
+    });
+    return b;
+  };
+  bar.append(mk('Все', activeFolder === 'all'));
+  f.forEach(x => bar.append(mk(x.name, activeFolder === x.name)));
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'folder-chip folder-add';
+  add.textContent = '+';
+  add.addEventListener('click', () => {
+    const name = (window.prompt('Название папки') || '').trim();
+    if(!name) return;
+    const list = loadFolders();
+    if(!list.some(x => x.name === name)) list.push({ name, chats: [] });
+    saveFolders(list);
+    activeFolder = name;
+    renderFolderBar();
+    renderChats();
+  });
+  bar.append(add);
+}
+
 function renderChatsNow(){
   updateArchiveToggle();
   const archivedMode = archiveViewOn();
@@ -613,9 +700,15 @@ function renderChatsNow(){
   const scroll = list.scrollTop;
   list.innerHTML = '';
   chatSig = chatsSignature(chats);
+  const folderChats = new Set();
+  if(activeFolder !== 'all'){
+    const f = loadFolders().find(x => x.name === activeFolder);
+    (f ? f.chats || [] : []).forEach(id => folderChats.add(String(id)));
+  }
   const items = chats.filter(c => {
       const arch = isArchived(c.id);
       if(archivedMode !== arch) return false;
+      if(activeFolder !== 'all' && !folderChats.has(String(c.id))) return false;
       return !q || c.title.toLowerCase().includes(q);
     })
     .sort((a, b) => {
@@ -3645,10 +3738,33 @@ $('#chat-menu').addEventListener('click', e => {
   closeChatMenu();
   if(act === 'media') openMediaGallery();
   else if(act === 'export') exportChat();
+  else if(act === 'exportpdf') exportChatPdf();
   else if(act === 'search') openChatSearch();
   else if(act === 'mute') openMuteMenu();
   else if(act === 'pin' && current) togglePin(current.id);
   else if(act === 'archive') toggleArchiveCurrent();
+  else if(act === 'folder' && current){
+    const folders = loadFolders();
+    if(!folders.length){
+      const name = (window.prompt('Название папки') || '').trim();
+      if(!name) return;
+      folders.push({ name, chats: [String(current.id)] });
+      saveFolders(folders);
+      activeFolder = name;
+      renderFolderBar();
+      renderChats();
+      return;
+    }
+    const names = folders.map(x => x.name).join('\n');
+    const pick = (window.prompt('Название папки (новая — введите новое имя):\n' + names) || '').trim();
+    if(!pick) return;
+    let f = folders.find(x => x.name === pick);
+    if(!f){ f = { name: pick, chats: [] }; folders.push(f); }
+    if(f.chats.indexOf(String(current.id)) < 0) f.chats.push(String(current.id));
+    saveFolders(folders);
+    toast('Чат в папке «' + pick + '»');
+    renderFolderBar();
+  }
 });
 
 document.addEventListener('click', e => {
@@ -3922,6 +4038,8 @@ function attachLove(bubble, m){
 // ---------------- ГЛОБАЛЬНЫЙ ПОИСК ----------------
 
 function openSearch(){
+  gsMode = 'all';
+  document.querySelectorAll('.gs-tab').forEach(x => x.classList.toggle('active', x.dataset.gs === 'all'));
   const m = $('#search-modal');
   if(!m) return;
   m.classList.remove('hidden');
@@ -3977,18 +4095,68 @@ function gsChatRow(c, q){
   return el;
 }
 
+let gsMode = 'all';
+
 async function runSearch(){
   const q = ($('#global-search').value || '').trim();
   const box = $('#gs-results');
-  if(q.length < 2){
+  if(q.length < 2 && gsMode !== 'media'){
     box.innerHTML = '<div class="gs-hint">Введите хотя бы 2 символа</div>';
     return;
   }
   try{
+    if(gsMode === 'media'){
+      const d = await api('/api/media/search?q=' + encodeURIComponent(q));
+      box.innerHTML = '';
+      const media = d.media || [];
+      if(!media.length){
+        box.innerHTML = '<div class="gs-hint">Ничего не нашлось</div>';
+        return;
+      }
+      box.append(gsSection('Медиа'));
+      const grid = document.createElement('div');
+      grid.className = 'gs-grid';
+      media.forEach(m => {
+        const tile = document.createElement('div');
+        tile.className = 'gs-tile';
+        tile.dataset.chat = m.chat_id;
+        tile.dataset.mid = m.id;
+        if(m.kind === 'photo'){
+          const img = document.createElement('img');
+          img.src = m.media;
+          img.loading = 'lazy';
+          img.alt = '';
+          tile.append(img);
+        } else if(m.kind === 'video' || m.kind === 'video_note'){
+          const v = document.createElement('video');
+          v.src = m.media;
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = 'metadata';
+          tile.append(v);
+          const play = document.createElement('span'); play.className = 'gs-play'; play.textContent = '▶';
+          tile.append(play);
+        } else {
+          const ic = document.createElement('div');
+          ic.className = 'gs-file';
+          ic.textContent = m.kind === 'file' ? '📄' : (m.kind === 'voice' ? '🎤' : '📎');
+          ic.title = m.text || m.kind;
+          tile.append(ic);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'gs-tile-meta';
+        meta.textContent = m.chat_title + ' · ' + m.author;
+        tile.append(meta);
+        tile.addEventListener('click', () => jumpToMessage(m.chat_id, m.id));
+        grid.append(tile);
+      });
+      box.append(grid);
+      return;
+    }
     const d = await api('/api/search?q=' + encodeURIComponent(q));
     box.innerHTML = '';
     const chats = d.chats || [];
-    const msgs = d.messages || [];
+    const msgs = gsMode === 'chats' ? [] : (d.messages || []);
     if(!chats.length && !msgs.length){
       box.innerHTML = '<div class="gs-hint">Ничего не нашлось</div>';
       return;
@@ -4040,6 +4208,13 @@ async function jumpToMessage(chatId, mid){
 $('#btn-search').addEventListener('click', openSearch);
 $('#gs-close').addEventListener('click', closeSearch);
 $('#global-search').addEventListener('input', debounce(() => runSearch(), 250));
+document.querySelectorAll('.gs-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    gsMode = tab.dataset.gs || 'all';
+    document.querySelectorAll('.gs-tab').forEach(x => x.classList.toggle('active', x === tab));
+    runSearch();
+  });
+});
 $('#search-modal').addEventListener('click', e => { if(e.target.id === 'search-modal') closeSearch(); });
 
 document.addEventListener('keydown', e => {
@@ -4450,6 +4625,52 @@ async function exportChat(){
 
 $('#ci-export').addEventListener('click', exportChat);
 
+async function exportChatPdf(){
+  if(!current) return;
+  try{
+    toast('Собираю переписку…');
+    let all = [];
+    let before = 0;
+    for(let i = 0; i < 20; i++){
+      const d = await api('/api/messages?chat_id=' + encodeURIComponent(current.id) + (before ? '&before_id=' + before : ''));
+      const page = d.messages || [];
+      if(!page.length) break;
+      all = page.concat(all);
+      before = page[0].id;
+      if(page.length < 60) break;
+    }
+    const seen = new Set();
+    all = all.filter(m => { if(seen.has(m.id)) return false; seen.add(m.id); return true; });
+    const title = (current.title || 'чат').replace(/[\\/:*?"<>|]+/g, '_');
+    const htmlRows = all.map(m => {
+      const when = new Date(m.ts).toLocaleString('ru-RU');
+      let what = '';
+      if(m.deleted) what = '[удалено]';
+      else if(m.kind === 'text') what = escHtml(m.text || '');
+      else if(m.kind === 'photo') what = '[фото]';
+      else if(m.kind === 'video') what = '[видео]';
+      else if(m.kind === 'video_note') what = '[кружок]';
+      else if(m.kind === 'voice') what = '[голосовое]';
+      else if(m.kind === 'file') what = '[файл] ' + escHtml(m.text || '');
+      else what = escHtml(m.text || '');
+      return '<div class="row"><div class="time">' + when + '</div><div class="who">' + escHtml(m.author || '') + ':</div><div class="what">' + what + '</div></div>';
+    }).join('\n');
+    const w = window.open('', '_blank');
+    if(!w){ toast('Разрешите всплывающие окна для печати'); return; }
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Волна — ' + escHtml(title) + '</title>' +
+      '<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#16222e}' +
+      '.h{font-size:18px;font-weight:600;margin-bottom:4px}' +
+      '.s{color:#888;margin-bottom:16px}.row{margin:6px 0}.time{color:#999;font-size:11px}' +
+      '.who{font-weight:600;display:inline}.what{display:inline}@media print{body{margin:16mm}}</style></head>' +
+      '<body><div class="h">' + escHtml(current.title || 'Чат') + '</div>' +
+      '<div class="s">Экспорт «Волна» · ' + new Date().toLocaleString('ru-RU') + '</div>' +
+      htmlRows + '</body></html>');
+    w.document.close();
+    setTimeout(() => { try{ w.focus(); w.print(); }catch(e){ toast('Не удалось открыть печать'); } }, 350);
+    toast('Готово — сохраните как PDF');
+  }catch(e){ toast(e.message); }
+}
+
 // ---------------- СТАТИСТИКА ЧАТА ----------------
 
 async function loadChatStats(chat){
@@ -4596,6 +4817,7 @@ function applyChatBg(name){
 let bgPref = 'default';
 try{ bgPref = localStorage.getItem(BG_KEY) || 'default'; }catch(e){}
 applyChatBg(bgPref);
+setTimeout(updateThemeScheduleRow, 0);
 $('#bg-switch').addEventListener('click', e => {
   const b = e.target.closest('[data-bg]');
   if(b) applyChatBg(b.dataset.bg);
@@ -4997,6 +5219,8 @@ function showStory(pos){
     ? ((s.views || 0) + ' ' + plural(s.views || 0, ['просмотр', 'просмотра', 'просмотров']))
     : '';
   $('#story-delete').classList.toggle('hidden', !own);
+  $('#story-comments-box').classList.add('hidden');
+  updateStoryCommentsBadge();
 
   if(s.kind === 'video'){
     video.classList.remove('hidden');
@@ -5060,6 +5284,73 @@ function prevStory(){
   }
 }
 
+let storyCommentsLoaded = false;
+
+function storyCurrent(){
+  return storyGroup && storyGroup.stories ? storyGroup.stories[storyPos] : null;
+}
+
+async function loadStoryComments(){
+  const s = storyCurrent();
+  if(!s){ return; }
+  try{
+    const d = await api('/api/story/comments?story_id=' + s.id);
+    const box = $('#story-comments-list');
+    box.innerHTML = '';
+    (d.comments || []).forEach(c => {
+      const el = document.createElement('div');
+      el.className = 'story-comment';
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      setAvatar(av, c.color, c.name, c.avatar, c.avatar_url);
+      const body = document.createElement('div');
+      body.className = 'chat-body';
+      const un = document.createElement('div');
+      un.className = 'un';
+      un.textContent = c.name || '?';
+      const tx = document.createElement('div');
+      tx.className = 'uh';
+      tx.textContent = c.text;
+      body.append(un, tx);
+      el.append(av, body);
+      box.append(el);
+    });
+    $('#story-comments-count').textContent = (d.comments || []).length;
+  }catch(e){}
+}
+
+function toggleStoryComments(){
+  const box = $('#story-comments-box');
+  if(!box) return;
+  box.classList.toggle('hidden');
+  if(!box.classList.contains('hidden')){
+    storyCommentsLoaded = true;
+    loadStoryComments();
+    setTimeout(() => { try{ $('#story-comment-field').focus(); }catch(e){} }, 60);
+  }
+}
+
+async function sendStoryComment(){
+  const s = storyCurrent();
+  const inp = $('#story-comment-field');
+  if(!s || !inp) return;
+  const text = inp.value.trim();
+  if(!text){ return; }
+  try{
+    await api('/api/story/comment', { method: 'POST', body: { story_id: s.id, text: text } });
+    inp.value = '';
+    s.comments = (s.comments || 0) + 1;
+    updateStoryCommentsBadge();
+    loadStoryComments();
+  }catch(e){ toast(e.message); }
+}
+
+function updateStoryCommentsBadge(){
+  const s = storyCurrent();
+  const el = $('#story-comments');
+  if(el && s) el.innerHTML = '💬 ' + (s.comments || 0);
+}
+
 function initStoryUpload(){
   const input = $('#story-file');
   if(!input) return;
@@ -5104,3 +5395,9 @@ document.addEventListener('keydown', e => {
   else if(e.key === 'ArrowLeft') prevStory();
 });
 initStoryUpload();
+
+$('#story-comments').addEventListener('click', toggleStoryComments);
+$('#story-comment-send').addEventListener('click', sendStoryComment);
+$('#story-comment-field').addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); sendStoryComment(); }
+});
