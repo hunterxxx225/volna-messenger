@@ -276,6 +276,21 @@ $('#theme-switch').addEventListener('click', e => {
     updateThemeScheduleRow();
   }
 });
+
+function renderTrafficSwitch(){
+  const p = trafficPref();
+  document.querySelectorAll('#traffic-switch button').forEach(x => {
+    x.classList.toggle('active', x.dataset.traffic === p);
+  });
+}
+$('#traffic-switch').addEventListener('click', e => {
+  const b = e.target.closest('[data-traffic]');
+  if(!b) return;
+  try{ localStorage.setItem(TRAFFIC_KEY, b.dataset.traffic); }catch(err){}
+  renderTrafficSwitch();
+  renderChats();
+});
+renderTrafficSwitch();
 function fmtClock(ts){
   const d = new Date(ts);
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -646,6 +661,25 @@ function listSection(title){
 const FOLDER_KEY = 'volna.folders.v1';
 let activeFolder = 'all';
 
+const TRAFFIC_KEY = 'volna.traffic';
+function trafficPref(){
+  try{ return localStorage.getItem(TRAFFIC_KEY) || 'auto'; }catch(e){ return 'auto'; }
+}
+function isWifiConnection(){
+  try{
+    const n = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if(n && typeof n.type === 'string') return n.type === 'wifi';
+    if(n && n.effectiveType) return n.effectiveType !== 'slow-2g' && n.effectiveType !== '2g';
+  }catch(e){}
+  return true;
+}
+function shouldLoadMedia(){
+  const p = trafficPref();
+  if(p === 'never') return false;
+  if(p === 'wifi') return isWifiConnection();
+  return true;
+}
+
 function loadFolders(){
   try{ return JSON.parse(localStorage.getItem(FOLDER_KEY) || '[]'); }catch(e){ return []; }
 }
@@ -918,6 +952,15 @@ function buildMessage(m, prevMsg){
     bubble.className = 'bubble deleted';
     bubble.textContent = 'Сообщение удалено';
     bubble.append(stamp(m, own));
+  } else if(m.kind === 'sticker'){
+    bubble.className = 'bubble sticker-bubble';
+    if(fwd) bubble.append(fwd);
+    const st = document.createElement('span');
+    st.className = 'sticker';
+    st.textContent = m.text || '⭐';
+    st.title = 'Стикер';
+    bubble.append(st);
+    bubble.append(stamp(m, own));
   } else if(m.kind === 'text'){
     bubble.className = 'bubble';
     if(fwd) bubble.append(fwd);
@@ -941,10 +984,29 @@ function buildMessage(m, prevMsg){
     if(fwd) bubble.append(fwd);
     const vid = document.createElement('video');
     vid.className = 'video';
-    vid.src = m.media;
-    vid.preload = 'metadata';
-    vid.playsInline = true;
-    vid.addEventListener('click', e => { e.stopPropagation(); openVideo(m.media); });
+    if(!shouldLoadMedia()){
+      vid.style.background = 'var(--panel2)';
+      vid.style.display = 'flex';
+      vid.style.alignItems = 'center';
+      vid.style.justifyContent = 'center';
+      const dl = document.createElement('div');
+      dl.className = 'media-lazy';
+      dl.textContent = '▶ Загрузить видео';
+      vid.append(dl);
+      bubble.append(vid);
+      vid.addEventListener('click', () => {
+        vid.innerHTML = '';
+        vid.src = m.media;
+        vid.preload = 'metadata';
+        vid.playsInline = true;
+        vid.addEventListener('click', e => { e.stopPropagation(); openVideo(m.media); });
+      });
+    } else {
+      vid.src = m.media;
+      vid.preload = 'metadata';
+      vid.playsInline = true;
+      vid.addEventListener('click', e => { e.stopPropagation(); openVideo(m.media); });
+    }
     bubble.append(vid);
     bubble.append(stamp(m, own));
   } else if(m.kind === 'photo'){
@@ -954,8 +1016,26 @@ function buildMessage(m, prevMsg){
     img.className = 'photo';
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.src = m.media;
-    img.addEventListener('click', () => openImage(m.media));
+    if(!shouldLoadMedia()){
+      img.style.background = 'var(--panel2)';
+      img.style.minHeight = '120px';
+      img.style.display = 'flex';
+      img.style.alignItems = 'center';
+      img.style.justifyContent = 'center';
+      const dl = document.createElement('div');
+      dl.className = 'media-lazy';
+      dl.textContent = 'Загрузить фото';
+      img.append(dl);
+      img.addEventListener('click', () => {
+        img.innerHTML = '';
+        img.style.minHeight = '';
+        img.src = m.media;
+        img.addEventListener('click', () => openImage(m.media));
+      });
+    } else {
+      img.src = m.media;
+      img.addEventListener('click', () => openImage(m.media));
+    }
     img.addEventListener('error', () => {
       img.remove();
       const ph = document.createElement('div');
@@ -1745,6 +1825,29 @@ async function sendText(){
       autoGrow();
       toast(e.message);
     }
+  }
+}
+
+async function sendSticker(sticker){
+  if(!current){ return; }
+  if(!canPostHere()){ toast('В канале пишут только администраторы'); return; }
+  const chatId = current.id;
+  const list = (messages[chatId] = messages[chatId] || []);
+  const tmp = { id: 'tmp-' + Date.now() + '-' + Math.random().toString(16).slice(2), chat_id: chatId, user_id: me.id, author: me.name, color: me.color, kind: 'sticker', text: sticker, ts: Date.now(), pending: true };
+  tmp.reply_to_id = replyTo ? replyTo.id : null;
+  list.push(tmp);
+  if(current && String(current.id) === String(chatId)) renderPreserve();
+  try{
+    const r = await api('/api/messages', { method: 'POST', body: { chat_id: chatId, text: sticker, kind: 'sticker', reply_to: replyTo ? replyTo.id : 0 } });
+    clearReply();
+    removePending(chatId, tmp.id);
+    seen.add(r.message.id);
+    (messages[chatId] = messages[chatId] || []).push(r.message);
+    if(current && String(current.id) === String(chatId)) renderPreserve();
+    wavePulse();
+  }catch(e){
+    removePending(chatId, tmp.id);
+    toast(e.message);
   }
 }
 
@@ -2719,6 +2822,91 @@ $('#settings-logout').addEventListener('click', () => {
   closeModal('settings');
   doLogout();
 });
+
+async function backupDump(){
+  const dump = { me, chats, messages: {}, exported: new Date().toISOString() };
+  for(const c of chats){
+    const msgs = [];
+    let b = 0;
+    for(let i = 0; i < 30; i++){
+      const d = await api('/api/messages?chat_id=' + encodeURIComponent(c.id) + (b ? '&before_id=' + b : ''));
+      const page = d.messages || [];
+      if(!page.length) break;
+      msgs.unshift.apply(msgs, page.slice().reverse());
+      b = page[0].id;
+      if(page.length < 60) break;
+    }
+    dump.messages[c.id] = msgs;
+  }
+  return dump;
+}
+
+function backupBlob(dump){
+  return new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json;charset=utf-8' });
+}
+
+async function backupExport(){
+  try{
+    toast('Собираю переписку…');
+    const dump = await backupDump();
+    const title = (me && me.name || 'volna').replace(/[\\/:*?"<>|]+/g, '_');
+    saveBlob(backupBlob(dump), 'volna-backup-' + title + '-' + new Date().toISOString().slice(0,10) + '.json');
+    toast('Бэкап сохранён');
+  }catch(e){ toast(e.message); }
+}
+
+async function backupToCloud(){
+  try{
+    toast('Собираю переписку…');
+    const dump = await backupDump();
+    if(!isCloudMode()){
+      const title = (me && me.name || 'volna').replace(/[\\/:*?"<>|]+/g, '_');
+      saveBlob(backupBlob(dump), 'volna-backup-' + title + '-' + new Date().toISOString().slice(0,10) + '.json');
+      toast('Режим без облака — сохранён файлом');
+      return;
+    }
+    const sb = window.__volnaCloud;
+    if(!sb || !sb.storage){
+      toast('Облако недоступно');
+      return;
+    }
+    const name = 'volna-' + (me && me.id || 'u') + '-' + new Date().toISOString().slice(0,10) + '.json';
+    const path = 'backups/' + name;
+    let up;
+    try{
+      up = await sb.storage.from('media').upload(path, backupBlob(dump), { contentType: 'application/json', upsert: true });
+    }catch(e){
+      up = await sb.storage.from('media').update(path, backupBlob(dump), { contentType: 'application/json' });
+    }
+    if(up && up.error) throw new Error(up.error.message || 'Ошибка загрузки');
+    toast('Сохранил в облако: ' + name);
+  }catch(e){ toast(e.message); }
+}
+
+async function backupImportFile(file){
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const dump = JSON.parse(text);
+    if(!dump || !dump.messages) throw new Error('Не похоже на бэкап');
+    const count = Object.keys(dump.messages || {}).reduce((a,k)=>a+(dump.messages[k]||[]).length,0);
+    toast('Бэкап прочитан: ' + count + ' сообщений');
+    const preview = document.createElement('div');
+    preview.className = 'modal-card';
+    preview.style.maxWidth = '360px';
+    preview.innerHTML = '<div class="modal-head"><b>Восстановить?</b></div>' +
+      '<div style="margin:12px 0">Восстановление из файла доступно только для просмотра в приложении: импорт сохранит дамп в локальное хранилище. Вернуть сообщения в живые чаты нельзя.</div>' +
+      '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost-btn" data-ok>Ок</button></div>';
+    document.body.append(preview);
+    try{ localStorage.setItem('volna.backup.last', JSON.stringify(dump).slice(0, 2000000)); }catch(e){}
+    preview.querySelector('[data-ok]').onclick = () => preview.remove();
+  }catch(e){ toast(e.message); }
+}
+
+$('#backup-export').addEventListener('click', backupExport);
+$('#backup-cloud').addEventListener('click', backupToCloud);
+$('#backup-import').addEventListener('click', () => $('#backup-file').click());
+$('#backup-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if(f) backupImportFile(f); e.target.value=''; });
 
 function renderVipStatus(){
   const el = $('#vip-status');
@@ -4302,17 +4490,55 @@ const EMOJIS = ('😀 😄 😁 😂 🤣 😊 😇 🙂 😉 😍 🥰 😘 �
   '🤍 💔 💕 💞 💓 💗 👍 👎 👏 🙌 🤝 ✌️ 🤞 👌 🤟 🫶 🙏 💪 🔥 ✨ 🌟 ⭐ 🌈 ☀️ 🌙 ' +
   '🎉 🎊 🎁 🎂 🍰 🍕 🍔 ☕ 🍺 🥂 🚀 ⚽ 🎮 🎧 🎵 📷 📎 ✅ ❌ ⚡ 💯').split(' ');
 
+const STICKERS = [
+  ['🔥','⚡','💯','❤️','😂','😎','🥳','😢','😱','🤝','👍','👎','🙏','💪','👀','🎉','🚀','⭐','🌈','🎯','🧠','🍕','☕','🎵'],
+].reduce((a,b)=>a.concat(b), []);
+
 function buildEmojiPanel(){
   const box = $('#emoji-panel');
   if(!box || box.dataset.ready) return;
+  box.innerHTML = '';
+  const tabs = document.createElement('div');
+  tabs.className = 'ep-tabs';
+  const mkTab = (name, mode, first) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'ep-tab' + (first ? ' active' : '');
+    b.textContent = name;
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.ep-tab').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      document.querySelectorAll('.ep-grid').forEach(x => x.classList.toggle('hidden', x.dataset.mode !== mode));
+    });
+    return b;
+  };
+  tabs.append(mkTab('Эмодзи', 'emoji', true), mkTab('Стикеры', 'sticker', false));
+  box.append(tabs);
+  const eg = document.createElement('div');
+  eg.className = 'ep-grid';
+  eg.dataset.mode = 'emoji';
   EMOJIS.forEach(e => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'emoji-cell';
     b.textContent = e;
     b.addEventListener('click', () => insertEmoji(e));
-    box.append(b);
+    eg.append(b);
   });
+  box.append(eg);
+  const sg = document.createElement('div');
+  sg.className = 'ep-grid sticker-grid hidden';
+  sg.dataset.mode = 'sticker';
+  STICKERS.forEach(s => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sticker-cell';
+    b.textContent = s;
+    b.title = 'Отправить стикер';
+    b.addEventListener('click', () => sendSticker(s));
+    sg.append(b);
+  });
+  box.append(sg);
   box.dataset.ready = '1';
 }
 

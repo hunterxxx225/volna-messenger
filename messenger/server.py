@@ -1810,7 +1810,8 @@ class Handler(BaseHTTPRequestHandler):
             src = row("SELECT chat_id, deleted FROM messages WHERE id = ?", (reply_id,))
             if not src or src["chat_id"] != cid or src["deleted"]:
                 reply_id = None
-        msg = self._store_message(cid, me["id"], "text", text=text, reply_id=reply_id)
+        kind = d.get("kind") == "sticker" and "sticker" or "text"
+        msg = self._store_message(cid, me["id"], kind, text=text, reply_id=reply_id)
         TYPING.pop((cid, me["id"]), None)
         return self.send_json(200, {"message": msg})
 

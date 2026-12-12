@@ -1640,3 +1640,15 @@ img,video{max-width:100%}
 .story-comment-input{display:flex;gap:6px;padding:8px 12px 10px}
 .story-comment-input input{flex:1;background:rgba(255,255,255,.1);border-radius:14px;padding:8px 12px;color:#fff;font-size:13px}
 .story-comment-input button{background:var(--accent);color:#fff;border-radius:14px;padding:8px 12px;font-size:12px}
+
+.media-lazy{color:var(--accent);font-size:13px;padding:24px 10px;text-align:center;cursor:pointer}
+
+.ep-tabs{display:flex;gap:6px;padding:8px 10px 2px}
+.ep-tab{padding:5px 12px;border-radius:12px;font-size:12px;background:var(--bg);color:var(--muted)}
+.ep-tab.active{background:var(--active);color:var(--active-text)}
+.ep-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:2px;padding:8px 10px}
+.sticker-grid{grid-template-columns:repeat(6,1fr);gap:6px}
+.sticker-cell{font-size:34px;line-height:1;padding:6px 0;background:var(--bg);border-radius:12px;transition:transform .12s}
+.sticker-cell:hover{transform:scale(1.12)}
+.bubble.sticker-bubble{background:none!important;box-shadow:none;max-width:200px}
+.sticker{font-size:72px;line-height:1;display:block;text-align:center;cursor:default}

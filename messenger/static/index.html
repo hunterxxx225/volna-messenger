@@ -424,6 +424,15 @@
       </div>
     </div>
 
+    <div class="settings-row">
+      <span>Медиа при мобильном интернете</span>
+      <div class="segmented" id="traffic-switch">
+        <button data-traffic="auto">Всегда</button>
+        <button data-traffic="wifi">Только Wi-Fi</button>
+        <button data-traffic="never">Никогда</button>
+      </div>
+    </div>
+
     </div>
 
     <div class="settings-section">
@@ -440,10 +449,16 @@
     </div>
     <button class="ghost-btn" id="vip-activate" type="button" style="width:100%">Активировать</button>
     <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
+    <div class="settings-row">
+      <span>Бэкап переписки</span>
+      <div style="display:flex;gap:6px">
+        <button class="ghost-btn" id="backup-export" type="button">Файл</button>
+        <button class="ghost-btn" id="backup-cloud" type="button">В облако</button>
+        <button class="ghost-btn" id="backup-import" type="button">Восстановить</button>
+      </div>
     </div>
-
-    <div class="settings-foot muted">Волна 1.1 · данные ваши</div>
-  </div>
+    <input id="backup-file" type="file" accept="application/json,.json" hidden>
+    </div>
 </div>
 
 <!-- НОВЫЙ ЧАТ -->
