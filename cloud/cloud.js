@@ -181,6 +181,7 @@
       edited: !!m.edited_at,
       deleted: !!m.deleted,
       forwarded: m.forwarded_from || null,
+      reply_to_id: m.reply_id || null,
       reactions: []
     };
   }
@@ -779,6 +780,28 @@
     return { chat_id: body.chat_id };
   }
 
+  async function apiChatStats(q, me) {
+    var cid = q.get('chat_id');
+    if (!cid) fail('Не указан чат');
+    var mem = await sb.from('chat_members').select('user_id').eq('chat_id', cid);
+    if (mem.error) fail(mem.error.message);
+    var cnt = await sb.from('messages').select('id', { count: 'exact', head: true })
+      .eq('chat_id', cid).eq('deleted', false);
+    var media = await sb.from('messages').select('id', { count: 'exact', head: true })
+      .eq('chat_id', cid).eq('deleted', false)
+      .in('kind', ['photo', 'video', 'video_note', 'voice', 'file']);
+    var first = await sb.from('messages').select('created_at')
+      .eq('chat_id', cid).order('id', { ascending: true }).limit(1);
+    var created = null;
+    if (first.data && first.data[0]) created = Date.parse(first.data[0].created_at);
+    return { stats: {
+      messages: cnt.count || 0,
+      media: media.count || 0,
+      members: (mem.data || []).length,
+      created: created
+    } };
+  }
+
   async function apiChatMembers(q, me) {
     var cid = q.get('chat_id');
     var res = await sb.rpc('chat_members_list', { cid: cid });
@@ -884,11 +907,17 @@
     var text = String(body.text || '').trim();
     if (!text) fail('Пустое сообщение');
     await ensureCanPost(body.chat_id, me);
+    var replyId = Number(body.reply_to || 0) || null;
+    if (replyId) {
+      var chk = await sb.from('messages').select('chat_id,deleted').eq('id', replyId).maybeSingle();
+      if (!chk.data || chk.data.chat_id !== body.chat_id || chk.data.deleted) replyId = null;
+    }
     var msg = await insertAndReturn(body.chat_id, {
       chat_id: body.chat_id,
       user_id: me.id,
       kind: 'text',
-      text: text
+      text: text,
+      reply_id: replyId
     });
     return { message: msg };
   }
@@ -1304,6 +1333,7 @@
     if (p === '/api/channels') return apiChannels(q);
     if (p === '/api/search') return apiSearch(q);
     if (p === '/api/chat/members') return apiChatMembers(q, me);
+    if (p === '/api/chat/stats') return apiChatStats(q, me);
     if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
     if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
     if (p === '/api/chat/leave' && method === 'POST') return apiLeaveChat(json || {});

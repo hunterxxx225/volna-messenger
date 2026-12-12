@@ -149,7 +149,8 @@ def init_db():
                      "ALTER TABLE chats ADD COLUMN avatar_url TEXT",
                      "ALTER TABLE chats ADD COLUMN pinned_id INTEGER",
                      "ALTER TABLE users ADD COLUMN music_url TEXT",
-                     "ALTER TABLE users ADD COLUMN music_title TEXT"):
+                     "ALTER TABLE users ADD COLUMN music_title TEXT",
+                     "ALTER TABLE messages ADD COLUMN reply_id INTEGER"):
             try:
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
@@ -408,6 +409,7 @@ def message_json(r, reactions=None):
         "deleted": bool(r["deleted"]) if "deleted" in r.keys() else False,
         "forwarded": r["forwarded_from"] if "forwarded_from" in r.keys() else None,
         "reactions": reactions or [],
+        "reply_to_id": r["reply_id"] if "reply_id" in r.keys() else None,
     }
 
 
@@ -696,6 +698,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_channels(u, q)
         if path == "/api/search":
             return self.api_search(u, q)
+        if path == "/api/chat/stats":
+            return self.api_chat_stats(u, q)
         if path == "/api/channels/mine":
             return self.api_my_channel(u)
         if path == "/api/user/channel":
@@ -1199,6 +1203,25 @@ class Handler(BaseHTTPRequestHandler):
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
         return self.send_json(200, {"user": me_json(u)})
 
+    def api_chat_stats(self, me, q):
+        try:
+            cid = int((q.get("chat_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указан чат"})
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        total = row("SELECT COUNT(*) AS c FROM messages WHERE chat_id = ? AND deleted = 0", (cid,))["c"]
+        media = row("SELECT COUNT(*) AS c FROM messages WHERE chat_id = ? AND deleted = 0 "
+                    "AND kind IN ('photo','video','video_note','voice','file')", (cid,))["c"]
+        first = row("SELECT MIN(created_at) AS t FROM messages WHERE chat_id = ?", (cid,))
+        members = row("SELECT COUNT(*) AS c FROM members WHERE chat_id = ?", (cid,))["c"]
+        return self.send_json(200, {"stats": {
+            "messages": total,
+            "media": media,
+            "members": members,
+            "created": first["t"] if first and first["t"] else None,
+        }})
+
     def api_search(self, me, q):
         s = (q.get("q") or [""])[0].strip()
         if len(s) < 2:
@@ -1569,11 +1592,12 @@ class Handler(BaseHTTPRequestHandler):
             "chat": chat_json(row("SELECT * FROM chats WHERE id = ?", (cid,)), me["id"]),
         })
 
-    def _store_message(self, chat_id, user_id, kind, text=None, media=None, duration=None):
+    def _store_message(self, chat_id, user_id, kind, text=None, media=None, duration=None,
+                       reply_id=None):
         mid = write(
-            "INSERT INTO messages(chat_id, user_id, kind, text, media, duration, created_at) "
-            "VALUES(?,?,?,?,?,?,?)",
-            (chat_id, user_id, kind, text, media, duration, now_ms()),
+            "INSERT INTO messages(chat_id, user_id, kind, text, media, duration, created_at, reply_id) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (chat_id, user_id, kind, text, media, duration, now_ms(), reply_id),
         )
         write(
             "INSERT INTO reads(chat_id, user_id, last_id) VALUES(?,?,?) "
@@ -1596,7 +1620,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "Пустое сообщение"})
         if len(text) > 4000:
             return self.send_json(400, {"error": "Слишком длинное сообщение"})
-        msg = self._store_message(cid, me["id"], "text", text=text)
+        reply_id = None
+        try:
+            reply_id = int(d.get("reply_to") or 0) or None
+        except (TypeError, ValueError):
+            reply_id = None
+        if reply_id:
+            src = row("SELECT chat_id, deleted FROM messages WHERE id = ?", (reply_id,))
+            if not src or src["chat_id"] != cid or src["deleted"]:
+                reply_id = None
+        msg = self._store_message(cid, me["id"], "text", text=text, reply_id=reply_id)
         TYPING.pop((cid, me["id"]), None)
         return self.send_json(200, {"message": msg})
 
