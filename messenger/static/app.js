@@ -4328,12 +4328,14 @@ document.addEventListener('click', e => {
 });
 
 const BG_KEY = 'volna.chatbg';
-const BGS = ['default', 'waves', 'dots', 'aurora'];
+const BGS = ['default', 'waves', 'dots', 'grid', 'aurora', 'sunset', 'ocean', 'forest', 'neon', 'paper'];
 
 function applyChatBg(name){
   const bg = BGS.indexOf(name) >= 0 ? name : 'default';
-  const el = document.getElementById('messages');
+  const el = document.getElementById('chat-bg');
   if(el) el.dataset.bg = bg;
+  const msgs = document.getElementById('messages');
+  if(msgs) msgs.dataset.bg = bg;
   try{ localStorage.setItem(BG_KEY, bg); }catch(e){}
   document.querySelectorAll('#bg-switch button').forEach(b => {
     b.classList.toggle('active', b.dataset.bg === bg);
