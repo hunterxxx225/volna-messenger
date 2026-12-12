@@ -613,11 +613,6 @@
     startHeartbeat();
     setupRealtime();
 
-    var devNew = String(body.device || '');
-    if (devNew) {
-      await callFn('device', { device: devNew });
-    }
-
     return { user: selfJson(await enrich(meCache)) };
   }
 
@@ -627,14 +622,6 @@
     var res = await sb.auth.signInWithPassword({ email: username + '@volna.app', password: password });
     if (res.error) fail('Неверный логин или пароль');
 
-    var dev = String(body.device || '');
-    if (dev) {
-      var chk = await callFn('device', { device: dev });
-      if (!chk.ok) {
-        await sb.auth.signOut();
-        fail((chk.data && chk.data.error) || 'Этот аккаунт уже используется на другом устройстве');
-      }
-    }
     meCache = null;
     peerCache = {};
     syncCalls = 0;

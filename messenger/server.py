@@ -980,14 +980,8 @@ class Handler(BaseHTTPRequestHandler):
         # один аккаунт — одно устройство
         device = str(d.get("device", ""))[:64]
         if device:
-            bound = u["device_id"] if "device_id" in u.keys() else None
-            if bound and bound != device:
-                return self.send_json(403, {
-                    "error": "Этот аккаунт уже используется на другом устройстве"
-                })
-            if not bound:
-                write("UPDATE users SET device_id = ? WHERE id = ?", (device, u["id"]))
-                u = row("SELECT * FROM users WHERE id = ?", (u["id"],))
+            write("UPDATE users SET device_id = ? WHERE id = ?", (device, u["id"]))
+            u = row("SELECT * FROM users WHERE id = ?", (u["id"],))
 
         # второй фактор: код на почту
         if ("twofa" in u.keys()) and u["twofa"] and u["email"]:
