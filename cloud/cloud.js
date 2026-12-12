@@ -941,10 +941,11 @@
     if (before) query = query.lt('id', Number(before));
     var res = await query;
     if (res.error) fail(res.error.message);
+    var chatP = chatJsonById(cid);
     await withAuthors(res.data);
     var list = (res.data || []).slice().reverse().map(msgJson);
     await attachReactions(list, me.id);
-    return { messages: list, chat: await chatJsonById(cid) };
+    return { messages: list, chat: await chatP };
   }
 
   async function apiSend(body, me) {

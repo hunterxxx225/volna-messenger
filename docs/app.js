@@ -1357,22 +1357,46 @@ function beep(){
   }catch(e){}
 }
 
+let openSeq = 0;
+
+function renderMessagesSkeleton(){
+  const el = $('#messages');
+  if(!el) return;
+  el.innerHTML = '';
+  for(let i = 0; i < 5; i++){
+    const sk = document.createElement('div');
+    sk.className = 'skel msg-skel' + (i % 2 ? ' own' : '');
+    el.append(sk);
+  }
+}
+
+function renderMessagesError(id){
+  const el = $('#messages');
+  if(!el) return;
+  el.innerHTML = '';
+  const box = document.createElement('div');
+  box.className = 'chat-load-error';
+  const text = document.createElement('div');
+  text.textContent = 'Не удалось загрузить сообщения';
+  const retry = document.createElement('button');
+  retry.type = 'button';
+  retry.textContent = 'Повторить';
+  retry.addEventListener('click', () => openChat(id));
+  box.append(text, retry);
+  el.append(box);
+}
+
 async function openChat(id){
+  const seq = ++openSeq;
   closeMsgMenu();
   try{ if(window.__volnaNotify && window.__volnaNotify.clearChat) window.__volnaNotify.clearChat(String(id)); }catch(e){}
   cancelEdit();
-  let data = null;
-  try{
-    data = await api('/api/messages?chat_id=' + id);
-    moreChats[id] = (data.messages || []).length >= 60;
-    for(const m of data.messages) seen.add(m.id);
-    (messages[id] = messages[id] || []).length = 0;
-    messages[id] = data.messages;
-  }catch(e){ toast(e.message); return; }
-  current = chats.find(c => String(c.id) === String(id)) || { id, title: 'Чат', color: '#65aadd' };
+
   const inChat = chats.find(c => String(c.id) === String(id));
-  if(inChat){ current = Object.assign({}, inChat); current.unread = 0; }
-  if(data && data.chat){ current = Object.assign({}, current, data.chat, { unread: 0 }); }
+  current = inChat
+    ? Object.assign({}, inChat, { unread: 0 })
+    : { id, title: 'Чат', color: '#65aadd' };
+
   toggleChatUI(true);
   updateHeader();
   closeChatSearch();
@@ -1380,7 +1404,11 @@ async function openChat(id){
   const inp = $('#input');
   if(inp){ inp.value = draft; autoGrow(); }
   downCount = 0;
-  renderMessages();
+
+  const cached = (messages[id] || []).slice();
+  if(cached.length) renderMessages();
+  else renderMessagesSkeleton();
+
   const mbox = $('#messages');
   if(mbox){
     mbox.classList.remove('msg-enter');
@@ -1388,6 +1416,31 @@ async function openChat(id){
     mbox.classList.add('msg-enter');
     setTimeout(() => mbox.classList.remove('msg-enter'), 340);
   }
+
+  updateMuteButton();
+  updateArchiveButton();
+  syncChatMenu();
+  updatePinButton();
+  updateDocTitle();
+
+  let data = null;
+  try{
+    data = await api('/api/messages?chat_id=' + id);
+  }catch(e){
+    if(seq !== openSeq) return;
+    if(!cached.length) renderMessagesError(id);
+    toast(e.message);
+    return;
+  }
+  if(seq !== openSeq) return;
+
+  moreChats[id] = (data.messages || []).length >= 60;
+  for(const m of (data.messages || [])) seen.add(m.id);
+  messages[id] = data.messages || [];
+
+  if(data.chat) current = Object.assign({}, current, data.chat, { unread: 0 });
+  updateHeader();
+  renderMessages();
   updateMuteButton();
   updateArchiveButton();
   syncChatMenu();
