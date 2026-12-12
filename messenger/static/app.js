@@ -851,6 +851,31 @@ function toggleChatUI(show){
   $('#empty').classList.toggle('hidden', show);
   $('#chat').classList.toggle('hidden', !show);
   $('#app').classList.toggle('mobile-chat', show && window.innerWidth <= 780);
+  fixMobileLayout(show);
+}
+
+// подстраховка для старых WebView (Android): media-запросы могут не применяться,
+// поэтому позиционирование мобильного экрана чата задаём и из JS
+function fixMobileLayout(show){
+  if(window.innerWidth > 780) return;
+  const m = document.querySelector('.main');
+  if(!m) return;
+  const force = show ? 'absolute' : '';
+  if(force === 'absolute'){
+    m.style.position = 'absolute';
+    m.style.left = '0';
+    m.style.top = '0';
+    m.style.width = '100%';
+    m.style.height = '100%';
+    m.style.transform = 'translateX(0)';
+  } else {
+    m.style.position = '';
+    m.style.left = '';
+    m.style.top = '';
+    m.style.width = '';
+    m.style.height = '';
+    m.style.transform = '';
+  }
 }
 
 function plural(n, forms){
@@ -1609,6 +1634,10 @@ async function openChat(id){
   toggleChatUI(true);
   updateHeader();
   closeChatSearch();
+  requestAnimationFrame(() => {
+    const ct = $('#chat');
+    if(ct){ ct.style.opacity = '1'; }
+  });
   const draft = draftGet(id);
   const inp = $('#input');
   if(inp){ inp.value = draft; autoGrow(); }

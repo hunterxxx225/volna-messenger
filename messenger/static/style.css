@@ -241,7 +241,7 @@ input,textarea{font-family:inherit;color:var(--text);background:none;border:0;ou
   gap:12px;color:var(--muted);font-size:14px;
 }
 .empty-icon{font-size:52px;color:var(--line);animation:fadeUp .4s both}
-.chat{flex:1;display:flex;flex-direction:column;min-height:0;animation:fadeUp .2s ease both}
+.chat{flex:1;display:flex;flex-direction:column;min-height:0}
 
 .chat-head{
   height:58px;display:flex;align-items:center;gap:11px;
@@ -880,7 +880,7 @@ img,video{max-width:100%}
 
 .main{transition:transform .26s cubic-bezier(.22,.7,.25,1)}
 .main.swiping{transition:none}
-.chat{animation:chatFade .24s ease;overflow:hidden;opacity:1}
+.chat{overflow:hidden;opacity:1}
 @keyframes chatFade{from{opacity:0}to{opacity:1}}
 
 .msg-row{animation:msgIn .26s cubic-bezier(.2,.7,.25,1) both}
