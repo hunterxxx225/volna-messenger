@@ -16,3 +16,7 @@ messenger/tools/
 *.idsig
 desktop/dist/volna-check.txt
 
+desktop/VolnaWin/bin/
+desktop/VolnaWin/obj/
+desktop/publish-tmp/
+desktop/dist-new/

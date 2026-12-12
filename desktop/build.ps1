@@ -5,54 +5,38 @@
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $dist = Join-Path $root 'dist'
-$csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path $csc)) { $csc = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-if (-not (Test-Path $csc)) { throw 'Не найден csc.exe из .NET Framework' }
+$publish = Join-Path $root 'publish-tmp'
+$proj = Join-Path $root 'VolnaWin\VolnaWin.csproj'
+$zip = Join-Path $root 'Volna-PC.zip'
+
+if (-not (Test-Path $proj)) { throw "Не найден проект: $proj" }
+if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
+
+& dotnet publish $proj -c Release -r win-x64 --self-contained false -o $publish
+if ($LASTEXITCODE -ne 0) { throw 'Сборка ПК-приложения не удалась' }
+if (-not (Test-Path (Join-Path $publish 'Volna.exe'))) { throw 'Volna.exe не создан' }
 
 New-Item -ItemType Directory -Force $dist | Out-Null
-
-# ---- иконка из PNG проекта ----
-$png = Join-Path (Split-Path $root -Parent) 'messenger\static\icon-192.png'
-$ico = Join-Path $root 'volna.ico'
-if ((Test-Path $png) -and (-not (Test-Path $ico))) {
-    $bytes = [System.IO.File]::ReadAllBytes($png)
-    $ms = New-Object System.IO.MemoryStream
-    $bw = New-Object System.IO.BinaryWriter($ms)
-    $bw.Write([UInt16]0)      # reserved
-    $bw.Write([UInt16]1)      # type: icon
-    $bw.Write([UInt16]1)      # images
-    $bw.Write([Byte]0)        # width 256
-    $bw.Write([Byte]0)        # height 256
-    $bw.Write([Byte]0)        # colors
-    $bw.Write([Byte]0)        # reserved
-    $bw.Write([UInt16]1)      # planes
-    $bw.Write([UInt16]32)     # bpp
-    $bw.Write([UInt32]$bytes.Length)
-    $bw.Write([UInt32]22)     # offset
-    $bw.Write($bytes)
-    $bw.Flush()
-    [System.IO.File]::WriteAllBytes($ico, $ms.ToArray())
-    $bw.Close()
-}
+Copy-Item (Join-Path $publish 'Volna.exe') $dist -Force
+Copy-Item (Join-Path $root 'volna.ini.example') $dist -Force
+Remove-Item $publish -Recurse -Force
 
 $exe = Join-Path $dist 'Volna.exe'
-$args = @(
-    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+',
-    "/out:$exe",
-    "/win32icon:$ico",
-    '/r:System.Windows.Forms.dll',
-    (Join-Path $root 'Volna.cs')
-)
-& $csc @args
-if ($LASTEXITCODE -ne 0) { throw 'Сборка не удалась' }
-
-Copy-Item (Join-Path $root 'volna.ini.example') $dist -Force -ErrorAction SilentlyContinue
 Write-Host "Готово: $exe" -ForegroundColor Green
 
+if (Test-Path $zip) { Remove-Item $zip -Force }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($dist, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+Write-Host "Архив: $zip" -ForegroundColor Green
+
 if ($Install) {
+    $running = Get-Process Volna -ErrorAction SilentlyContinue
+    if ($running) { throw 'Закройте запущенную «Волну» и повторите установку' }
+
     $target = Join-Path $env:LOCALAPPDATA 'Volna'
     New-Item -ItemType Directory -Force $target | Out-Null
     Copy-Item $exe $target -Force
+    Copy-Item (Join-Path $dist 'volna.ini.example') $target -Force
     $exePath = Join-Path $target 'Volna.exe'
 
     $ws = New-Object -ComObject WScript.Shell
