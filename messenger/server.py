@@ -63,10 +63,20 @@ FAILS = {}
 LAST_SEEN = {}
 
 
+def touch_seen(u):
+    """Отметить пользователя «в сети» (кроме режима призрака)."""
+    if not u:
+        return
+    if u["hide_online"] if "hide_online" in u.keys() else False:
+        return
+    LAST_SEEN[u["id"]] = time.time()
+
+
 def online_for(uid):
-    if uid in LAST_SEEN and time.time() - LAST_SEEN[uid] < 40:
-        return True, int(LAST_SEEN[uid] * 1000)
-    return False, None
+    ts = LAST_SEEN.get(uid)
+    if not ts:
+        return False, None
+    return (time.time() - ts) < 60, int(ts * 1000)
 
 
 def init_db():
@@ -594,9 +604,7 @@ class Handler(BaseHTTPRequestHandler):
         if ("banned" in u.keys()) and u["banned"]:
             self.send_json(403, {"error": "Аккаунт заблокирован администратором"})
             return None
-        # heartbeat «в сети» (кроме режима призрака)
-        if not (u["hide_online"] if "hide_online" in u.keys() else False):
-            LAST_SEEN[u["id"]] = time.time()
+        touch_seen(u)
         return u
 
     # ---------- маршрутизация ----------
@@ -630,6 +638,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/me":
             u = self.me()
+            touch_seen(u)
             return self.send_json(200, {"user": me_json(u) if u else None})
 
         if path == "/api/sync":
@@ -1482,6 +1491,7 @@ class Handler(BaseHTTPRequestHandler):
         me = self.me()
         if not me:
             return self.send_json(401, {"error": "Нужно войти в аккаунт"})
+        touch_seen(me)
         try:
             after = int((q.get("after") or ["0"])[0])
         except ValueError:

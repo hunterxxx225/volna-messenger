@@ -104,7 +104,7 @@
     return {
       hide_online: hide,
       last_seen: hide ? null : last,
-      online: !hide && !!last && (Date.now() - last) < 40000
+      online: !hide && !!last && (Date.now() - last) < 90000
     };
   }
 
@@ -394,13 +394,13 @@
       if (!meCache || meCache.hide_online) return;
       var user = await sb.auth.getUser().catch(function () { return null; });
       if (!user || !user.data || !user.data.user) return;
-      await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', user.data.user.id);
+      await sb.rpc('touch_presence');
     } catch (e) {}
   }
   function startHeartbeat() {
     if (hbTimer) clearInterval(hbTimer);
     heartbeatTick();
-    hbTimer = setInterval(heartbeatTick, 25000);
+    hbTimer = setInterval(heartbeatTick, 30000);
   }
 
 
@@ -1068,7 +1068,19 @@
   var chatsCache = null;
   var chatsTs = 0;
 
+  var presTs = 0;
+  async function touchPresence(me) {
+    if (!me || me.hide_online) return;
+    var now = Date.now();
+    if (now - presTs < 30000) return;
+    presTs = now;
+    try {
+      await sb.rpc('touch_presence');
+    } catch (e) {}
+  }
+
   async function apiSync(after, me) {
+    touchPresence(me);
     // первый запрос после входа отдаём сразу, чтобы список чатов появился
     // без ожидания; дальше держим соединение до 20 секунд
     if (syncCalls++ === 0) {
