@@ -574,10 +574,12 @@ function togglePin(id){
 }
 function updatePinButton(){
   const b = $('#btn-pin');
-  if(!b) return;
-  const on = current && isPinned(current.id);
-  b.classList.toggle('active', !!on);
-  b.title = on ? 'Открепить чат' : 'Закрепить чат';
+  if(b){
+    const on = current && isPinned(current.id);
+    b.classList.toggle('active', !!on);
+    b.title = on ? 'Открепить чат' : 'Закрепить чат';
+  }
+  syncChatMenu();
 }
 
 let chatsQueued = false;
@@ -589,6 +591,13 @@ function renderChats(){
     renderChatsNow();
   });
 }
+function listSection(title){
+  const d = document.createElement('div');
+  d.className = 'list-section';
+  d.textContent = title;
+  return d;
+}
+
 function renderChatsNow(){
   updateArchiveToggle();
   const archivedMode = archiveViewOn();
@@ -613,7 +622,14 @@ function renderChatsNow(){
       (archivedMode ? 'Архив пуст.' : 'Пока нет чатов.<br>Нажмите ＋, чтобы написать другу.</div>');
     return;
   }
+  const hasPinned = !archivedMode && items.some(c => isPinned(c.id));
+  let pinnedDone = false, restDone = false;
   for(const c of items){
+    const pinned = isPinned(c.id);
+    if(hasPinned && !archivedMode){
+      if(pinned && !pinnedDone){ list.append(listSection('Закреплённые')); pinnedDone = true; }
+      if(!pinned && !restDone){ list.append(listSection('Все чаты')); restDone = true; }
+    }
     const it = document.createElement('div');
     it.className = 'chat-item' + (current && current.id === c.id ? ' active' : '');
     it.dataset.chat = c.id;
@@ -1346,6 +1362,16 @@ async function openChat(id){
   if(inp){ inp.value = draft; autoGrow(); }
   downCount = 0;
   renderMessages();
+  const mbox = $('#messages');
+  if(mbox){
+    mbox.classList.remove('msg-enter');
+    void mbox.offsetWidth;
+    mbox.classList.add('msg-enter');
+    setTimeout(() => mbox.classList.remove('msg-enter'), 340);
+  }
+  updateMuteButton();
+  updateArchiveButton();
+  syncChatMenu();
   setTimeout(updateDownButton, 50);
   updatePinButton();
   updateDocTitle();
@@ -3412,6 +3438,83 @@ $('#ci-add-search').addEventListener('input', debounce(async () => {
 }, 300));
 
 $('#btn-chat-info').addEventListener('click', openChatInfo);
+
+// ---------------- МЕНЮ ЧАТА ----------------
+
+function syncChatMenu(){
+  if(!current) return;
+  const mute = isMuted(current.id);
+  const pin = isPinned(current.id);
+  const arch = isArchived(current.id);
+  const ml = $('#cm-mute-label');
+  const pl = $('#cm-pin-label');
+  const al = $('#cm-archive-label');
+  if(ml) ml.textContent = mute ? 'Включить звук' : 'Без звука';
+  if(pl) pl.textContent = pin ? 'Открепить чат' : 'Закрепить чат';
+  if(al) al.textContent = arch ? 'Вернуть из архива' : 'В архив';
+  const mark = (act, on) => {
+    const b = document.querySelector('#chat-menu [data-cm="' + act + '"]');
+    if(b) b.classList.toggle('active', !!on);
+  };
+  mark('mute', mute);
+  mark('pin', pin);
+  mark('archive', arch);
+}
+
+function chatMenuOpen(){
+  const m = $('#chat-menu');
+  return m && !m.classList.contains('hidden') && !m.classList.contains('closing');
+}
+
+function openChatMenu(){
+  const m = $('#chat-menu');
+  const b = $('#btn-chat-menu');
+  if(!m || !current) return;
+  syncChatMenu();
+  m.classList.remove('hidden', 'closing');
+  b.classList.add('open');
+  requestAnimationFrame(() => m.classList.add('open'));
+}
+
+function closeChatMenu(){
+  const m = $('#chat-menu');
+  const b = $('#btn-chat-menu');
+  if(!m || m.classList.contains('hidden') || m.classList.contains('closing')) return;
+  m.classList.remove('open');
+  m.classList.add('closing');
+  if(b) b.classList.remove('open');
+  setTimeout(() => {
+    m.classList.add('hidden');
+    m.classList.remove('closing');
+  }, 150);
+}
+
+$('#btn-chat-menu').addEventListener('click', e => {
+  e.stopPropagation();
+  if(chatMenuOpen()) closeChatMenu(); else openChatMenu();
+});
+
+$('#chat-menu').addEventListener('click', e => {
+  const b = e.target.closest('[data-cm]');
+  if(!b) return;
+  e.stopPropagation();
+  const act = b.dataset.cm;
+  closeChatMenu();
+  if(act === 'media') openMediaGallery();
+  else if(act === 'export') exportChat();
+  else if(act === 'search') openChatSearch();
+  else if(act === 'mute') openMuteMenu();
+  else if(act === 'pin' && current) togglePin(current.id);
+  else if(act === 'archive') toggleArchiveCurrent();
+});
+
+document.addEventListener('click', e => {
+  if(!e.target.closest('#chat-menu') && !e.target.closest('#btn-chat-menu')) closeChatMenu();
+});
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && chatMenuOpen()) closeChatMenu();
+});
+
 $('#btn-archive').addEventListener('click', e => { e.stopPropagation(); toggleArchiveCurrent(); });
 $('#btn-mute').addEventListener('click', e => { e.stopPropagation(); openMuteMenu(); });
 $('#archive-toggle').addEventListener('click', () => setArchiveView(!archiveViewOn()));
@@ -4050,10 +4153,12 @@ async function toggleArchiveCurrent(){
 }
 function updateArchiveButton(){
   const b = $('#btn-archive');
-  if(!b) return;
-  const on = current && isArchived(current.id);
-  b.classList.toggle('active', !!on);
-  b.title = on ? 'Вернуть из архива' : 'В архив';
+  if(b){
+    const on = current && isArchived(current.id);
+    b.classList.toggle('active', !!on);
+    b.title = on ? 'Вернуть из архива' : 'В архив';
+  }
+  syncChatMenu();
 }
 
 // ---------------- БЕЗ ЗВУКА ----------------
@@ -4122,10 +4227,12 @@ $('#mute-menu').addEventListener('click', e => {
 });
 function updateMuteButton(){
   const b = $('#btn-mute');
-  if(!b) return;
-  const on = current && isMuted(current.id);
-  b.classList.toggle('active', !!on);
-  b.title = on ? 'Включить звук' : 'Без звука';
+  if(b){
+    const on = current && isMuted(current.id);
+    b.classList.toggle('active', !!on);
+    b.title = on ? 'Включить звук' : 'Без звука';
+  }
+  syncChatMenu();
 }
 
 // ---------------- ЭКСПОРТ И СКАЧИВАНИЕ ----------------
