@@ -20,6 +20,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.graphics.BitmapFactory;
+import android.service.notification.StatusBarNotification;
 import android.util.Base64;
 import android.view.View;
 import android.view.ViewGroup;
@@ -59,6 +61,9 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIF = 2003;
     private static final int NOTIF_ID_MSG = 1;
     private static final int NOTIF_ID_CALL = 2;
+    private static final int NOTIF_ID_FALLBACK = 99;
+    private static final int NOTIF_ID_BASE = 100;
+    private static final String NOTIF_GROUP = "volna_messages";
     private static final String CHANNEL_MSG = "volna_messages";
     private static final String CHANNEL_CALL = "volna_calls";
 
@@ -68,10 +73,14 @@ public class MainActivity extends Activity {
     private volatile String base = "";
     private PermissionRequest pendingPerms;
     private ValueCallback<Uri[]> fileCallback;
+    private String pendingChatId;
+    private boolean pageReady;
+    private boolean inForeground;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        handleIntent(getIntent());
         prefs = getSharedPreferences("volna", MODE_PRIVATE);
         base = prefs.getString("base", "");
 
@@ -110,6 +119,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                pageReady = true;
+                openPendingChat();
                 checkUpdate();
             }
 
@@ -174,6 +185,32 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "VolnaNative");
         web.loadUrl(ORIGIN + "index.html");
         scheduleUpdates();
+    }
+
+    private void handleIntent(Intent intent) {
+        if (intent == null) return;
+        String cid = intent.getStringExtra("chat_id");
+        if (cid != null && !cid.isEmpty()) {
+            pendingChatId = cid;
+            clearChat(cid);
+        }
+    }
+
+    private void openPendingChat() {
+        if (!pageReady || pendingChatId == null || pendingChatId.isEmpty() || web == null) return;
+        String cid = pendingChatId;
+        pendingChatId = null;
+        web.evaluateJavascript(
+                "window.__volnaOpenChat&&window.__volnaOpenChat(" + JSONObject.quote(cid) + ")",
+                null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIntent(intent);
+        openPendingChat();
     }
 
     private void scheduleUpdates() {
@@ -293,23 +330,99 @@ public class MainActivity extends Activity {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
+    private int notifId(String chatId) {
+        if (chatId == null || chatId.isEmpty()) return NOTIF_ID_FALLBACK;
+        return NOTIF_ID_BASE + ((chatId.hashCode() & 0x7fffffff) % 90000);
+    }
+
     private void doNotifyMessage(String title, String text) {
+        doNotifyMessage(title, text, "");
+    }
+
+    private void doNotifyMessage(String title, String text, String chatId) {
         if (!hasNotifPerm()) return;
         try {
+            String cid = chatId == null ? "" : chatId;
+            int id = notifId(cid);
             Intent i = new Intent(this, MainActivity.class);
-            PendingIntent pi = PendingIntent.getActivity(this, 0, i,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            i.putExtra("chat_id", cid);
+            i.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            int pf = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) pf |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, id, i, pf);
+
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
                     ? new Notification.Builder(this, CHANNEL_MSG)
                     : new Notification.Builder(this);
-            b.setSmallIcon(android.R.drawable.ic_dialog_email)
+            b.setSmallIcon(android.R.drawable.stat_notify_chat)
              .setContentTitle(title)
              .setContentText(text)
+             .setStyle(new Notification.BigTextStyle().bigText(text))
              .setAutoCancel(true)
              .setContentIntent(pi)
-             .setPriority(Notification.PRIORITY_HIGH);
+             .setCategory(Notification.CATEGORY_MESSAGE)
+             .setPriority(Notification.PRIORITY_HIGH)
+             .setGroup(NOTIF_GROUP)
+             .setWhen(System.currentTimeMillis())
+             .setShowWhen(true);
+            try {
+                android.graphics.Bitmap icon = BitmapFactory.decodeResource(
+                        getResources(), getApplicationInfo().icon);
+                if (icon != null) b.setLargeIcon(icon);
+            } catch (Exception ignored) {
+            }
+            if (Build.VERSION.SDK_INT >= 26) {
+                b.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+            }
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(NOTIF_ID_MSG, b.build());
+            if (nm != null) {
+                nm.notify(id, b.build());
+                notifySummary(nm);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void notifySummary(NotificationManager nm) {
+        try {
+            Intent i = new Intent(this, MainActivity.class);
+            int pf = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) pf |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getActivity(this, NOTIF_ID_MSG, i, pf);
+            Notification.Builder s = Build.VERSION.SDK_INT >= 26
+                    ? new Notification.Builder(this, CHANNEL_MSG)
+                    : new Notification.Builder(this);
+            s.setSmallIcon(android.R.drawable.stat_notify_chat)
+             .setContentTitle("Волна")
+             .setContentText("Новые сообщения")
+             .setContentIntent(pi)
+             .setGroup(NOTIF_GROUP)
+             .setGroupSummary(true)
+             .setPriority(Notification.PRIORITY_LOW)
+             .setAutoCancel(true);
+            if (Build.VERSION.SDK_INT >= 26) {
+                s.setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN);
+            }
+            nm.notify(NOTIF_ID_MSG, s.build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void clearChat(String chatId) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            int id = notifId(chatId);
+            nm.cancel(id);
+            int others = 0;
+            if (Build.VERSION.SDK_INT >= 23) {
+                for (StatusBarNotification sbn : nm.getActiveNotifications()) {
+                    if (sbn.getId() == id || sbn.getId() == NOTIF_ID_MSG) continue;
+                    Notification n = sbn.getNotification();
+                    if (n != null && NOTIF_GROUP.equals(n.getGroup())) others++;
+                }
+            }
+            if (others == 0) nm.cancel(NOTIF_ID_MSG);
         } catch (Exception ignored) {
         }
     }
@@ -584,7 +697,25 @@ public class MainActivity extends Activity {
         public void notify(final String title, final String text) {
             runOnUiThread(new Runnable() {
                 public void run() {
-                    MainActivity.this.doNotifyMessage(title, text);
+                    MainActivity.this.doNotifyMessage(title, text, "");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void notifyChat(final String title, final String text, final String chatId) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.doNotifyMessage(title, text, chatId);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearChat(final String chatId) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    MainActivity.this.clearChat(chatId);
                 }
             });
         }
@@ -650,6 +781,11 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public boolean isForeground() {
+            return inForeground;
         }
 
         @JavascriptInterface
@@ -743,6 +879,18 @@ public class MainActivity extends Activity {
         while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
         is.close();
         return bos.toByteArray();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        inForeground = true;
+    }
+
+    @Override
+    protected void onPause() {
+        inForeground = false;
+        super.onPause();
     }
 
     @Override

@@ -14,6 +14,23 @@
     notify: function (title, body) {
       try { if (N.notify) N.notify(title, body); } catch (e) {}
     },
+    notifyChat: function (title, body, chatId) {
+      try {
+        if (N.notifyChat) N.notifyChat(title, body, String(chatId == null ? '' : chatId));
+        else if (N.notify) N.notify(title, body);
+      } catch (e) {}
+    },
+    clearChat: function (chatId) {
+      try { if (N.clearChat) N.clearChat(String(chatId == null ? '' : chatId)); } catch (e) {}
+    },
+    isForeground: function () {
+      try {
+        if (N.isForeground) return !!N.isForeground();
+        return !(document.hidden || document.visibilityState === 'hidden');
+      } catch (e) {
+        return !document.hidden;
+      }
+    },
     notifyCall: function (title, body) {
       try { if (N.notifyCall) N.notifyCall(title, body); } catch (e) {}
     },

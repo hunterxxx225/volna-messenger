@@ -1238,7 +1238,7 @@ function updateTicks(){
   });
 }
 
-function receiveMessages(list){
+function receiveMessages(list, silent){
   if(current && !nearBottom()){
     const here = list.filter(m => String(m.chat_id) === String(current.id) && m.user_id !== me.id);
     if(here.length){
@@ -1259,7 +1259,7 @@ function receiveMessages(list){
     const mine = fresh.filter(m => m.chat_id === current.id);
     if(mine.length) appendMessages(mine);
   }
-  notifyFresh(fresh);
+  if(!silent) notifyFresh(fresh);
 }
 
 function desktopNotifyReady(){
@@ -1278,45 +1278,63 @@ function initDesktopNotify(){
   document.addEventListener('click', ask, { once: true });
 }
 
+function notifyText(m){
+  if(m.kind === 'text') return m.text || '';
+  if(isVoice(m)) return '🎤 Голосовое сообщение';
+  if(m.kind === 'photo') return '📷 Фото';
+  if(m.kind === 'video_note') return '🎬 Видеосообщение';
+  return '📎 Вложение';
+}
+
 function notifyFresh(list){
-  if(current && isMuted(current.id) && list.every(m => String(m.chat_id) === String(current.id))) return;
-  const hidden = document.hidden || document.visibilityState === 'hidden';
+  const n = window.__volnaNotify;
+  const nativeApp = !!(n && n.isForeground);
+  const hidden = nativeApp
+    ? !n.isForeground()
+    : (document.hidden || document.visibilityState === 'hidden');
+  if(nativeApp && !hidden) return;
   const external = list.filter(m =>
-    m.user_id !== me.id && (hidden || !current || m.chat_id !== current.id));
+    m.user_id !== me.id && !isMuted(m.chat_id)
+    && (nativeApp || hidden || !current || String(m.chat_id) !== String(current.id)));
   if(!external.length) return;
-  beep();
 
-  const last = external[external.length - 1];
-  const chatTitle = (chats.find(c => String(c.id) === String(last.chat_id)) || {}).title || 'Волна';
-  let text = '';
-  if(last.kind === 'text') text = last.text || '';
-  else if(isVoice(last)) text = '🎤 Голосовое сообщение';
-  else if(last.kind === 'photo') text = '📷 Фото';
-  else if(last.kind === 'video_note') text = '🎬 Видеосообщение';
-  else text = '📎 Вложение';
-  const body = (last.author ? last.author + ': ' : '') + text;
+  const nativeNotify = !!(n && (n.notifyChat || n.notify));
+  if(!nativeNotify) beep();
 
-  // в приложении на Android — системное уведомление через мост
-  try{
-    const n = window.__volnaNotify;
-    if(n && n.notify){ n.notify(chatTitle, body); return; }
-  }catch(e){}
+  const groups = new Map();
+  for(const m of external){
+    const key = String(m.chat_id);
+    if(!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
 
-  // на ПК и в браузере — уведомление рабочего стола
-  try{
-    if(desktopNotifyReady() && Notification.permission === 'granted'){
-      const ntf = new Notification(chatTitle, {
-        body: body,
-        icon: 'icon-192.png',
-        tag: 'volna-' + last.chat_id
-      });
-      ntf.onclick = () => {
-        try{ window.focus(); }catch(e){}
-        openChat(last.chat_id);
-        try{ ntf.close(); }catch(e){}
-      };
-    }
-  }catch(e){}
+  for(const entry of groups){
+    const chatId = entry[0];
+    const msgs = entry[1];
+    const last = msgs[msgs.length - 1];
+    const chatTitle = (chats.find(c => String(c.id) === chatId) || {}).title || 'Волна';
+    const body = (last.author ? last.author + ': ' : '') + notifyText(last);
+
+    try{
+      if(n && n.notifyChat){ n.notifyChat(chatTitle, body, chatId); continue; }
+      if(n && n.notify){ n.notify(chatTitle, body); continue; }
+    }catch(e){}
+
+    try{
+      if(desktopNotifyReady() && Notification.permission === 'granted'){
+        const ntf = new Notification(chatTitle, {
+          body: body,
+          icon: 'icon-192.png',
+          tag: 'volna-' + chatId
+        });
+        ntf.onclick = () => {
+          try{ window.focus(); }catch(e){}
+          openChat(chatId);
+          try{ ntf.close(); }catch(e){}
+        };
+      }
+    }catch(e){}
+  }
 }
 
 function updateDocTitle(){
@@ -1341,6 +1359,7 @@ function beep(){
 
 async function openChat(id){
   closeMsgMenu();
+  try{ if(window.__volnaNotify && window.__volnaNotify.clearChat) window.__volnaNotify.clearChat(String(id)); }catch(e){}
   cancelEdit();
   let data = null;
   try{
@@ -1378,6 +1397,11 @@ async function openChat(id){
   markRead();
 }
 
+window.__volnaOpenChat = function(id){
+  if(id === undefined || id === null || id === '') return;
+  openChat(id);
+};
+
 function highlightCurrent(){
   renderChats();
 }
@@ -1395,12 +1419,14 @@ function markRead(){
 // ---------------- синхронизация ----------------
 
 async function syncLoop(){
+  let first = true;
   while(true){
     try{
       const r = await fetch('/api/sync?after=' + after, { credentials: 'same-origin' });
       if(r.status === 401){ location.reload(); return; }
       const data = await r.json();
-      applySync(data);
+      applySync(data, first);
+      first = false;
       setNetBanner(true);
     }catch(e){
       setNetBanner(false);
@@ -1409,7 +1435,7 @@ async function syncLoop(){
   }
 }
 
-function applySync(data){
+function applySync(data, silent){
   chats = data.chats || chats;
   if(current){
     const upd = chats.find(c => String(c.id) === String(current.id));
@@ -1426,7 +1452,7 @@ function applySync(data){
       if(prChanged) updateTicks();
     }
   }
-  if(data.messages && data.messages.length) receiveMessages(data.messages);
+  if(data.messages && data.messages.length) receiveMessages(data.messages, silent);
   updateDocTitle();
   // перерисовываем список только когда он реально изменился —
   // иначе строки «прыгают» и клики попадают в исчезающий элемент
