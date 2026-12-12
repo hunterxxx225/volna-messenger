@@ -1693,6 +1693,7 @@ async function syncLoop(){
       applySync(data, first);
       first = false;
       setNetBanner(true);
+      await sleep(1200);
     }catch(e){
       setNetBanner(false);
       await sleep(1500);
