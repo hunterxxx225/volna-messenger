@@ -1335,44 +1335,44 @@ img,video{max-width:100%}
 
 /* светлая тема — те же фоны, но светлее */
 [data-theme="light"] .chat-bg[data-bg=default]{
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70' viewBox='0 0 140 70'%3E%3Cpath d='M0 35 Q 17.5 12 35 35 T 70 35 T 105 35 T 140 35' fill='none' stroke='%232563eb' stroke-opacity='0.12' stroke-width='2'/%3E%3C/svg%3E");
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='70' viewBox='0 0 140 70'%3E%3Cpath d='M0 35 Q 17.5 12 35 35 T 70 35 T 105 35 T 140 35' fill='none' stroke='%232563eb' stroke-opacity='0.10' stroke-width='2'/%3E%3C/svg%3E");
 }
 [data-theme="light"] .chat-bg[data-bg=waves]{
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='130' viewBox='0 0 260 130'%3E%3Cpath d='M0 38c21-18 43 18 65 0s43-18 65 0 43 18 65 0 43-18 65 0' fill='none' stroke='%232563eb' stroke-opacity='.16' stroke-width='2'/%3E%3Cpath d='M0 82c21-18 43 18 65 0s43-18 65 0 43 18 65 0 43-18 65 0' fill='none' stroke='%232563eb' stroke-opacity='.10' stroke-width='2'/%3E%3C/svg%3E");
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='130' viewBox='0 0 260 130'%3E%3Cpath d='M0 38c21-18 43 18 65 0s43-18 65 0 43 18 65 0 43-18 65 0' fill='none' stroke='%232563eb' stroke-opacity='.13' stroke-width='2'/%3E%3Cpath d='M0 82c21-18 43 18 65 0s43-18 65 0 43 18 65 0 43-18 65 0' fill='none' stroke='%232563eb' stroke-opacity='.08' stroke-width='2'/%3E%3C/svg%3E");
 }
 [data-theme="light"] .chat-bg[data-bg=dots]{
-  background-image:radial-gradient(rgba(37,99,235,.22) 1.3px,transparent 1.4px);
+  background-image:radial-gradient(rgba(37,99,235,.16) 1.3px,transparent 1.4px);
 }
 [data-theme="light"] .chat-bg[data-bg=grid]{
-  background-image:linear-gradient(rgba(37,99,235,.10) 1px,transparent 1px),
-                   linear-gradient(90deg,rgba(37,99,235,.10) 1px,transparent 1px);
+  background-image:linear-gradient(rgba(37,99,235,.08) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(37,99,235,.08) 1px,transparent 1px);
 }
 [data-theme="light"] .chat-bg[data-bg=aurora]{
   background-image:
-    radial-gradient(60% 55% at 8% 0%,rgba(59,130,246,.16),transparent 70%),
-    radial-gradient(55% 50% at 92% 12%,rgba(124,58,237,.12),transparent 70%),
-    radial-gradient(65% 55% at 50% 100%,rgba(16,185,129,.12),transparent 70%);
+    radial-gradient(60% 55% at 8% 0%,rgba(59,130,246,.13),transparent 70%),
+    radial-gradient(55% 50% at 92% 12%,rgba(124,58,237,.10),transparent 70%),
+    radial-gradient(65% 55% at 50% 100%,rgba(16,185,129,.10),transparent 70%);
 }
 [data-theme="light"] .chat-bg[data-bg=sunset]{
   background-image:
-    radial-gradient(70% 60% at 15% 0%,rgba(251,146,60,.20),transparent 70%),
-    radial-gradient(60% 55% at 85% 25%,rgba(244,114,182,.16),transparent 70%),
-    radial-gradient(70% 60% at 50% 100%,rgba(167,139,250,.18),transparent 70%);
+    radial-gradient(70% 60% at 15% 0%,rgba(251,146,60,.16),transparent 70%),
+    radial-gradient(60% 55% at 85% 25%,rgba(244,114,182,.12),transparent 70%),
+    radial-gradient(70% 60% at 50% 100%,rgba(167,139,250,.14),transparent 70%);
 }
 [data-theme="light"] .chat-bg[data-bg=ocean]{
   background-image:
-    radial-gradient(70% 60% at 10% 10%,rgba(34,211,238,.18),transparent 70%),
-    radial-gradient(60% 55% at 90% 80%,rgba(37,99,235,.14),transparent 70%);
+    radial-gradient(70% 60% at 10% 10%,rgba(34,211,238,.15),transparent 70%),
+    radial-gradient(60% 55% at 90% 80%,rgba(37,99,235,.11),transparent 70%);
 }
 [data-theme="light"] .chat-bg[data-bg=forest]{
   background-image:
-    radial-gradient(60% 55% at 15% 0%,rgba(34,197,94,.16),transparent 70%),
-    radial-gradient(55% 50% at 85% 70%,rgba(22,163,74,.14),transparent 70%);
+    radial-gradient(60% 55% at 15% 0%,rgba(34,197,94,.13),transparent 70%),
+    radial-gradient(55% 50% at 85% 70%,rgba(22,163,74,.11),transparent 70%);
 }
 [data-theme="light"] .chat-bg[data-bg=neon]{
   background-image:
-    radial-gradient(55% 50% at 20% 0%,rgba(236,72,153,.16),transparent 70%),
-    radial-gradient(55% 50% at 85% 20%,rgba(34,211,238,.16),transparent 70%);
+    radial-gradient(55% 50% at 20% 0%,rgba(236,72,153,.13),transparent 70%),
+    radial-gradient(55% 50% at 85% 20%,rgba(34,211,238,.13),transparent 70%);
 }
 [data-theme="light"] .chat-bg[data-bg=paper]{
   background-color:#f6f2e9;
@@ -1483,4 +1483,19 @@ img,video{max-width:100%}
 .chat-load-error button{
   background:var(--active);color:var(--active-text);
   border-radius:10px;padding:8px 14px;font-size:13px;
+}
+
+
+/* ---------- ФОН НА ЭКРАНЕ СПИСКА ЧАТОВ ---------- */
+:root{--panel-glass:rgba(23,33,43,.86)}
+[data-theme="light"]{--panel-glass:rgba(255,255,255,.84)}
+
+.app-bg{position:absolute;inset:0;z-index:0;pointer-events:none}
+.app > :not(.chat-bg){position:relative;z-index:1}
+.sidebar{background:var(--panel-glass)}
+.main{background:transparent}
+
+[data-theme="light"] .messages{
+  background:transparent!important;
+  background-image:none!important;
 }

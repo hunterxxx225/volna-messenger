@@ -4523,6 +4523,8 @@ function applyChatBg(name){
   const bg = BGS.indexOf(name) >= 0 ? name : 'default';
   const el = document.getElementById('chat-bg');
   if(el) el.dataset.bg = bg;
+  const appBg = document.getElementById('app-bg');
+  if(appBg) appBg.dataset.bg = bg;
   const msgs = document.getElementById('messages');
   if(msgs) msgs.dataset.bg = bg;
   try{ localStorage.setItem(BG_KEY, bg); }catch(e){}
