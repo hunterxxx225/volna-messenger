@@ -327,7 +327,7 @@ function toast(text){
 }
 function previewText(m){
   if(!m) return '';
-  const own = m.user_id === me.id;
+  const own = me && m.user_id === me.id;
   const pre = own ? 'Вы: ' : '';
   if(m.deleted) return pre + 'Сообщение удалено';
   if(m.kind === 'video_note') return pre + '🎬 Кружок';
@@ -603,7 +603,7 @@ function chatsSignature(list){
   return JSON.stringify(list.map(c => [
     c.id, c.title, c.color, c.avatar, c.unread,
     c.last ? [c.last.id, c.last.kind, c.last.text, c.last.deleted] : 0,
-    c.typing.join(','), c.peer_last_read, c.peer_online, c.peer_last_seen, c.peer_hide_online
+    (c.typing || []).join(','), c.peer_last_read, c.peer_online, c.peer_last_seen, c.peer_hide_online
   ]));
 }
 
@@ -743,7 +743,7 @@ function renderChatsNow(){
       const arch = isArchived(c.id);
       if(archivedMode !== arch) return false;
       if(activeFolder !== 'all' && !folderChats.has(String(c.id))) return false;
-      return !q || c.title.toLowerCase().includes(q);
+      return !q || (c.title || '').toLowerCase().includes(q);
     })
     .sort((a, b) => {
       const pa = isPinned(a.id) ? 1 : 0;
@@ -780,10 +780,8 @@ function renderChatsNow(){
     const top = document.createElement('div'); top.className = 'chat-top';
     const name = document.createElement('div'); name.className = 'chat-name';
     if(c.type === 'channel') name.innerHTML = '<span class="ch-ic">#</span>';
-    if(c.type === 'channel') name.append(document.createTextNode(c.title));
-    else name.textContent = c.title;
-    applyBadges(Object.assign(document.createElement('span'), {className: 'badges'}), c.peer_badges);
-    applyBadges(Object.assign(document.createElement('span'), {className: 'badges'}), c.peer_badges);
+    if(c.type === 'channel') name.append(document.createTextNode(c.title || ''));
+    else name.textContent = c.title || '';
     const nameWrap = document.createElement('div'); nameWrap.className = 'chat-name-wrap';
     nameWrap.append(name);
     const nameBadges = document.createElement('span'); nameBadges.className = 'badges';
@@ -801,7 +799,7 @@ function renderChatsNow(){
     top.append(nameWrap, time);
     const bot = document.createElement('div'); bot.className = 'chat-bottom';
     const prev = document.createElement('div'); prev.className = 'chat-preview';
-    prev.innerHTML = c.typing.length
+    prev.innerHTML = (c.typing && c.typing.length)
       ? '<span class="typing">' + c.typing.join(', ') + ' печатает…</span>'
       : (previewText(c.last) || '');
     prev.title = previewText(c.last) || '';
