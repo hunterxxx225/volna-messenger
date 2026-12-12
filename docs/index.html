@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="953fadbb">
+  <meta name="volna-build" content="610a9bac">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=953fadbb">
+<link rel="stylesheet" href="style.css?v=610a9bac">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -198,10 +198,12 @@
     <div id="profile-view">
       <div id="profile-avatar" class="avatar big"></div>
       <div id="profile-name" class="profile-name"></div>
+      <div id="profile-status" class="profile-status"></div>
       <div id="profile-badges" class="profile-badges"></div>
       <div id="profile-username" class="profile-username"></div>
       <div id="profile-bio" class="profile-bio"></div>
       <div id="profile-meta" class="profile-meta"></div>
+      <div id="profile-stats" class="profile-stats"></div>
 
       <button id="profile-channel" class="profile-channel hidden" type="button"></button>
 
@@ -224,6 +226,7 @@
     <div id="profile-edit" class="hidden" style="text-align:left">
       <div id="edit-avatar" class="avatar big" style="margin:0 auto 12px"></div>
       <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
+      <input id="edit-status" class="modal-input" maxlength="60" placeholder="Статус: коротко о настроении">
       <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
       <div class="muted" style="margin:2px 0 6px">Аватарка: фото, короткое видео или эмодзи</div>
       <div id="avatar-grid" class="avatar-grid"></div>
@@ -280,6 +283,17 @@
   </div>
 </div>
 
+<!-- МЕНЮ БЕЗ ЗВУКА -->
+<div id="mute-menu" class="modal hidden">
+  <div class="modal-card mute-card">
+    <div class="modal-head"><b>Уведомления</b><button id="mute-close" class="ghost-btn" type="button">Закрыть</button></div>
+    <button class="settings-link" data-mute="3600000">Без звука на 1 час</button>
+    <button class="settings-link" data-mute="28800000">Без звука на 8 часов</button>
+    <button class="settings-link" data-mute="forever">Без звука навсегда</button>
+    <button class="settings-link danger" data-mute="off">Включить звук</button>
+  </div>
+</div>
+
 <!-- ГАЛЕРЕЯ МЕДИА -->
 <div id="media-modal" class="modal hidden">
   <div class="modal-card media-card">
@@ -330,6 +344,16 @@
         <button data-font="s">Мелкий</button>
         <button data-font="m">Обычный</button>
         <button data-font="l">Крупный</button>
+      </div>
+    </div>
+
+    <div class="settings-row">
+      <span>Фон чата</span>
+      <div class="bg-switch" id="bg-switch">
+        <button data-bg="default" title="Обычный"></button>
+        <button data-bg="waves" title="Волны"></button>
+        <button data-bg="dots" title="Точки"></button>
+        <button data-bg="aurora" title="Аврора"></button>
       </div>
     </div>
 
@@ -531,10 +555,10 @@
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=953fadbb"></script>
-    <script src="config.js?v=953fadbb"></script>
-    <script src="cloud.js?v=953fadbb"></script>
-<script src="native.js?v=953fadbb"></script>
-<script src="app.js?v=953fadbb"></script>
+    <script src="supabase.js?v=610a9bac"></script>
+    <script src="config.js?v=610a9bac"></script>
+    <script src="cloud.js?v=610a9bac"></script>
+<script src="native.js?v=610a9bac"></script>
+<script src="app.js?v=610a9bac"></script>
 </body>
 </html>

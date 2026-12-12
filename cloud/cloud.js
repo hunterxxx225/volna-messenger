@@ -158,6 +158,7 @@
       badges: p.badges || '',
       music_url: p.music_url || '',
       music_title: p.music_title || '',
+      status: p.status || '',
       online: pr.online,
       last_seen: pr.last_seen,
       hide_online: pr.hide_online
@@ -308,6 +309,7 @@
         c.avatar = p.avatar || '';
         c.avatar_url = p.avatar_url || '';
         c.bio = p.bio || '';
+        c.peer_status = p.status || '';
         var ppr = presenceOf(p);
         c.peer_online = ppr.online;
         c.peer_last_seen = ppr.last_seen;
@@ -780,6 +782,22 @@
     return { chat_id: body.chat_id };
   }
 
+  async function apiUserStats(q) {
+    var uid = q.get('user_id');
+    if (!uid) fail('Не указан пользователь');
+    var res = await sb.rpc('user_stats', { uid: uid });
+    if (res.error) fail(res.error.message);
+    var row = res.data && res.data[0];
+    if (!row) fail('Пользователь не найден');
+    return { stats: {
+      messages: row.messages,
+      media: row.media,
+      chats: row.chats,
+      days: row.days,
+      created: row.created ? Date.parse(row.created) : null
+    } };
+  }
+
   async function apiChatMedia(q, me) {
     var cid = q.get('chat_id');
     if (!cid) fail('Не указан чат');
@@ -839,6 +857,15 @@
         hide_online: false
       };
     });
+    var ids = members.map(function (m) { return m.id; });
+    if (ids.length) {
+      var ps = await sb.from('profiles').select('id,status').in('id', ids);
+      if (!ps.error && ps.data) {
+        var smap = {};
+        ps.data.forEach(function (p) { smap[p.id] = p.status || ''; });
+        members.forEach(function (m) { m.status = smap[m.id] || ''; });
+      }
+    }
     var mine = members.filter(function (m) { return m.id === me.id; })[0];
     return {
       members: members,
@@ -1025,6 +1052,7 @@
       .update({
         display_name: name,
         bio: bio || null,
+        status: String(body.status || '').trim().slice(0, 60) || null,
         avatar: avatar || null,
         avatar_url: body.remove_avatar ? null : undefined,
         email: email || null,
@@ -1352,6 +1380,7 @@
     if (p === '/api/chat/members') return apiChatMembers(q, me);
     if (p === '/api/chat/stats') return apiChatStats(q, me);
     if (p === '/api/chat/media') return apiChatMedia(q, me);
+    if (p === '/api/user/stats') return apiUserStats(q);
     if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
     if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
     if (p === '/api/chat/leave' && method === 'POST') return apiLeaveChat(json || {});

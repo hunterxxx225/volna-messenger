@@ -150,6 +150,7 @@ def init_db():
                      "ALTER TABLE chats ADD COLUMN pinned_id INTEGER",
                      "ALTER TABLE users ADD COLUMN music_url TEXT",
                      "ALTER TABLE users ADD COLUMN music_title TEXT",
+                     "ALTER TABLE users ADD COLUMN status TEXT",
                      "ALTER TABLE messages ADD COLUMN reply_id INTEGER"):
             try:
                 CONN.execute(stmt)
@@ -295,6 +296,7 @@ def user_json(r):
         "badges": (r["badges"] or "") if "badges" in r.keys() else "",
         "music_url": (r["music_url"] or "") if "music_url" in r.keys() else "",
         "music_title": (r["music_title"] or "") if "music_title" in r.keys() else "",
+        "status": (r["status"] or "") if "status" in r.keys() else "",
         "online": peer_online,
         "last_seen": peer_last_seen,
         "hide_online": hide,
@@ -461,12 +463,14 @@ def chat_json(c, me):
         avatar = c["avatar"] if "avatar" in c.keys() else None
         avatar_url = c["avatar_url"] if "avatar_url" in c.keys() else None
     peer_badges = ""
+    peer_status = ""
     peer_online, peer_last_seen, peer_hide_online = False, None, False
     if c["type"] == "dm":
         peer = other_member(cid, me)
         if peer:
             title, color, peer_id = peer["display_name"], peer["color"], peer["id"]
             peer_badges = (peer["badges"] or "") if "badges" in peer.keys() else ""
+            peer_status = (peer["status"] or "") if "status" in peer.keys() else ""
             peer_username = peer["username"]
             avatar = peer["avatar"] if "avatar" in peer.keys() else None
             avatar_url = peer["avatar_url"] if "avatar_url" in peer.keys() else None
@@ -501,6 +505,7 @@ def chat_json(c, me):
         "peer_id": peer_id,
         "peer_username": peer_username,
         "peer_badges": peer_badges,
+        "peer_status": peer_status,
         "avatar": avatar,
         "avatar_url": avatar_url,
         "bio": bio,
@@ -698,6 +703,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_channels(u, q)
         if path == "/api/search":
             return self.api_search(u, q)
+        if path == "/api/user/stats":
+            return self.api_user_stats(u, q)
         if path == "/api/chat/media":
             return self.api_chat_media(u, q)
         if path == "/api/chat/stats":
@@ -1205,6 +1212,24 @@ class Handler(BaseHTTPRequestHandler):
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
         return self.send_json(200, {"user": me_json(u)})
 
+    def api_user_stats(self, me, q):
+        try:
+            uid = int((q.get("user_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указан пользователь"})
+        u = row("SELECT * FROM users WHERE id = ?", (uid,))
+        if not u:
+            return self.send_json(404, {"error": "Пользователь не найден"})
+        total = row("SELECT COUNT(*) AS c FROM messages WHERE user_id = ? AND deleted = 0", (uid,))["c"]
+        media = row("SELECT COUNT(*) AS c FROM messages WHERE user_id = ? AND deleted = 0 "
+                    "AND kind IN ('photo','video','video_note','voice','file')", (uid,))["c"]
+        chats_n = row("SELECT COUNT(DISTINCT chat_id) AS c FROM members WHERE user_id = ?", (uid,))["c"]
+        days = max(1, int((now_ms() - (u["created_at"] or now_ms())) / 86400000) + 1)
+        return self.send_json(200, {"stats": {
+            "messages": total, "media": media, "chats": chats_n, "days": days,
+            "created": u["created_at"],
+        }})
+
     def api_chat_media(self, me, q):
         try:
             cid = int((q.get("chat_id") or ["0"])[0])
@@ -1449,6 +1474,7 @@ class Handler(BaseHTTPRequestHandler):
         name = str(d.get("name", "")).strip()
         bio = str(d.get("bio", "")).strip()[:200]
         avatar = str(d.get("avatar", "")).strip()[:8]
+        status = str(d.get("status", me["status"] or "")).strip()[:60]
         if not (1 <= len(name) <= 40):
             return self.send_json(400, {"error": "Имя: от 1 до 40 символов"})
 
@@ -1461,9 +1487,9 @@ class Handler(BaseHTTPRequestHandler):
 
         hide = 1 if d.get("hide_online") else 0
         write("UPDATE users SET display_name = ?, bio = ?, avatar = ?, hide_online = ?, "
-              "email = ?, twofa = ? WHERE id = ?",
+              "email = ?, twofa = ?, status = ? WHERE id = ?",
               (name, bio or None, avatar or None, hide, email or None,
-               1 if want_twofa else 0, me["id"]))
+               1 if want_twofa else 0, status or None, me["id"]))
         if d.get("remove_avatar"):
             write("UPDATE users SET avatar_url = NULL WHERE id = ?", (me["id"],))
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
@@ -1801,7 +1827,7 @@ class Handler(BaseHTTPRequestHandler):
         if rel == "sw.js":
             self.send_header("Cache-Control", "no-store")
             self.send_header("Service-Worker-Allowed", "/")
-        elif rel.endswith(".html"):
+        elif rel.endswith(".html") or rel.endswith(".js") or rel.endswith(".css") or rel.endswith(".webmanifest"):
             self.send_header("Cache-Control", "no-cache")
         else:
             self.send_header("Cache-Control", "public, max-age=300")

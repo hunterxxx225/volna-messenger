@@ -197,10 +197,12 @@
     <div id="profile-view">
       <div id="profile-avatar" class="avatar big"></div>
       <div id="profile-name" class="profile-name"></div>
+      <div id="profile-status" class="profile-status"></div>
       <div id="profile-badges" class="profile-badges"></div>
       <div id="profile-username" class="profile-username"></div>
       <div id="profile-bio" class="profile-bio"></div>
       <div id="profile-meta" class="profile-meta"></div>
+      <div id="profile-stats" class="profile-stats"></div>
 
       <button id="profile-channel" class="profile-channel hidden" type="button"></button>
 
@@ -223,6 +225,7 @@
     <div id="profile-edit" class="hidden" style="text-align:left">
       <div id="edit-avatar" class="avatar big" style="margin:0 auto 12px"></div>
       <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
+      <input id="edit-status" class="modal-input" maxlength="60" placeholder="Статус: коротко о настроении">
       <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
       <div class="muted" style="margin:2px 0 6px">Аватарка: фото, короткое видео или эмодзи</div>
       <div id="avatar-grid" class="avatar-grid"></div>
@@ -279,6 +282,17 @@
   </div>
 </div>
 
+<!-- МЕНЮ БЕЗ ЗВУКА -->
+<div id="mute-menu" class="modal hidden">
+  <div class="modal-card mute-card">
+    <div class="modal-head"><b>Уведомления</b><button id="mute-close" class="ghost-btn" type="button">Закрыть</button></div>
+    <button class="settings-link" data-mute="3600000">Без звука на 1 час</button>
+    <button class="settings-link" data-mute="28800000">Без звука на 8 часов</button>
+    <button class="settings-link" data-mute="forever">Без звука навсегда</button>
+    <button class="settings-link danger" data-mute="off">Включить звук</button>
+  </div>
+</div>
+
 <!-- ГАЛЕРЕЯ МЕДИА -->
 <div id="media-modal" class="modal hidden">
   <div class="modal-card media-card">
@@ -329,6 +343,16 @@
         <button data-font="s">Мелкий</button>
         <button data-font="m">Обычный</button>
         <button data-font="l">Крупный</button>
+      </div>
+    </div>
+
+    <div class="settings-row">
+      <span>Фон чата</span>
+      <div class="bg-switch" id="bg-switch">
+        <button data-bg="default" title="Обычный"></button>
+        <button data-bg="waves" title="Волны"></button>
+        <button data-bg="dots" title="Точки"></button>
+        <button data-bg="aurora" title="Аврора"></button>
       </div>
     </div>
 

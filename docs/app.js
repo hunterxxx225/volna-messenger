@@ -580,7 +580,16 @@ function updatePinButton(){
   b.title = on ? 'Открепить чат' : 'Закрепить чат';
 }
 
+let chatsQueued = false;
 function renderChats(){
+  if(chatsQueued) return;
+  chatsQueued = true;
+  Promise.resolve().then(() => {
+    chatsQueued = false;
+    renderChatsNow();
+  });
+}
+function renderChatsNow(){
   updateArchiveToggle();
   const archivedMode = archiveViewOn();
   const q = ($('#search').value || '').toLowerCase().trim();
@@ -695,7 +704,8 @@ function updateHeader(){
   if(current.typing && current.typing.length){
     sub = current.typing.join(', ') + ' печатает…';
   } else if(current.type === 'dm'){
-    if(current.peer_hide_online) sub = 'скрывает активность';
+    if(current.peer_status) sub = current.peer_status;
+    else if(current.peer_hide_online) sub = 'скрывает активность';
     else if(current.peer_online) sub = 'в сети';
     else sub = fmtLastSeen(current.peer_last_seen) || '';
   } else if(current.type === 'channel'){
@@ -1114,6 +1124,35 @@ function voiceEl(m){
 }
 
 let downCount = 0;
+const moreChats = {};
+let loadingOlder = false;
+
+async function loadOlder(){
+  if(!current || loadingOlder || !moreChats[current.id]) return;
+  const cid = current.id;
+  const list = messages[cid] || [];
+  if(!list.length || String(list[0].id).indexOf('tmp-') === 0) return;
+  loadingOlder = true;
+  const el = $('#messages');
+  const prevH = el ? el.scrollHeight : 0;
+  const prevTop = el ? el.scrollTop : 0;
+  try{
+    const d = await api('/api/messages?chat_id=' + encodeURIComponent(cid) + '&before_id=' + list[0].id);
+    const page = d.messages || [];
+    moreChats[cid] = page.length >= 60;
+    if(page.length){
+      messages[cid] = page.concat(list);
+      if(current && String(current.id) === String(cid)){
+        renderMessages(true);
+        if(el) el.scrollTop = prevTop + (el.scrollHeight - prevH);
+      }
+    }
+  }catch(e){
+    moreChats[cid] = true;
+  }finally{
+    loadingOlder = false;
+  }
+}
 
 function updateDownButton(){
   const el = $('#messages');
@@ -1135,7 +1174,7 @@ function nearBottom(){
   return el.scrollHeight - el.scrollTop - el.clientHeight < 120;
 }
 
-function renderMessages(){
+function renderMessages(keepBottom){
   const el = $('#messages');
   el.innerHTML = '';
   const list = messages[current.id] || [];
@@ -1146,7 +1185,7 @@ function renderMessages(){
     prev = m;
   }
   updateTicks();
-  scrollBottom();
+  if(!keepBottom) scrollBottom();
 }
 
 function dateSeparator(ts){
@@ -1290,6 +1329,7 @@ async function openChat(id){
   let data = null;
   try{
     data = await api('/api/messages?chat_id=' + id);
+    moreChats[id] = (data.messages || []).length >= 60;
     for(const m of data.messages) seen.add(m.id);
     (messages[id] = messages[id] || []).length = 0;
     messages[id] = data.messages;
@@ -1423,10 +1463,12 @@ $('#input').addEventListener('keydown', e => {
 $('#btn-send').addEventListener('click', sendText);
 
 if($('#messages')){
-  $('#messages').addEventListener('scroll', () => {
+  const onScroll = () => {
     if(nearBottom()){ downCount = 0; }
     updateDownButton();
-  }, { passive: true });
+    if($('#messages').scrollTop < 40) loadOlder();
+  };
+  $('#messages').addEventListener('scroll', onScroll, { passive: true });
 }
 $('#btn-down').addEventListener('click', () => {
   downCount = 0;
@@ -1482,11 +1524,79 @@ async function sendText(){
     (messages[chatId] = messages[chatId] || []).push(r.message);
     if(current && String(current.id) === String(chatId)) renderPreserve();
     updateDocTitle();
+    wavePulse();
   }catch(e){
-    removePending(chatId, tmp.id);
-    $('#input').value = text;
-    autoGrow();
-    toast(e.message);
+    if(isNetworkError(e)){
+      tmp.failed = true;
+      scheduleRetry(chatId, tmp, text, tmp.reply_to_id);
+      renderPreserve();
+      toast('Нет сети — отправлю, когда связь вернётся');
+    } else {
+      removePending(chatId, tmp.id);
+      $('#input').value = text;
+      autoGrow();
+      toast(e.message);
+    }
+  }
+}
+
+const sendQueue = [];
+let queueTimer = null;
+
+function scheduleRetry(chatId, tmp, text, replyId){
+  if(sendQueue.some(x => x.tmp.id === tmp.id)) return;
+  sendQueue.push({ chatId, tmp, text, replyId, attempts: 0 });
+  if(!queueTimer){
+    queueTimer = setTimeout(processQueue, 3000);
+  }
+}
+
+async function processQueue(){
+  queueTimer = null;
+  if(!sendQueue.length) return;
+  const item = sendQueue[0];
+  try{
+    const r = await api('/api/messages', {
+      method: 'POST',
+      body: { chat_id: item.chatId, text: item.text, reply_to: item.replyId || 0 }
+    });
+    removePending(item.chatId, item.tmp.id);
+    seen.add(r.message.id);
+    (messages[item.chatId] = messages[item.chatId] || []).push(r.message);
+    if(current && String(current.id) === String(item.chatId)) renderPreserve();
+    sendQueue.shift();
+    toast('Сообщение отправлено');
+  }catch(e){
+    item.attempts++;
+    if(!isNetworkError(e) || item.attempts > 20){
+      sendQueue.shift();
+      removePending(item.chatId, item.tmp.id);
+      toast('Не удалось отправить сообщение');
+    }
+  }
+  if(sendQueue.length) queueTimer = setTimeout(processQueue, 4000);
+}
+
+window.addEventListener('online', () => {
+  if(sendQueue.length){
+    if(queueTimer) clearTimeout(queueTimer);
+    queueTimer = setTimeout(processQueue, 400);
+  }
+});
+
+// ---------- волновой эффект отправки ----------
+let waveRipple = 0;
+function wavePulse(){
+  if(!('requestAnimationFrame' in window)) return;
+  const btn = $('#btn-send');
+  if(!btn) return;
+  waveRipple++;
+  for(let i = 0; i < 2; i++){
+    const ring = document.createElement('span');
+    ring.className = 'wave-ring';
+    ring.style.animationDelay = (i * 120) + 'ms';
+    btn.append(ring);
+    setTimeout(() => ring.remove(), 900);
   }
 }
 
@@ -2044,6 +2154,7 @@ function myProfile(){
     badges: me.badges || '',
     music_url: me.music_url || '',
     music_title: me.music_title || '',
+    status: me.status || '',
     bio: me.bio || ''
   } : null;
 }
@@ -2063,6 +2174,13 @@ function openProfile(user){
   $('#profile-username').textContent = user.username ? '@' + user.username : (user.members || 0) + ' участников';
   $('#profile-bio').textContent = user.bio || (isMe ? 'Расскажите о себе — это увидят друзья.' : 'Без описания');
   $('#profile-meta').textContent = isGroup ? 'Групповой чат' : '';
+
+  const st = $('#profile-status');
+  if(st){
+    st.textContent = (!isGroup && user.status) ? user.status : '';
+    st.classList.toggle('hidden', !(!isGroup && user.status));
+  }
+  loadProfileStats(user.id, isGroup);
 
   const write = $('#profile-write');
   write.classList.toggle('hidden', isMe || isGroup);
@@ -2156,6 +2274,31 @@ async function loadProfileChannel(user, isMe){
   }catch(e){ btn.classList.add('hidden'); }
 }
 
+async function loadProfileStats(uid, isGroup){
+  const box = $('#profile-stats');
+  if(!box) return;
+  box.innerHTML = '';
+  box.classList.toggle('hidden', isGroup || !uid);
+  if(isGroup || !uid) return;
+  try{
+    const d = await api('/api/user/stats?user_id=' + encodeURIComponent(uid));
+    const st = d.stats || {};
+    const chips = [
+      [st.messages, 'сообщений'],
+      [st.chats, 'чатов'],
+      [st.days, 'дней в Волне']
+    ];
+    chips.forEach(([val, label]) => {
+      if(val == null) return;
+      const el = document.createElement('div');
+      el.className = 'pstat';
+      el.innerHTML = '<b>' + val + '</b><span>' + label + '</span>';
+      box.append(el);
+    });
+  }catch(e){}
+}
+
+
 // ---------------- музыка профиля ----------------
 
 async function uploadProfileMusic(file){
@@ -2204,6 +2347,8 @@ function startEditProfile(){
   $('#profile-edit').classList.remove('hidden');
   $('#edit-name').value = me.name;
   $('#edit-bio').value = me.bio || '';
+  const stInput = $('#edit-status');
+  if(stInput) stInput.value = me.status || '';
   const em = ($('#edit-email')); if(em) em.value = me.email || '';
   const mt = $('#edit-music-title');
   if(mt) mt.textContent = me.music_url ? ('Сейчас: ' + (me.music_title || 'трек')) : 'Трек не выбран';
@@ -2243,6 +2388,7 @@ function renderAvatarGrid(){
 async function saveProfile(){
   const name = $('#edit-name').value.trim();
   const bio = $('#edit-bio').value.trim();
+  const status = ($('#edit-status') ? $('#edit-status').value : '').trim().slice(0, 60);
   const email = ($('#edit-email') ? $('#edit-email').value : '').trim();
   const twofa = !!($('#edit-twofa') && $('#edit-twofa').checked);
   if(!name) return toast('Введите имя');
@@ -2251,7 +2397,7 @@ async function saveProfile(){
     const r = await api('/api/profile', {
       method: 'POST',
       body: {
-        name, bio, avatar: editAvatar,
+        name, bio, status, avatar: editAvatar,
         remove_avatar: !editingAvatarUrl,
         hide_online: !!(document.querySelector('#edit-ghost') || {}).checked,
         email: email,
@@ -2342,6 +2488,7 @@ document.querySelector('.chat-head').addEventListener('click', e => {
       avatar: current.avatar || '',
       avatar_url: current.avatar_url || '',
       bio: current.bio || '',
+      status: current.peer_status || '',
       badges: current.peer_badges || ''
     });
   }
@@ -3266,7 +3413,7 @@ $('#ci-add-search').addEventListener('input', debounce(async () => {
 
 $('#btn-chat-info').addEventListener('click', openChatInfo);
 $('#btn-archive').addEventListener('click', e => { e.stopPropagation(); toggleArchiveCurrent(); });
-$('#btn-mute').addEventListener('click', e => { e.stopPropagation(); toggleMute(); });
+$('#btn-mute').addEventListener('click', e => { e.stopPropagation(); openMuteMenu(); });
 $('#archive-toggle').addEventListener('click', () => setArchiveView(!archiveViewOn()));
 $('#pinned-bar').addEventListener('click', e => {
   if(e.target.closest('#pinned-unpin')) return;
@@ -3912,18 +4059,67 @@ function updateArchiveButton(){
 // ---------------- БЕЗ ЗВУКА ----------------
 
 function muteKey(){ return 'volna.mute.' + (me && me.id ? me.id : 'anon'); }
-function getMuted(){
-  try{ return JSON.parse(localStorage.getItem(muteKey()) || '[]'); }catch(e){ return []; }
+function getMuteMap(){
+  try{
+    const raw = JSON.parse(localStorage.getItem(muteKey()) || '{}');
+    if(Array.isArray(raw)){
+      const m = {};
+      raw.forEach(id => { m[String(id)] = 0; });
+      return m;
+    }
+    return raw && typeof raw === 'object' ? raw : {};
+  }catch(e){ return {}; }
 }
-function isMuted(id){ return getMuted().some(x => String(x) === String(id)); }
-function toggleMute(){
-  if(!current) return;
-  let list = getMuted().filter(x => String(x) !== String(current.id));
-  if(!isMuted(current.id)) list.push(String(current.id));
-  try{ localStorage.setItem(muteKey(), JSON.stringify(list)); }catch(e){}
+function saveMuteMap(m){
+  try{ localStorage.setItem(muteKey(), JSON.stringify(m)); }catch(e){}
+}
+function isMuted(id){
+  const m = getMuteMap();
+  const v = m[String(id)];
+  if(v === undefined) return false;
+  if(v === 0) return true;
+  if(v > Date.now()) return true;
+  delete m[String(id)];
+  saveMuteMap(m);
+  return false;
+}
+function setMute(id, value){
+  const m = getMuteMap();
+  if(value === null) delete m[String(id)];
+  else m[String(id)] = value;
+  saveMuteMap(m);
   updateMuteButton();
-  toast(isMuted(current.id) ? 'Уведомления выключены' : 'Уведомления включены');
 }
+function muteLabel(){
+  const m = getMuteMap();
+  const v = current ? m[String(current.id)] : undefined;
+  if(v === undefined) return 'Уведомления включены';
+  if(v === 0) return 'Без звука навсегда';
+  const left = Math.round((v - Date.now()) / 60000);
+  return 'Без звука ещё ' + Math.max(1, left) + ' мин';
+}
+function openMuteMenu(){
+  if(!current) return;
+  const m = getMuteMap();
+  const v = m[String(current.id)];
+  document.querySelectorAll('#mute-menu [data-mute]').forEach(b => {
+    b.classList.toggle('active', v !== undefined && (
+      (b.dataset.mute === 'forever' && v === 0) ||
+      (b.dataset.mute === 'off' && v === undefined)));
+  });
+  $('#mute-menu').classList.remove('hidden');
+}
+$('#mute-close').addEventListener('click', () => $('#mute-menu').classList.add('hidden'));
+$('#mute-menu').addEventListener('click', e => {
+  const b = e.target.closest('[data-mute]');
+  if(!b) return;
+  const val = b.dataset.mute;
+  if(val === 'off') setMute(current.id, null);
+  else if(val === 'forever') setMute(current.id, 0);
+  else setMute(current.id, Date.now() + parseInt(val, 10));
+  closeModal('mute-menu');
+  toast(muteLabel());
+});
 function updateMuteButton(){
   const b = $('#btn-mute');
   if(!b) return;
@@ -4130,6 +4326,27 @@ $('#input').addEventListener('keydown', e => {
 document.addEventListener('click', e => {
   if(!e.target.closest('#mention-list') && !e.target.closest('#input')) hideMentions();
 });
+
+const BG_KEY = 'volna.chatbg';
+const BGS = ['default', 'waves', 'dots', 'aurora'];
+
+function applyChatBg(name){
+  const bg = BGS.indexOf(name) >= 0 ? name : 'default';
+  const el = document.getElementById('messages');
+  if(el) el.dataset.bg = bg;
+  try{ localStorage.setItem(BG_KEY, bg); }catch(e){}
+  document.querySelectorAll('#bg-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.bg === bg);
+  });
+}
+let bgPref = 'default';
+try{ bgPref = localStorage.getItem(BG_KEY) || 'default'; }catch(e){}
+applyChatBg(bgPref);
+$('#bg-switch').addEventListener('click', e => {
+  const b = e.target.closest('[data-bg]');
+  if(b) applyChatBg(b.dataset.bg);
+});
+
 
 // ---------- акцентные цвета ----------
 const ACCENT_KEY = 'volna.accent';
