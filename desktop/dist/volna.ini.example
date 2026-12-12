@@ -7,9 +7,6 @@
 # Свой сервер в локальной сети
 #url=http://192.168.1.50:8765/
 
-# Какой браузер использовать для окна (по умолчанию ищется Chrome, затем Edge)
-#browser=C:\Program Files\Google\Chrome\Application\chrome.exe
-
-# default — общий профиль браузера (вход подхватится из него)
-# путь — отдельный профиль (по умолчанию свой, %LOCALAPPDATA%\Volna\profile)
-#profile=default
+# Папка профиля WebView2. Пусто — %LOCALAPPDATA%\Volna\WebView2
+# Вход в приложении отдельный от Chrome: при первом запуске нужно войти заново.
+#profile=
