@@ -3549,10 +3549,12 @@ $('#chat-search-input').addEventListener('keydown', e => { if(e.key === 'Escape'
   $('#ub-action').addEventListener('click', () => {
     const b = $('#update-banner');
     const apk = b ? b.dataset.apk : '';
-    const native = !!window.VolnaNative || /VolnaAndroid/i.test(navigator.userAgent);
-    if(native && apk){
-      const bridge = window.VolnaNative;
-      if(bridge && bridge.openUrl){ try{ bridge.openUrl(apk); return; }catch(e){} }
+    const bridge = window.VolnaNative;
+    if(apk && bridge && bridge.openUrl){
+      try{ bridge.openUrl(apk); }catch(e){ location.href = apk; }
+      return;
+    }
+    if(apk && /VolnaAndroid/i.test(navigator.userAgent)){
       location.href = apk;
       return;
     }
