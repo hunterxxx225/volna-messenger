@@ -943,3 +943,37 @@ img,video{max-width:100%}
 .ci-avatar-btns{display:flex;flex-direction:column;gap:6px}
 .ci-edit .modal-input{margin:0}
 .ci-edit .primary{align-self:flex-start;padding:8px 16px}
+
+/* ---------- √¿ÀŒ◊ » ¬ œ–Œ‘»À≈ ---------- */
+.profile-badges{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:-2px 0 8px}
+.profile-badges.hidden{display:none}
+.badge-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 11px 5px 8px;
+  border-radius:999px;border:1px solid var(--line);background:var(--panel2);
+  color:var(--text);font-size:12.5px;font-weight:500;cursor:pointer;
+  transition:transform .14s ease,background .18s ease,border-color .18s ease;
+}
+.badge-chip:hover{transform:translateY(-1px);border-color:rgba(74,158,255,.45)}
+.badge-chip:active{transform:scale(.97)}
+.badge-chip.owner{background:rgba(255,199,0,.12);border-color:rgba(255,199,0,.4)}
+.badge-chip.verified{background:rgba(74,158,255,.14);border-color:rgba(74,158,255,.4)}
+.badge-chip .badge-ic{pointer-events:none}
+.badge-chip-label{white-space:nowrap}
+.badge-ic{cursor:pointer}
+.badge-ic:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:50%}
+
+/* ---------- Œ ÕŒ ´◊“Œ «Õ¿◊»“ √¿ÀŒ◊ ¿ª ---------- */
+.badge-info-card{max-width:340px;text-align:center;padding:26px 22px 20px}
+.bi-icon{
+  width:64px;height:64px;margin:0 auto 12px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;font-size:30px;
+  background:rgba(74,158,255,.14);color:var(--accent);
+  animation:biPop .28s cubic-bezier(.2,.8,.3,1.2) both;
+}
+.bi-icon.owner{background:rgba(255,199,0,.16);color:#ffc700;font-size:34px}
+.bi-icon svg{width:34px;height:34px}
+@keyframes biPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.bi-title{font-size:17px;font-weight:600;margin-bottom:6px}
+.bi-text{font-size:13.5px;line-height:1.45;color:var(--muted);margin-bottom:16px}
+.user-item.clickable{cursor:pointer}
+.user-item.clickable:hover{background:var(--hover)}

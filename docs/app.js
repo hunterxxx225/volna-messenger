@@ -69,13 +69,85 @@ const BADGE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="
   '<path d="M6.8 12.4l3.3 3.3 7.1-7.3" stroke="#fff" stroke-width="2.4" fill="none" ' +
   'stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+const BADGE_INFO = {
+  owner: {
+    icon: '👑',
+    label: 'Владелец',
+    title: 'Владелец «Волны»',
+    text: 'Создатель мессенджера. Может выдавать галочки в админке и следит за порядком.'
+  },
+  verified: {
+    icon: 'check',
+    label: 'Подтверждён',
+    title: 'Подтверждённый аккаунт',
+    text: 'Личность владельца аккаунта подтверждена администрацией «Волны». Галочка — знак доверия и защиты от подделок.'
+  }
+};
+
+function badgeIconHTML(kind){
+  return kind === 'owner' ? '👑' : BADGE_SVG;
+}
+
 function badgesHTML(badges){
   const list = String(badges || '').split(',').filter(Boolean);
-  return list.map(b => b === 'owner'
-    ? '<span class="badge-ic owner" title="Владелец Волны">👑</span>'
-    : '<span class="badge-ic verified" title="Подтверждённый аккаунт">' + BADGE_SVG + '</span>'
-  ).join('');
+  return list.map(b => {
+    const info = BADGE_INFO[b];
+    const label = info ? info.label : b;
+    return '<span class="badge-ic ' + b + '" data-badge="' + b + '" role="button" tabindex="0"' +
+      ' title="' + label + ' — нажмите, чтобы узнать, что значит">' + badgeIconHTML(b) + '</span>';
+  }).join('');
 }
+
+function renderBadgeChips(el, badges){
+  if(!el) return;
+  const list = String(badges || '').split(',').filter(Boolean);
+  el.innerHTML = '';
+  el.classList.toggle('hidden', !list.length);
+  list.forEach(b => {
+    const info = BADGE_INFO[b];
+    if(!info) return;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'badge-chip ' + b;
+    chip.dataset.badge = b;
+    const ic = document.createElement('span');
+    ic.className = 'badge-ic ' + b;
+    ic.innerHTML = badgeIconHTML(b);
+    const tx = document.createElement('span');
+    tx.className = 'badge-chip-label';
+    tx.textContent = info.label;
+    chip.append(ic, tx);
+    el.append(chip);
+  });
+}
+
+function showBadgeInfo(kind){
+  const info = BADGE_INFO[kind];
+  if(!info) return;
+  const ic = $('#bi-icon');
+  ic.className = 'bi-icon ' + kind;
+  ic.innerHTML = badgeIconHTML(kind);
+  $('#bi-title').textContent = info.title;
+  $('#bi-text').textContent = info.text;
+  $('#badge-info').classList.remove('hidden');
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('.badge-ic, .badge-chip');
+  if(!b || !b.dataset.badge) return;
+  e.preventDefault();
+  e.stopPropagation();
+  showBadgeInfo(b.dataset.badge);
+}, true);
+document.addEventListener('keydown', e => {
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const b = document.activeElement;
+  if(b && b.classList && b.classList.contains('badge-ic') && b.dataset.badge){
+    e.preventDefault();
+    showBadgeInfo(b.dataset.badge);
+  }
+});
+$('#bi-close').addEventListener('click', () => $('#badge-info').classList.add('hidden'));
 
 function applyBadges(el, badges){
   if(!el) return;
@@ -1635,10 +1707,8 @@ function openProfile(user){
   $('#profile-edit').classList.add('hidden');
 
   setAvatar($('#profile-avatar'), user.color, user.name, user.avatar, user.avatar_url);
-  const pn = $('#profile-name');
-  pn.textContent = user.name;
-  const pbadges = document.createElement('span'); pbadges.className = 'badges';
-  applyBadges(pbadges, user.badges); pn.append(' ', pbadges);
+  $('#profile-name').textContent = user.name;
+  renderBadgeChips($('#profile-badges'), user.badges);
   $('#profile-username').textContent = user.username ? '@' + user.username : (user.members || 0) + ' участников';
   $('#profile-bio').textContent = user.bio || (isMe ? 'Расскажите о себе — это увидят друзья.' : 'Без описания');
   $('#profile-meta').textContent = isGroup ? 'Групповой чат' : '';
@@ -1807,7 +1877,8 @@ document.querySelector('.chat-head').addEventListener('click', e => {
       color: current.color,
       avatar: current.avatar || '',
       avatar_url: current.avatar_url || '',
-      bio: current.bio || ''
+      bio: current.bio || '',
+      badges: current.peer_badges || ''
     });
   }
 });
@@ -2617,6 +2688,20 @@ async function renderMembers(){
         (m.role === 'owner' ? ' · владелец' : m.role === 'admin' ? ' · админ' : '');
       body.append(un, uh);
       el.append(av, body);
+      el.classList.add('clickable');
+      el.addEventListener('click', e => {
+        if(e.target.closest('button')) return;
+        openProfile({
+          id: m.id,
+          username: m.username,
+          name: m.name,
+          color: m.color,
+          avatar: m.avatar || '',
+          avatar_url: m.avatar_url || '',
+          bio: m.bio || '',
+          badges: m.badges || ''
+        });
+      });
       if(d.my_role === 'owner' && ciChat.type !== 'dm' && m.role !== 'owner'){
         const btn = document.createElement('button');
         btn.className = 'ghost-btn small-btn';
