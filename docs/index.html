@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="d0a5b280">
+  <meta name="volna-build" content="61718ed7">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=d0a5b280">
+<link rel="stylesheet" href="style.css?v=61718ed7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -116,7 +116,7 @@
         <button id="btn-back" class="round-btn back" title="Назад">‹</button>
         <div id="chat-avatar" class="avatar"></div>
         <div class="chat-meta">
-          <div class="chat-title-row"><span id="chat-title"></span><span id="chat-badge" class="badges"></span></div>
+          <div class="chat-title-row"><span id="chat-title"></span><span id="chat-official" class="official-ic hidden" title="Официальный канал Волны"></span><span id="chat-badge" class="badges"></span></div>
           <div id="chat-sub" class="muted"></div>
         </div>
         <div class="chat-actions">
@@ -499,17 +499,30 @@
       <input id="group-title" class="modal-input" placeholder="Название группы">
       <input id="group-search" class="modal-input" placeholder="Кого добавить">
       <div id="group-users" class="user-list"></div>
+      <label class="priv-check"><input type="checkbox" id="group-private"> Приватная группа (только по приглашению)</label>
       <button id="create-group" class="primary">Создать группу</button>
     </div>
     <div id="ntab-channel" class="hidden">
       <input id="channel-title" class="modal-input" placeholder="Название канала">
       <textarea id="channel-about" class="modal-input" maxlength="200" rows="2" placeholder="О чём канал (необязательно)"></textarea>
       <div class="muted" style="padding:2px 2px 8px;font-size:12.5px">Писать посты смогут владелец и назначенные админы.</div>
+      <label class="priv-check"><input type="checkbox" id="channel-private"> Приватный канал (вступить — только по приглашению)</label>
       <button id="create-channel" class="primary">Создать канал</button>
       <div class="modal-sub">Найти канал</div>
       <input id="channel-search" class="modal-input" placeholder="Поиск каналов">
       <div id="channel-list" class="user-list"></div>
     </div>
+  </div>
+</div>
+
+<!-- ПРЕДПРОСМОТР КАНАЛА -->
+<div id="channel-preview" class="modal hidden">
+  <div class="modal-card" style="max-width:400px">
+    <div class="modal-head">
+      <b>Канал</b>
+      <button id="cp-close" class="ghost-btn">Закрыть</button>
+    </div>
+    <div id="cp-body"></div>
   </div>
 </div>
 
@@ -679,10 +692,10 @@
 <input id="story-file" type="file" accept="image/*,video/*" hidden>
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=d0a5b280"></script>
-    <script src="config.js?v=d0a5b280"></script>
-    <script src="cloud.js?v=d0a5b280"></script>
-<script src="native.js?v=d0a5b280"></script>
-<script src="app.js?v=d0a5b280"></script>
+    <script src="supabase.js?v=61718ed7"></script>
+    <script src="config.js?v=61718ed7"></script>
+    <script src="cloud.js?v=61718ed7"></script>
+<script src="native.js?v=61718ed7"></script>
+<script src="app.js?v=61718ed7"></script>
 </body>
 </html>

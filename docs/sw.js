@@ -1,5 +1,5 @@
 const BASE = self.registration.scope;
-const CACHE = 'volna-v4';
+const CACHE = 'volna-v5';
 const SHELL = [
   BASE,
   BASE + 'style.css',

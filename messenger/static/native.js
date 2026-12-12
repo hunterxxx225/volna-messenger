@@ -214,7 +214,6 @@
   }
 
   window.__volnaSetup = showSetup;
-  if (!N.base()) showSetup('');
 
   function attachServerButton() {
     var b = document.getElementById('btn-server');
@@ -222,9 +221,5 @@
     b.classList.remove('hidden');
     b.onclick = function () { showSetup(''); };
   }
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', attachServerButton);
-  } else {
-    attachServerButton();
-  }
+  attachServerButton();
 })();

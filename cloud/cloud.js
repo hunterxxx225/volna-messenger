@@ -238,7 +238,9 @@
         ts: Date.parse(r.last_ts)
       } : null,
       peer_last_read: r.peer_last_read,
-      typing: r.typing_names || []
+      typing: r.typing_names || [],
+      is_private: !!r.is_private,
+      is_official: !!r.is_official
     };
   }
 
@@ -686,22 +688,27 @@
   }
 
   async function apiGroup(body) {
+    var priv = !!body.private;
     if (body.type === 'channel') {
       var ch = await sb.rpc('create_channel', {
         ctitle: body.title || 'Канал',
-        cabout: body.about || ''
+        cabout: body.about || '',
+        cprivate: priv
       });
       if (ch.error) fail(ch.error.message);
-      return { chat_id: ch.data };
+      chatsCache = null;
+      return { chat_id: ch.data, private: priv };
     }
     var members = (body.members || []).map(String).filter(function (m) { return UUID_RE.test(m); });
     if (!members.length) fail('Выберите хотя бы одного участника');
     var res = await sb.rpc('create_group', {
       gtitle: body.title || 'Группа',
-      members: members
+      members: members,
+      gprivate: priv
     });
     if (res.error) fail(res.error.message);
-    return { chat_id: res.data };
+    chatsCache = null;
+    return { chat_id: res.data, private: priv };
   }
 
   async function ensureCanPost(chatId, me) {
@@ -759,9 +766,33 @@
         title: c.title || 'Канал',
         about: c.about || '',
         members: c.members,
-        joined: c.joined || !!mine[c.id]
+        joined: c.joined || !!mine[c.id],
+        private: !!c.is_private,
+        official: !!c.is_official
       };
     }) };
+  }
+
+  async function apiChannelPreview(q) {
+    var cid = q.get('chat_id');
+    if (!cid) fail('Не указан канал');
+    var res = await sb.rpc('channel_preview', { cid: cid });
+    if (res.error) fail(res.error.message);
+    var row = res.data && res.data[0];
+    if (!row) fail('Канал не найден');
+    return {
+      preview: {
+        id: row.id,
+        title: row.title || 'Канал',
+        about: row.about || '',
+        members: row.members,
+        private: !!row.is_private,
+        joined: !!row.joined,
+        official: !!row.is_official,
+        owner_name: row.owner_name || '',
+        owner_id: row.owner_id || null
+      }
+    };
   }
 
   async function apiJoin(body) {
@@ -1597,6 +1628,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/chats') return { chats: await loadChats() };
     if (p === '/api/users') return apiUsers(q);
     if (p === '/api/channels') return apiChannels(q);
+    if (p === '/api/channel/preview') return apiChannelPreview(q);
     if (p === '/api/search') return apiSearch(q);
     if (p === '/api/chat/members') return apiChatMembers(q, me);
     if (p === '/api/chat/stats') return apiChatStats(q, me);

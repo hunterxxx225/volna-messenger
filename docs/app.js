@@ -71,6 +71,13 @@ const BADGE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="
   '<path d="M6.8 12.4l3.3 3.3 7.1-7.3" stroke="#fff" stroke-width="2.4" fill="none" ' +
   'stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+function officialHTML(size){
+  return '<svg viewBox="0 0 24 24" width="' + (size || 14) + '" height="' + (size || 14) + '" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="11" fill="#2293ec"/>' +
+    '<path d="M6.8 12.4l3.3 3.3 7.1-7.3" stroke="#fff" stroke-width="2.4" fill="none" ' +
+    'stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
 const BADGE_INFO = {
   owner: {
     icon: '👑',
@@ -784,6 +791,13 @@ function renderChatsNow(){
     else name.textContent = c.title || '';
     const nameWrap = document.createElement('div'); nameWrap.className = 'chat-name-wrap';
     nameWrap.append(name);
+    if(c.type === 'channel' && c.is_official){
+      const oc = document.createElement('span');
+      oc.className = 'official-ic';
+      oc.title = 'Официальный канал Волны';
+      oc.innerHTML = officialHTML(13);
+      nameWrap.append(oc);
+    }
     const nameBadges = document.createElement('span'); nameBadges.className = 'badges';
     applyBadges(nameBadges, c.peer_badges);
     nameWrap.append(nameBadges);
@@ -819,6 +833,17 @@ $('#chat-list').addEventListener('click', e => {
   const c = chats.find(x => String(x.id) === String(it.dataset.chat));
   if(c) openChat(c.id);
 });
+// на мобильных срабатывает раньше: открытие не теряется при пересборке списка
+$('#chat-list').addEventListener('pointerdown', e => {
+  if(e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+  if(e.target.closest('[data-cm]')) return;
+  const it = e.target.closest('.chat-item');
+  if(!it || !it.dataset.chat) return;
+  const c = chats.find(x => String(x.id) === String(it.dataset.chat));
+  if(!c) return;
+  e.preventDefault();
+  openChat(c.id);
+});
 
 // ---------------- сообщения ----------------
 
@@ -847,6 +872,12 @@ function updateHeader(){
   av.classList.toggle('online', current.type === 'dm' && !!current.peer_online);
   $('#chat-title').textContent = current.title;
   applyBadges($('#chat-badge'), current.peer_badges);
+  const off = $('#chat-official');
+  if(off){
+    const isOff = current.type === 'channel' && current.is_official;
+    off.classList.toggle('hidden', !isOff);
+    if(isOff) off.innerHTML = officialHTML(16);
+  }
 
   let sub = '';
   if(current.typing && current.typing.length){
@@ -2135,9 +2166,10 @@ $('#user-list').addEventListener('click', async e => {
 $('#create-group').addEventListener('click', async () => {
   const title = $('#group-title').value.trim();
   const members = [...grpSelected].filter(id => id && id !== 'null' && id !== 'undefined');
+  const privateG = !!$('#group-private').checked;
   if(!members.length){ toast('Выберите участников'); return; }
   try{
-    const res = await api('/api/chats/group', { method: 'POST', body: { title, members } });
+    const res = await api('/api/chats/group', { method: 'POST', body: { title, members, private: privateG } });
     $('#new-chat').classList.add('hidden');
     const cs = await api('/api/chats');
     chats = cs.chats;
@@ -3686,22 +3718,111 @@ async function loadChannels(){
       el.className = 'user-item chan-item';
       const av = document.createElement('div');
       av.className = 'avatar channel-av';
-      av.textContent = '#';
+      av.textContent = c.private ? '\u{1F512}' : '#';
       const body = document.createElement('div');
       body.className = 'chat-body';
-      const un = document.createElement('div'); un.className = 'un'; un.textContent = c.title;
+      const un = document.createElement('div'); un.className = 'un';
+      if(c.private) un.innerHTML = '<span class="lock-ic">\u{1F512}</span> ';
+      un.append(document.createTextNode(c.title));
+      if(c.official){
+        const oc = document.createElement('span');
+        oc.className = 'official-ic';
+        oc.title = 'Официальный канал Волны';
+        oc.innerHTML = officialHTML(13);
+        un.append(' ', oc);
+      }
       const uh = document.createElement('div'); uh.className = 'uh';
       uh.textContent = c.members + ' ' + plural(c.members, ['подписчик', 'подписчика', 'подписчиков']) + (c.about ? ' · ' + c.about : '');
       body.append(un, uh);
       const pill = document.createElement('span');
-      pill.className = 'join-pill';
-      pill.textContent = c.joined ? 'Открыть' : 'Подписаться';
+      if(c.joined){
+        pill.className = 'join-pill joined';
+        pill.textContent = 'Открыть';
+        el.addEventListener('click', () => openChannelFromList(c.id));
+      } else if(c.private){
+        pill.className = 'join-pill';
+        pill.textContent = 'Предпросмотр';
+        el.addEventListener('click', () => showChannelPreview(c.id));
+      } else {
+        pill.className = 'join-pill';
+        pill.textContent = 'Подписаться';
+        el.addEventListener('click', () => joinChannel(c.id));
+      }
       el.append(av, body, pill);
-      el.addEventListener('click', () => joinChannel(c.id));
       box.append(el);
     }
   }catch(e){}
 }
+
+function openChannelFromList(id){
+  $('#new-chat').classList.add('hidden');
+  openChat(id);
+}
+
+async function showChannelPreview(id){
+  try{
+    const d = await api('/api/channel/preview?chat_id=' + encodeURIComponent(id));
+    const p = d.preview || {};
+    const body = $('#cp-body');
+    body.innerHTML = '';
+    const av = document.createElement('div');
+    av.className = 'avatar big channel-av';
+    av.textContent = p.private ? '\u{1F512}' : '#';
+    const title = document.createElement('div');
+    title.className = 'cp-title';
+    if(p.official){
+      const oc = document.createElement('span');
+      oc.className = 'official-ic';
+      oc.title = 'Официальный канал Волны';
+      oc.innerHTML = officialHTML(16);
+      title.append(p.title || 'Канал', ' ', oc);
+    } else {
+      title.textContent = p.title || 'Канал';
+    }
+    const meta = document.createElement('div');
+    meta.className = 'muted cp-meta';
+    const privTxt = p.private ? 'Приватный канал · ' : 'Публичный канал · ';
+    const offTxt = p.official ? 'Официальный канал · ' : '';
+    meta.textContent = offTxt + privTxt + p.members + ' ' + plural(p.members, ['подписчик', 'подписчика', 'подписчиков']) + (p.owner_name ? ' · владелец ' + p.owner_name : '');
+    const about = document.createElement('div');
+    about.className = 'cp-about';
+    about.textContent = p.about || 'Без описания';
+    about.classList.toggle('muted', !p.about);
+    body.append(av, title, meta, about);
+    if(p.joined){
+      const open = document.createElement('button');
+      open.className = 'primary';
+      open.style.width = '100%';
+      open.textContent = 'Открыть';
+      open.onclick = () => { $('#channel-preview').classList.add('hidden'); openChannelFromList(p.id); };
+      body.append(open);
+    } else if(p.private){
+      const hint = document.createElement('div');
+      hint.className = 'muted';
+      hint.style.cssText = 'padding:8px 0;font-size:13px;text-align:center';
+      hint.textContent = 'Это приватный канал. Вступить можно только по приглашению владельца или админа.';
+      body.append(hint);
+    } else {
+      const join = document.createElement('button');
+      join.className = 'primary';
+      join.style.width = '100%';
+      join.textContent = 'Подписаться';
+      join.onclick = async () => {
+        try{
+          await api('/api/chats/join', { method: 'POST', body: { chat_id: p.id } });
+          $('#channel-preview').classList.add('hidden');
+          $('#new-chat').classList.add('hidden');
+          await reloadChats();
+          openChat(p.id);
+          toast('Вы подписались на канал');
+        }catch(e){ toast(e.message); }
+      };
+      body.append(join);
+    }
+    $('#channel-preview').classList.remove('hidden');
+  }catch(e){ toast(e.message); }
+}
+$('#cp-close').addEventListener('click', () => $('#channel-preview').classList.add('hidden'));
 
 async function joinChannel(id){
   try{
@@ -3717,14 +3838,16 @@ $('#create-channel').addEventListener('click', async () => {
   const title = ($('#channel-title').value || '').trim();
   if(!title){ toast('Введите название канала'); return; }
   const about = ($('#channel-about').value || '').trim();
+  const privateCh = !!$('#channel-private').checked;
   try{
     const res = await api('/api/chats/group', {
       method: 'POST',
-      body: { title, about, type: 'channel', members: [] }
+      body: { title, about, type: 'channel', members: [], private: privateCh }
     });
     $('#new-chat').classList.add('hidden');
     $('#channel-title').value = '';
     $('#channel-about').value = '';
+    $('#channel-private').checked = false;
     await reloadChats();
     openChat(res.chat_id);
   }catch(e){ toast(e.message); }
@@ -5210,7 +5333,13 @@ document.addEventListener('keydown', e => {
       const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
       if(!r.ok) return;
       const info = await r.json();
-      if(info && info.v && info.v !== build && info.v !== dismissed) showUpdate(info);
+      if(!(info && info.v && info.v !== build && info.v !== dismissed)) return;
+      showUpdate(info);
+      if(window.__volnaAutoRefreshTimer) return;
+      window.__volnaAutoRefreshTimer = setTimeout(() => {
+        try { sessionStorage.removeItem('volna.dismissedUpdate'); } catch(e){}
+        if(!/VolnaAndroid|VolnaNative/i.test(navigator.userAgent)) location.replace(location.pathname + '?r=' + Date.now());
+      }, 40000);
     }catch(e){}
   }
 
