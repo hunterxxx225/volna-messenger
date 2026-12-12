@@ -35,6 +35,8 @@ mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("text/javascript", ".js")
 
 MAX_UPLOAD = 60 * 1024 * 1024
+MAX_FREE_UPLOAD = 50 * 1024 * 1024
+MAX_PREMIUM_UPLOAD = 200 * 1024 * 1024
 MAX_BODY = 2 * 1024 * 1024
 SESSION_DAYS = 365
 LONG_POLL = 20.0
@@ -145,6 +147,13 @@ def init_db():
                 PRIMARY KEY(story_id, user_id)
             );
             CREATE INDEX IF NOT EXISTS idx_stories_user ON stories(user_id, expires_at);
+            CREATE TABLE IF NOT EXISTS vip_codes(
+                code TEXT PRIMARY KEY,
+                days INTEGER NOT NULL,
+                used_by INTEGER,
+                used_at INTEGER,
+                created_at INTEGER NOT NULL
+            );
             """
         )
         # мягкие миграции: добавляем поля профиля, если их ещё нет
@@ -168,7 +177,9 @@ def init_db():
                      "ALTER TABLE users ADD COLUMN music_url TEXT",
                      "ALTER TABLE users ADD COLUMN music_title TEXT",
                      "ALTER TABLE users ADD COLUMN status TEXT",
-                     "ALTER TABLE messages ADD COLUMN reply_id INTEGER"):
+                     "ALTER TABLE messages ADD COLUMN reply_id INTEGER",
+                     "ALTER TABLE users ADD COLUMN premium INTEGER DEFAULT 0",
+                     "ALTER TABLE users ADD COLUMN premium_until INTEGER"):
             try:
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
@@ -320,11 +331,22 @@ def user_json(r):
     }
 
 
+def _is_premium(r):
+    prem = r["premium"] if "premium" in r.keys() else 0
+    until = r["premium_until"] if "premium_until" in r.keys() else None
+    return bool(prem) and (not until or until > now_ms())
+
+
+def _upload_limit(me):
+    return MAX_PREMIUM_UPLOAD if _is_premium(me) else MAX_FREE_UPLOAD
+
+
 def me_json(r):
     """Свой профиль: добавляет email и признак 2FA (другим не отдаём)."""
     u = user_json(r)
     u["email"] = r["email"] if "email" in r.keys() else None
     u["twofa"] = bool(r["twofa"]) if "twofa" in r.keys() else False
+    u["premium"] = _is_premium(r)
     return u
 
 
@@ -762,6 +784,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_admin_device_reset() if self.admin_guard() else None
         if path == "/api/admin/badge":
             return self.api_admin_badge() if self.admin_guard() else None
+        if path == "/api/admin/premium":
+            return self.api_admin_premium() if self.admin_guard() else None
+        if path == "/api/admin/vipcode":
+            return self.api_admin_vipcode() if self.admin_guard() else None
 
         if path == "/api/login":
             return self.api_login()
@@ -792,6 +818,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_story_view(u)
         if path == "/api/story/delete":
             return self.api_story_delete(u)
+        if path == "/api/vip/activate":
+            return self.api_vip_activate(u)
         if path == "/api/chats/dm":
             return self.api_dm(u)
         if path == "/api/chats/group":
@@ -881,11 +909,58 @@ class Handler(BaseHTTPRequestHandler):
                 "email": r["email"] if "email" in r.keys() else None,
                 "banned": bool(r["banned"]) if "banned" in r.keys() else False,
                 "badges": (r["badges"] or "") if "badges" in r.keys() else "",
+                "premium": _is_premium(r),
                 "device": (r["device_id"] or "")[:10] if "device_id" in r.keys() else "",
                 "online": online,
                 "last_seen": seen,
             })
         return self.send_json(200, {"users": out})
+
+    def api_admin_premium(self):
+        d = self.json_body()
+        try:
+            uid = int(d.get("user_id"))
+            days = int(d.get("days") or 0)
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан пользователь или срок"})
+        u = row("SELECT * FROM users WHERE id = ?", (uid,))
+        if not u:
+            return self.send_json(404, {"error": "Пользователь не найден"})
+        if days <= 0:
+            write("UPDATE users SET premium = 0, premium_until = NULL WHERE id = ?", (uid,))
+            return self.send_json(200, {"ok": True, "premium": False})
+        until = now_ms() + days * 86400000
+        write("UPDATE users SET premium = 1, premium_until = ? WHERE id = ?", (until, uid))
+        return self.send_json(200, {"ok": True, "premium": True, "until": until})
+
+    def api_admin_vipcode(self):
+        d = self.json_body()
+        try:
+            days = int(d.get("days") or 0)
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Укажите срок кода"})
+        if days <= 0:
+            return self.send_json(400, {"error": "Неверный срок"})
+        code = "VIP" + secrets.token_hex(4).upper()
+        write("INSERT INTO vip_codes(code, days, created_at) VALUES(?,?,?)",
+              (code, days, now_ms()))
+        return self.send_json(200, {"code": code, "days": days})
+
+    def api_vip_activate(self, me):
+        d = self.json_body()
+        code = str(d.get("code") or "").strip().upper()
+        if not code:
+            return self.send_json(400, {"error": "Введите код"})
+        c = row("SELECT * FROM vip_codes WHERE code = ?", (code,))
+        if not c:
+            return self.send_json(404, {"error": "Код не найден"})
+        if c["used_by"]:
+            return self.send_json(403, {"error": "Код уже использован"})
+        write("UPDATE vip_codes SET used_by = ?, used_at = ? WHERE code = ?",
+              (me["id"], now_ms(), code))
+        until = now_ms() + int(c["days"]) * 86400000
+        write("UPDATE users SET premium = 1, premium_until = ? WHERE id = ?", (until, me["id"]))
+        return self.send_json(200, {"ok": True, "until": until})
 
     def api_admin_chats(self):
         rs = rows(
@@ -1752,9 +1827,10 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0:
             return self.send_json(400, {"error": "Пустой файл"})
-        if length > MAX_UPLOAD:
+        limit = _upload_limit(me)
+        if length > limit:
             self.close_connection = True
-            return self.send_json(413, {"error": "Файл больше 60 МБ"})
+            return self.send_json(413, {"error": "Файл больше 50 МБ — лимит бесплатного тарифа" if limit == MAX_FREE_UPLOAD else "Файл слишком большой"})
         ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
         ext = {
             "video/webm": ".webm", "video/mp4": ".mp4", "video/ogg": ".ogv",
@@ -1800,6 +1876,13 @@ class Handler(BaseHTTPRequestHandler):
         )
         if active and active["c"] >= 20:
             return self.send_json(400, {"error": "Слишком много историй"})
+        today = row(
+            "SELECT COUNT(*) AS c FROM stories WHERE user_id = ? AND deleted = 0 AND created_at >= ?",
+            (me["id"], now_ms() - (now_ms() % 86400000)),
+        )
+        limit_st = 20 if _is_premium(me) else 1
+        if today and today["c"] >= limit_st:
+            return self.send_json(403, {"error": "Лимит: 1 история в день для обычных. Включите VIP"})
         ts = now_ms()
         sid = write(
             "INSERT INTO stories(user_id, kind, media, text, created_at, expires_at) "
@@ -1870,9 +1953,10 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0:
             return self.send_json(400, {"error": "Пустой файл"})
-        if length > MAX_UPLOAD:
+        limit = _upload_limit(me)
+        if length > limit:
             self.close_connection = True
-            return self.send_json(413, {"error": "Файл больше 60 МБ"})
+            return self.send_json(413, {"error": "Файл больше 50 МБ — лимит бесплатного тарифа" if limit == MAX_FREE_UPLOAD else "Файл слишком большой"})
         ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
         ext = {
             "video/webm": ".webm", "video/mp4": ".mp4", "video/ogg": ".ogv",

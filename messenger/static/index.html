@@ -409,6 +409,14 @@
 
     <button class="settings-link" id="open-my-profile">Мой профиль <span>›</span></button>
     <button class="settings-link hidden" id="settings-server">Адрес сервера <span>›</span></button>
+    <div class="settings-row vip-row">
+      <span>Премиум</span>
+      <span id="vip-status" class="vip-badge">Обычный</span>
+    </div>
+    <div class="settings-row">
+      <input id="vip-code" class="modal-input" placeholder="Промокод VIP" maxlength="16" autocomplete="off">
+    </div>
+    <button class="ghost-btn" id="vip-activate" type="button" style="width:100%">Активировать</button>
     <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
     </div>
 
@@ -583,6 +591,11 @@
         <button class="tab" data-admin-tab="chats">Чаты</button>
       </div>
       <input id="admin-search" class="modal-input" placeholder="Поиск: имя, @логин или почта">
+      <div class="admin-vip-tool">
+        <input id="vip-days" class="modal-input" type="number" min="1" max="365" placeholder="Срок VIP, дней">
+        <button id="vip-make" class="ghost-btn" type="button">Создать код</button>
+        <span id="vip-new-code" class="muted"></span>
+      </div>
       <div id="admin-users" class="user-list"></div>
       <div id="admin-chats" class="user-list hidden"></div>
       <div id="admin-chat-view" class="hidden">

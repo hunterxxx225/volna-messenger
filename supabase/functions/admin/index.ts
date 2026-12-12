@@ -61,7 +61,7 @@ Deno.serve(async (req) => {
   if (action === 'ping') return json({ ok: true });
 
   if (action === 'users') {
-    const users = await rest('profiles?select=id,username,display_name,email,banned,device_id,last_seen,badges&order=created_at.asc');
+    const users = await rest('profiles?select=id,username,display_name,email,banned,device_id,last_seen,badges,premium,premium_until&order=created_at.asc');
     const list = (users || []).map((u: Record<string, unknown>) => ({
       id: u.id,
       username: u.username,
@@ -69,10 +69,44 @@ Deno.serve(async (req) => {
       email: u.email || null,
       banned: !!u.banned,
       badges: u.badges || '',
+      premium: !!u.premium,
       device: u.device_id ? String(u.device_id).slice(0, 10) : '',
       online: u.last_seen ? (Date.now() - new Date(String(u.last_seen)).getTime() < 60000) : false
     }));
     return json({ users: list });
+  }
+
+  if (action === 'premium') {
+    const uid = String(body.user_id || '');
+    const days = Number(body.days || 0);
+    if (!uid) return json({ error: 'Не указан пользователь' }, 400);
+    if (days <= 0) {
+      await rest('profiles?id=eq.' + uid, {
+        method: 'PATCH',
+        body: JSON.stringify({ premium: false, premium_until: null })
+      });
+      return json({ ok: true, premium: false });
+    }
+    const until = new Date(Date.now() + days * 86400000).toISOString();
+    await rest('profiles?id=eq.' + uid, {
+      method: 'PATCH',
+      body: JSON.stringify({ premium: true, premium_until: until })
+    });
+    return json({ ok: true, premium: true, until });
+  }
+
+  if (action === 'vipcode') {
+    const days = Number(body.days || 0);
+    if (days <= 0) return json({ error: 'Неверный срок' }, 400);
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = 'VIP';
+    for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    await rest('vip_codes', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({ code: code, days: days })
+    });
+    return json({ code, days });
   }
 
   if (action === 'badge') {

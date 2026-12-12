@@ -1592,3 +1592,20 @@ img,video{max-width:100%}
   .story-viewer:not(.hidden){animation:none}
   .story-ring{transition:none}
 }
+
+/* ---------- VIP ---------- */
+.vip-row{
+  font-weight:600;
+}
+.vip-badge{
+  padding:4px 10px;border-radius:12px;font-size:12px;font-weight:600;
+  background:rgba(162,89,255,.16);color:var(--accent);
+}
+.vip-badge.active{
+  background:linear-gradient(135deg,#ffb800,#ff6f61);
+  color:#1a1200;
+}
+
+.admin-vip-tool{display:flex;gap:6px;align-items:center;padding:2px 0 8px}
+.admin-vip-tool .modal-input{flex:1;margin:0}
+.admin-vip-tool #vip-new-code{flex:0 0 auto;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

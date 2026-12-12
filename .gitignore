@@ -20,3 +20,6 @@ desktop/VolnaWin/bin/
 desktop/VolnaWin/obj/
 desktop/publish-tmp/
 desktop/dist-new/
+supabase/.temp/
+supabase/.branches/
+supabase/.pub/

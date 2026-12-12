@@ -2627,6 +2627,30 @@ $('#settings-logout').addEventListener('click', () => {
   doLogout();
 });
 
+function renderVipStatus(){
+  const el = $('#vip-status');
+  if(!el) return;
+  const p = me && me.premium;
+  el.textContent = p ? 'VIP активен' : 'Обычный тариф';
+  el.classList.toggle('active', !!p);
+}
+$('#vip-activate').addEventListener('click', async () => {
+  const code = ($('#vip-code') ? $('#vip-code').value : '').trim();
+  if(!code){ toast('Введите промокод'); return; }
+  try{
+    const r = await api('/api/vip/activate', { method: 'POST', body: { code } });
+    if(me) me.premium = true;
+    renderVipStatus();
+    toast('VIP активирован');
+  }catch(e){ toast(e.message); }
+});
+// обновляем статус при открытии настроек
+document.addEventListener('click', e => {
+  if(e.target && (e.target.id === 'btn-settings' || e.target.closest('#btn-settings'))) {
+    setTimeout(renderVipStatus, 0);
+  }
+});
+
 $('#settings-server').addEventListener('click', () => {
   closeModal('settings');
   if(window.__volnaSetup) window.__volnaSetup('');
@@ -2902,7 +2926,9 @@ async function adminApi(action, extra){
     messages: ['/api/admin/messages?chat_id=' + encodeURIComponent((extra || {}).chat_id || ''), 'GET'],
     ban: ['/api/admin/ban', 'POST'],
     'device-reset': ['/api/admin/device-reset', 'POST'],
-    badge: ['/api/admin/badge', 'POST']
+    badge: ['/api/admin/badge', 'POST'],
+    premium: ['/api/admin/premium', 'POST'],
+    vipcode: ['/api/admin/vipcode', 'POST']
   };
   const route = routes[action] || routes.ping;
   const res = await fetch(route[0], {
@@ -2956,6 +2982,21 @@ async function adminEnter(){
 }
 
 let adminUsersCache = [];
+
+document.addEventListener('click', e => {
+  if(e.target && e.target.id === 'vip-make'){
+    const days = parseInt((document.querySelector('#vip-days') || {}).value || '', 10);
+    if(!days || days <= 0){ toast('Укажите срок дней'); return; }
+    adminApi('vipcode', { days }).then(d => {
+      const el = document.querySelector('#vip-new-code');
+      if(el) el.textContent = 'Код: ' + (d.code || '');
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        try{ navigator.clipboard.writeText(d.code || ''); }catch(e){}
+      }
+      toast('Код создан');
+    }).catch(e => toast(e.message));
+  }
+});
 
 async function loadAdminUsers(){
   const box = document.querySelector('#admin-users');
@@ -3051,7 +3092,20 @@ function renderAdminUsers(){
         }catch(e){ toast(e.message); }
       };
 
-      acts.append(ver, own, ban, reset);
+      const vip = document.createElement('button');
+      vip.className = 'ghost-btn' + (u.premium ? ' active-badge' : '');
+      vip.textContent = u.premium ? 'VIP ✔' : 'VIP';
+      vip.onclick = async () => {
+        const days = parseInt(window.prompt('Срок VIP в днях (0 — выключить):', '30'), 10);
+        if(!days && days !== 0) return;
+        try{
+          await adminApi('premium', { user_id: u.id, days });
+          loadAdminUsers();
+          toast(days > 0 ? 'VIP выдан на ' + days + ' дн.' : 'VIP снят');
+        }catch(e){ toast(e.message); }
+      };
+
+      acts.append(ver, own, vip, ban, reset);
       row.append(av, body, acts);
       box.append(row);
     });

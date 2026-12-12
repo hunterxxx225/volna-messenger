@@ -113,6 +113,8 @@
     if (!u) return u;
     u.email = p.email || '';
     u.twofa = !!p.twofa;
+    u.premium = !!p.premium;
+    u.premium_until = p.premium_until || null;
     return u;
   }
 
@@ -1044,7 +1046,10 @@
     var kind = q.get('kind') || 'photo';
     if (kind !== 'photo' && kind !== 'video') fail('История может быть фото или видео');
     if (!file) fail('Пустой файл');
-    if (file.size && file.size > 60 * 1024 * 1024) fail('Файл больше 60 МБ');
+    if (file.size && file.size > 200 * 1024 * 1024) fail('Файл слишком большой');
+    if (file.size && file.size > 50 * 1024 * 1024 && !isPremiumMe(me)) {
+      fail('Файл больше 50 МБ — лимит бесплатного тарифа');
+    }
     var type = (file.type || 'application/octet-stream').split(';')[0];
     var ext = EXT[type] || '.' + ((file.name || '').split('.').pop() || 'bin').slice(0, 6);
     var path = 'stories/' + me.id + '/' +
@@ -1068,6 +1073,13 @@
     var active = await sb.from('stories').select('id', { count: 'exact', head: true })
       .eq('user_id', me.id).eq('deleted', false).gt('expires_at', nowIso);
     if ((active.count || 0) >= 20) fail('Слишком много историй');
+    if (!isPremiumMe(me)) {
+      var start = new Date();
+      start.setHours(0, 0, 0, 0);
+      var todayN = await sb.from('stories').select('id', { count: 'exact', head: true })
+        .eq('user_id', me.id).eq('deleted', false).gte('created_at', start.toISOString());
+      if ((todayN.count || 0) >= 1) fail('Лимит: 1 история в день для обычных. Включите VIP');
+    }
     var ins = await sb.from('stories').insert({
       user_id: me.id,
       kind: kind,
@@ -1117,11 +1129,32 @@
     return { ok: true };
   }
 
+  function isPremiumMe(me) {
+    return !!(me && me.premium);
+  }
+
+  function uploadLimit() {
+    return isPremiumMe(meCache) ? 200 * 1024 * 1024 : 50 * 1024 * 1024;
+  }
+
+  async function apiVipActivate(body) {
+    var res = await callFn('vip', { code: String(body.code || '') });
+    if (!res.ok) fail((res.data && res.data.error) || 'Не удалось активировать код');
+    meCache = Object.assign({}, meCache, { premium: true, premium_until: res.data.until || null });
+    return { ok: true, until: res.data.until };
+  }
+
   async function apiUpload(q, file, me) {
     var cid = q.get('chat_id');
     var kind = q.get('kind') || 'photo';
     var duration = parseFloat(q.get('duration') || '0') || null;
     if (!file) fail('Пустой файл');
+    if (file.size && file.size > 60 * 1024 * 1024 && !isPremiumMe(me)) {
+      fail('Файл больше 50 МБ — лимит бесплатного тарифа');
+    }
+    if (file.size && file.size > 200 * 1024 * 1024) {
+      fail('Файл слишком большой');
+    }
 
     var type = (file.type || 'application/octet-stream').split(';')[0];
     var ext = EXT[type] || '.' + ((file.name || '').split('.').pop() || 'bin').slice(0, 6);
@@ -1548,6 +1581,7 @@
     if (p === '/api/story/view' && method === 'POST') return apiStoryView(json || {}, me);
     if (p === '/api/story/delete' && method === 'POST') return apiStoryDelete(json || {}, me);
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
+    if (p === '/api/vip/activate' && method === 'POST') return apiVipActivate(json || {});
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
     if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);
     if (p === '/api/profile' && method === 'POST') return apiProfile(json || {}, me);
