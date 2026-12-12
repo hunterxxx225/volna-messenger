@@ -51,6 +51,8 @@ function setAvatar(el, color, name, avatar, url){
       const img = document.createElement('img');
       img.src = url;
       img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
       el.append(img);
     }
     return;
@@ -824,6 +826,8 @@ function buildMessage(m, prevMsg){
     if(fwd) bubble.append(fwd);
     const img = document.createElement('img');
     img.className = 'photo';
+    img.loading = 'lazy';
+    img.decoding = 'async';
     img.src = m.media;
     img.addEventListener('click', () => openImage(m.media));
     img.addEventListener('error', () => {
@@ -870,6 +874,7 @@ function buildMessage(m, prevMsg){
   }
   col.append(bubble);
   attachLove(bubble, m);
+  attachSwipeReply(bubble, m);
 
   if(!m.deleted && m.reactions && m.reactions.length){
     const rw = document.createElement('div');
@@ -1508,19 +1513,120 @@ $('#file-input').addEventListener('change', async () => {
   }
 });
 
+
+function loadImage(file){
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Не удалось прочитать фото')); };
+    img.src = url;
+  });
+}
+
+async function compressPhoto(file, maxSide, quality){
+  maxSide = maxSide || 1600;
+  quality = quality || 0.85;
+  if(!file || file.type.indexOf('image/') !== 0) return file;
+  if(file.type === 'image/gif') return file;
+  if(file.size < 350 * 1024) {
+    try {
+      const im = await loadImage(file);
+      if(im.width <= maxSide && im.height <= maxSide) return file;
+    } catch(e){ return file; }
+  }
+  try{
+    const img = await loadImage(file);
+    const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+    if(k >= 0.999 && file.size < 900 * 1024) return file;
+    const w = Math.max(1, Math.round(img.width * k));
+    const h = Math.max(1, Math.round(img.height * k));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
+    if(!blob || blob.size >= file.size) return file;
+    return new File([blob], (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg',
+      { type: 'image/jpeg' });
+  }catch(e){ return file; }
+}
+
+
+function uploadProgressStart(name){
+  let el = document.getElementById('upload-progress');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'upload-progress';
+    el.className = 'upload-progress';
+    el.innerHTML = '<div class="up-text"></div><div class="up-track"><div class="up-fill"></div></div>';
+    document.body.append(el);
+  }
+  el.querySelector('.up-text').textContent = 'Отправка: ' + (name || 'файл');
+  el.querySelector('.up-fill').style.width = '0%';
+  el.classList.remove('hidden');
+  return el;
+}
+function uploadProgressSet(pct){
+  const el = document.getElementById('upload-progress');
+  if(!el) return;
+  const fill = el.querySelector('.up-fill');
+  const text = el.querySelector('.up-text');
+  if(fill) fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  if(text) text.textContent = text.textContent.replace(/\s·\s\d+%$/, '') + ' · ' + Math.round(pct) + '%';
+}
+function uploadProgressDone(){
+  const el = document.getElementById('upload-progress');
+  if(!el) return;
+  el.classList.add('hidden');
+  setTimeout(() => { try{ el.remove(); }catch(e){} }, 400);
+}
+
+function uploadRequest(url, file, onProgress){
+  if(window.VolnaNative || isCloudMode() || typeof XMLHttpRequest === 'undefined'){
+    return fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': file.name || '' },
+      body: file,
+    }).then(async res => {
+      let data = null;
+      try{ data = await res.json(); }catch(e){}
+      if(!res.ok) throw new Error((data && data.error) || 'Ошибка загрузки');
+      return data;
+    });
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+    xhr.setRequestHeader('X-File-Name', file.name || '');
+    xhr.upload.onprogress = e => { if(e.lengthComputable && onProgress) onProgress(e.loaded / e.total * 100); };
+    xhr.onload = () => {
+      let data = null;
+      try{ data = JSON.parse(xhr.responseText); }catch(e){}
+      if(xhr.status >= 200 && xhr.status < 300) resolve(data || {});
+      else reject(new Error((data && data.error) || ('Ошибка ' + xhr.status)));
+    };
+    xhr.onerror = () => reject(new Error('Сеть недоступна'));
+    xhr.send(file);
+  });
+}
+
 async function uploadFile(file, kind, duration){
+  if(kind === 'photo') file = await compressPhoto(file);
   const params = new URLSearchParams({ chat_id: current.id, kind });
   if(duration) params.set('duration', duration);
-  const res = await fetch('/api/upload?' + params.toString(), {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': file.name || '' },
-    body: file,
-  });
-  let data = null;
-  try{ data = await res.json(); }catch(e){}
-  if(!res.ok) throw new Error((data && data.error) || 'Ошибка загрузки');
-  receiveMessages([data.message]);
+  const heavy = (file.size || 0) > 400 * 1024;
+  if(heavy) uploadProgressStart(file.name || 'файл');
+  try{
+    const data = await uploadRequest('/api/upload?' + params.toString(), file,
+      pct => uploadProgressSet(pct));
+    receiveMessages([data.message]);
+  } finally {
+    if(heavy) uploadProgressDone();
+  }
 }
 
 function openVideo(url){
@@ -1560,6 +1666,8 @@ function formatRich(text){
   html = html.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
   html = html.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>');
   html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  html = html.replace(/(^|[^\w@])@([a-z0-9_]{3,20})/gi,
+    '$1<span class="mention" data-username="$2">@$2</span>');
   html = linkify(html);
   return html.replace(/\n/g, '<br>');
 }
@@ -2837,7 +2945,9 @@ function isNetworkError(e){
   return /fetch|network|failed|timeout|abort|offline|соедин|сети|не удалось получить/i.test(m);
 }
 
-function saveCache(){
+let cacheTimer = null;
+
+function saveCacheNow(){
   try{
     if(!me) return;
     localStorage.setItem(CACHE_KEY, JSON.stringify({
@@ -2847,6 +2957,17 @@ function saveCache(){
     }));
   }catch(e){}
 }
+
+function saveCache(force){
+  if(force){ saveCacheNow(); return; }
+  if(cacheTimer) return;
+  cacheTimer = setTimeout(() => { cacheTimer = null; saveCacheNow(); }, 2500);
+}
+
+window.addEventListener('beforeunload', () => saveCache(true));
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'hidden') saveCache(true);
+});
 
 function loadCache(){
   try{
@@ -3911,6 +4032,237 @@ async function loadChatStats(chat){
     }
   }catch(e){ box.innerHTML = ''; }
 }
+
+
+document.addEventListener('click', e => {
+  const m = e.target.closest('.mention');
+  if(!m) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openMentionProfile(m.dataset.username);
+}, true);
+
+async function openMentionProfile(username){
+  if(!username) return;
+  try{
+    const d = await api('/api/users?q=' + encodeURIComponent(username));
+    const u = (d.users || []).find(x => (x.username || '').toLowerCase() === username.toLowerCase());
+    if(u) openProfile(u);
+    else toast('Пользователь @' + username + ' не найден');
+  }catch(e){ toast(e.message); }
+}
+
+// ---------- автодополнение @ ----------
+let mentionCache = [], mentionActive = 0;
+
+function mentionToken(){
+  const input = $('#input');
+  if(!input) return null;
+  const pos = input.selectionStart || 0;
+  const before = (input.value || '').slice(0, pos);
+  const m = before.match(/(^|\s)@([a-z0-9_]{1,20})$/i);
+  if(!m) return null;
+  return { start: pos - m[2].length - 1, end: pos, q: m[2] };
+}
+
+function hideMentions(){
+  const box = $('#mention-list');
+  if(box){ box.classList.add('hidden'); box.innerHTML = ''; }
+  mentionCache = [];
+}
+
+async function updateMentions(){
+  const tok = mentionToken();
+  const box = $('#mention-list');
+  if(!tok || !box){ hideMentions(); return; }
+  try{
+    const d = await api('/api/users?q=' + encodeURIComponent(tok.q));
+    mentionCache = (d.users || []).slice(0, 6);
+    if(!mentionCache.length){ hideMentions(); return; }
+    mentionActive = 0;
+    box.innerHTML = '';
+    mentionCache.forEach((u, i) => {
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'mention-item' + (i === 0 ? ' active' : '');
+      const av = document.createElement('span'); av.className = 'mi-av'; av.textContent = initials(u.name);
+      const nm = document.createElement('span'); nm.className = 'mi-name'; nm.textContent = u.name;
+      const un = document.createElement('span'); un.className = 'mi-user'; un.textContent = '@' + u.username;
+      el.append(av, nm, un);
+      el.addEventListener('mousedown', ev => { ev.preventDefault(); pickMention(u); });
+      box.append(el);
+    });
+    box.classList.remove('hidden');
+  }catch(e){ hideMentions(); }
+}
+
+function pickMention(u){
+  const input = $('#input');
+  const tok = mentionToken();
+  if(!input || !tok) return;
+  const v = input.value;
+  const insert = '@' + u.username + ' ';
+  input.value = v.slice(0, tok.start) + insert + v.slice(tok.end);
+  const pos = tok.start + insert.length;
+  try{ input.setSelectionRange(pos, pos); }catch(e){}
+  input.dispatchEvent(new Event('input'));
+  hideMentions();
+  input.focus();
+}
+
+function moveMention(dir){
+  const box = $('#mention-list');
+  if(!box || box.classList.contains('hidden') || !mentionCache.length) return false;
+  mentionActive = (mentionActive + dir + mentionCache.length) % mentionCache.length;
+  [...box.children].forEach((el, i) => el.classList.toggle('active', i === mentionActive));
+  return true;
+}
+
+$('#input').addEventListener('input', debounce(() => updateMentions(), 180));
+$('#input').addEventListener('keydown', e => {
+  if(moveMention(e.key === 'ArrowDown' ? 1 : (e.key === 'ArrowUp' ? -1 : 0))) e.preventDefault();
+  if(e.key === 'Enter' && mentionCache.length && !$('#mention-list').classList.contains('hidden')){
+    e.preventDefault();
+    pickMention(mentionCache[mentionActive]);
+  }
+  if(e.key === 'Escape') hideMentions();
+});
+document.addEventListener('click', e => {
+  if(!e.target.closest('#mention-list') && !e.target.closest('#input')) hideMentions();
+});
+
+// ---------- акцентные цвета ----------
+const ACCENT_KEY = 'volna.accent';
+const ACCENTS = {
+  blue:   { a: '#4a9eff', a2: '#2563eb', soft: 'rgba(74,158,255,.14)' },
+  green:  { a: '#2fbf71', a2: '#159a55', soft: 'rgba(47,191,113,.14)' },
+  violet: { a: '#a06bff', a2: '#7c3aed', soft: 'rgba(160,107,255,.16)' },
+  orange: { a: '#ff9f43', a2: '#e07b1f', soft: 'rgba(255,159,67,.16)' },
+  pink:   { a: '#ff6fa5', a2: '#e0457c', soft: 'rgba(255,111,165,.16)' }
+};
+
+function applyAccent(name){
+  const a = ACCENTS[name] ? name : 'blue';
+  const c = ACCENTS[a];
+  const root = document.documentElement;
+  root.dataset.accent = a;
+  root.style.setProperty('--accent', c.a);
+  root.style.setProperty('--accent-strong', c.a2);
+  root.style.setProperty('--accent-soft', c.soft);
+  try{ localStorage.setItem(ACCENT_KEY, a); }catch(e){}
+  document.querySelectorAll('#accent-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.accent === a);
+  });
+}
+let accentPref = 'blue';
+try{ accentPref = localStorage.getItem(ACCENT_KEY) || 'blue'; }catch(e){}
+applyAccent(accentPref);
+$('#accent-switch').addEventListener('click', e => {
+  const b = e.target.closest('[data-accent]');
+  if(b) applyAccent(b.dataset.accent);
+});
+
+// ---------- свайп-ответ ----------
+function attachSwipeReply(bubble, m){
+  if(!('ontouchstart' in window)) return;
+  let x0 = 0, y0 = 0, dx = 0, active = false, moved = false;
+  bubble.addEventListener('touchstart', e => {
+    if(e.touches.length !== 1) return;
+    if(e.target.closest('video, audio, a, .file-chip, .note, .voice-bubble')) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+    dx = 0; active = true; moved = false;
+    bubble.style.transition = 'none';
+  }, { passive: true });
+  bubble.addEventListener('touchmove', e => {
+    if(!active) return;
+    dx = e.touches[0].clientX - x0;
+    const dy = e.touches[0].clientY - y0;
+    if(!moved && Math.abs(dy) > Math.abs(dx)) { active = false; bubble.style.transform = ''; return; }
+    if(dx < 0){
+      moved = true;
+      bubble.style.transform = 'translateX(' + Math.max(dx, -70) + 'px)';
+    }
+  }, { passive: true });
+  const end = () => {
+    if(!active) return;
+    active = false;
+    bubble.style.transition = 'transform .18s ease';
+    bubble.style.transform = '';
+    if(dx < -60){
+      setReply(m);
+      if(window.__volnaNotify && window.__volnaNotify.vibrate) window.__volnaNotify.vibrate([8]);
+    }
+    dx = 0;
+  };
+  bubble.addEventListener('touchend', end);
+  bubble.addEventListener('touchcancel', end);
+}
+
+// ---------- галерея медиа ----------
+async function openMediaGallery(){
+  if(!current) return;
+  const modal = $('#media-modal');
+  const grid = $('#media-grid');
+  if(!modal || !grid) return;
+  grid.innerHTML = '<div class="gs-hint">Загружаю…</div>';
+  modal.classList.remove('hidden');
+  try{
+    const d = await api('/api/chat/media?chat_id=' + encodeURIComponent(current.id));
+    const items = d.media || [];
+    grid.innerHTML = '';
+    if(!items.length){ grid.innerHTML = '<div class="gs-hint">В этом чате пока нет фото и видео</div>'; return; }
+    items.forEach(it => {
+      const cell = document.createElement('button');
+      cell.type = 'button';
+      cell.className = 'media-cell';
+      if(it.kind === 'photo'){
+        const img = document.createElement('img');
+        img.src = it.url;
+        img.loading = 'lazy';
+        img.alt = '';
+        cell.append(img);
+      } else {
+        const v = document.createElement('video');
+        v.src = it.url;
+        v.preload = 'metadata';
+        v.muted = true;
+        cell.append(v);
+        const badge = document.createElement('span');
+        badge.className = 'media-play';
+        badge.textContent = '▶';
+        cell.append(badge);
+      }
+      cell.addEventListener('click', () => {
+        if(it.kind === 'photo') openImage(it.url);
+        else openVideo(it.url);
+      });
+      grid.append(cell);
+    });
+  }catch(e){
+    grid.innerHTML = '<div class="gs-hint">Не удалось загрузить медиа</div>';
+  }
+}
+
+$('#ci-media').addEventListener('click', openMediaGallery);
+$('#media-close').addEventListener('click', () => $('#media-modal').classList.add('hidden'));
+$('#media-modal').addEventListener('click', e => { if(e.target.id === 'media-modal') $('#media-modal').classList.add('hidden'); });
+
+// ---------- горячие клавиши ----------
+document.addEventListener('keydown', e => {
+  if(e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')){
+    e.preventDefault();
+    const list = chats.slice().sort((a, b) => (b.last ? b.last.id : 0) - (a.last ? a.last.id : 0));
+    if(!list.length) return;
+    let idx = current ? list.findIndex(c => String(c.id) === String(current.id)) : -1;
+    idx = e.key === 'ArrowDown' ? (idx + 1) % list.length
+      : (idx - 1 + list.length) % list.length;
+    openChat(list[idx].id);
+  }
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && current){
+    e.preventDefault();
+    openChatSearch();
+  }
+});
 
 
 // ---------------- ПРОВЕРКА ОБНОВЛЕНИЙ ----------------

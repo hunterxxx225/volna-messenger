@@ -1,5 +1,5 @@
 const BASE = self.registration.scope;
-const CACHE = 'volna-v3';
+const CACHE = 'volna-v4';
 const SHELL = [
   BASE,
   BASE + 'style.css',
@@ -29,6 +29,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.indexOf('api/') !== -1) return;
+  if (url.pathname.endsWith('version.json')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

@@ -698,6 +698,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_channels(u, q)
         if path == "/api/search":
             return self.api_search(u, q)
+        if path == "/api/chat/media":
+            return self.api_chat_media(u, q)
         if path == "/api/chat/stats":
             return self.api_chat_stats(u, q)
         if path == "/api/channels/mine":
@@ -1202,6 +1204,21 @@ class Handler(BaseHTTPRequestHandler):
         write("UPDATE users SET music_url = NULL, music_title = NULL WHERE id = ?", (me["id"],))
         u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
         return self.send_json(200, {"user": me_json(u)})
+
+    def api_chat_media(self, me, q):
+        try:
+            cid = int((q.get("chat_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указан чат"})
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        rs = rows("SELECT id, kind, media, created_at FROM messages "
+                  "WHERE chat_id = ? AND deleted = 0 AND media IS NOT NULL "
+                  "AND kind IN ('photo','video','video_note') ORDER BY id DESC LIMIT 120", (cid,))
+        return self.send_json(200, {"media": [{
+            "id": r["id"], "kind": r["kind"],
+            "url": "/media/" + r["media"], "ts": r["created_at"]
+        } for r in rs]})
 
     def api_chat_stats(self, me, q):
         try:
@@ -1784,8 +1801,10 @@ class Handler(BaseHTTPRequestHandler):
         if rel == "sw.js":
             self.send_header("Cache-Control", "no-store")
             self.send_header("Service-Worker-Allowed", "/")
-        else:
+        elif rel.endswith(".html"):
             self.send_header("Cache-Control", "no-cache")
+        else:
+            self.send_header("Cache-Control", "public, max-age=300")
         self.end_headers()
         self.wfile.write(data)
 

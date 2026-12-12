@@ -780,6 +780,23 @@
     return { chat_id: body.chat_id };
   }
 
+  async function apiChatMedia(q, me) {
+    var cid = q.get('chat_id');
+    if (!cid) fail('Не указан чат');
+    var res = await sb.from('messages')
+      .select('id,kind,media_url,created_at')
+      .eq('chat_id', cid)
+      .eq('deleted', false)
+      .not('media_url', 'is', null)
+      .in('kind', ['photo', 'video', 'video_note'])
+      .order('id', { ascending: false })
+      .limit(120);
+    if (res.error) fail(res.error.message);
+    return { media: (res.data || []).map(function (m) {
+      return { id: m.id, kind: m.kind, url: m.media_url, ts: Date.parse(m.created_at) };
+    }) };
+  }
+
   async function apiChatStats(q, me) {
     var cid = q.get('chat_id');
     if (!cid) fail('Не указан чат');
@@ -1334,6 +1351,7 @@
     if (p === '/api/search') return apiSearch(q);
     if (p === '/api/chat/members') return apiChatMembers(q, me);
     if (p === '/api/chat/stats') return apiChatStats(q, me);
+    if (p === '/api/chat/media') return apiChatMedia(q, me);
     if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
     if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
     if (p === '/api/chat/leave' && method === 'POST') return apiLeaveChat(json || {});

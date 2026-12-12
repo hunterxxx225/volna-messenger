@@ -166,6 +166,7 @@
       </div>
 
       <div id="emoji-panel" class="emoji-panel hidden"></div>
+      <div id="mention-list" class="mention-list hidden"></div>
 
       <div id="composer-lock" class="composer-lock hidden">В канале пишут только администраторы</div>
 
@@ -278,6 +279,17 @@
   </div>
 </div>
 
+<!-- ГАЛЕРЕЯ МЕДИА -->
+<div id="media-modal" class="modal hidden">
+  <div class="modal-card media-card">
+    <div class="modal-head">
+      <b>Медиа чата</b>
+      <button id="media-close" class="ghost-btn" type="button">Закрыть</button>
+    </div>
+    <div id="media-grid" class="media-grid"></div>
+  </div>
+</div>
+
 <!-- ПРОСМОТР ВИДЕО -->
 <div id="video-viewer" class="video-viewer hidden">
   <video id="vv-video" controls playsinline></video>
@@ -317,6 +329,17 @@
         <button data-font="s">Мелкий</button>
         <button data-font="m">Обычный</button>
         <button data-font="l">Крупный</button>
+      </div>
+    </div>
+
+    <div class="settings-row">
+      <span>Цвет акцента</span>
+      <div class="accent-switch" id="accent-switch">
+        <button data-accent="blue" title="Синий"></button>
+        <button data-accent="green" title="Зелёный"></button>
+        <button data-accent="violet" title="Фиолетовый"></button>
+        <button data-accent="orange" title="Оранжевый"></button>
+        <button data-accent="pink" title="Розовый"></button>
       </div>
     </div>
 
@@ -405,6 +428,7 @@
     <input id="ci-add-search" class="modal-input hidden" placeholder="Кого добавить в чат">
     <div id="ci-add-list" class="user-list"></div>
     <div class="ci-actions">
+      <button id="ci-media" class="ghost-btn" type="button">Медиа</button>
       <button id="ci-export" class="ghost-btn" type="button">Экспорт переписки</button>
       <button id="ci-leave" class="ghost-btn hidden">Покинуть канал</button>
     </div>
