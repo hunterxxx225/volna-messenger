@@ -56,6 +56,7 @@ PALETTE = ["#e17076", "#7bc862", "#e5ca77", "#65aadd", "#a695e7",
 CONN = sqlite3.connect(DB_PATH, check_same_thread=False)
 CONN.row_factory = sqlite3.Row
 CONN.execute("PRAGMA journal_mode=WAL")
+CONN.execute("PRAGMA synchronous=NORMAL")
 COND = threading.Condition(threading.RLock())
 TYPING = {}
 FAILS = {}
@@ -181,14 +182,78 @@ def hash_pw(password: str, salt: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200_000).hex()
 
 
+_READ_LOCAL = threading.local()
+
+
+def _reader():
+    """Отдельное соединение на поток: чтения не ждут друг друга."""
+    c = getattr(_READ_LOCAL, "conn", None)
+    if c is None:
+        c = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=10)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA busy_timeout=5000")
+        c.execute("PRAGMA journal_mode=WAL")
+        _READ_LOCAL.conn = c
+    return c
+
+
 def rows(sql, args=()):
-    with COND:
-        return CONN.execute(sql, args).fetchall()
+    return _reader().execute(sql, args).fetchall()
 
 
 def row(sql, args=()):
-    with COND:
-        return CONN.execute(sql, args).fetchone()
+    return _reader().execute(sql, args).fetchone()
+
+
+WATCHERS = {}
+WATCH_LOCK = threading.Lock()
+CHAT_LAST = {}
+CHATS_SENT = {}
+
+
+PENDING = set()
+PENDING_LOCK = threading.Lock()
+FLUSH_SCHEDULED = [False]
+
+
+def _flush_watchers():
+    with PENDING_LOCK:
+        chats_now = set(PENDING)
+        PENDING.clear()
+        FLUSH_SCHEDULED[0] = False
+    if not chats_now:
+        return
+    with WATCH_LOCK:
+        items = list(WATCHERS.values())
+    for chats, ev in items:
+        if chats & chats_now:
+            ev.set()
+
+
+def notify_chat(chat_id, mid=0):
+    """Разбудить long-poll только тех, кто ждет этот чат (с группировкой)."""
+    if mid:
+        CHAT_LAST[chat_id] = mid
+    with PENDING_LOCK:
+        PENDING.add(chat_id)
+        if FLUSH_SCHEDULED[0]:
+            return
+        FLUSH_SCHEDULED[0] = True
+    t = threading.Timer(0.08, _flush_watchers)
+    t.daemon = True
+    t.start()
+
+
+def wait_chat(chats, timeout):
+    ev = threading.Event()
+    key = id(ev)
+    with WATCH_LOCK:
+        WATCHERS[key] = (set(chats), ev)
+    try:
+        ev.wait(timeout)
+    finally:
+        with WATCH_LOCK:
+            WATCHERS.pop(key, None)
 
 
 def write(sql, args=()):
@@ -471,6 +536,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         pass
+
+    def setup(self):
+        super().setup()
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
 
     def send_json(self, status, obj, cookie=None):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -1280,6 +1352,7 @@ class Handler(BaseHTTPRequestHandler):
             "ON CONFLICT(chat_id, user_id) DO UPDATE SET last_id = excluded.last_id",
             (cid, me["id"], new_id),
         )
+        notify_chat(cid, new_id)
         return self.send_json(200, {"message": self._message_payload(new_id, me)})
 
     def api_reaction(self, me):
@@ -1336,6 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
             "ON CONFLICT(chat_id, user_id) DO UPDATE SET last_id = excluded.last_id",
             (chat_id, user_id, mid),
         )
+        notify_chat(chat_id, mid)
         r = row(MSG_SELECT + "WHERE m.id = ?", (mid,))
         return message_json(r)
 
@@ -1412,23 +1486,34 @@ class Handler(BaseHTTPRequestHandler):
             after = int((q.get("after") or ["0"])[0])
         except ValueError:
             after = 0
+        chats = {r["chat_id"] for r in rows("SELECT chat_id FROM members WHERE user_id = ?", (me["id"],))}
         deadline = time.time() + LONG_POLL
         while True:
-            with COND:
+            top = 0
+            for cid in chats:
+                v = CHAT_LAST.get(cid, 0)
+                if v > top:
+                    top = v
+            msgs = []
+            if top > after or after == 0:
                 msgs = rows(
                     MSG_SELECT +
                     "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
                     "WHERE m.id > ? ORDER BY m.id LIMIT 200",
                     (me["id"], after),
                 )
-                if msgs or time.time() >= deadline:
-                    rm = reactions_map([r["id"] for r in msgs], me["id"])
-                    return self.send_json(200, {
-                        "messages": [message_json(r, rm.get(r["id"])) for r in msgs],
-                        "chats": chat_list(me["id"]),
-                        "now": now_ms(),
-                    })
-                COND.wait(0.7)
+            if msgs or time.time() >= deadline:
+                rm = reactions_map([r["id"] for r in msgs], me["id"])
+                payload = {
+                    "messages": [message_json(r, rm.get(r["id"])) for r in msgs],
+                    "now": now_ms(),
+                }
+                last = CHATS_SENT.get(me["id"], 0)
+                if time.time() - last > 5.0:
+                    CHATS_SENT[me["id"]] = time.time()
+                    payload["chats"] = chat_list(me["id"])
+                return self.send_json(200, payload)
+            wait_chat(chats, max(0.05, min(5.0, deadline - time.time())))
 
     # ---------- файлы ----------
 
@@ -1502,6 +1587,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
+    request_queue_size = 256
+    daemon_threads = True
 
     def handle_error(self, request, client_address):
         exc = sys.exc_info()[1]
@@ -1530,6 +1617,10 @@ def local_ips():
 
 
 def main():
+    try:
+        threading.stack_size(512 * 1024)
+    except (ValueError, RuntimeError):
+        pass
     ap = argparse.ArgumentParser(description="Волна — мессенджер для своих")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")))
     ap.add_argument("--host", default="0.0.0.0")
