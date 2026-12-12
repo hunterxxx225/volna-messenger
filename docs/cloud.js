@@ -156,6 +156,8 @@
       avatar: p.avatar || '',
       avatar_url: p.avatar_url || '',
       badges: p.badges || '',
+      music_url: p.music_url || '',
+      music_title: p.music_title || '',
       online: pr.online,
       last_seen: pr.last_seen,
       hide_online: pr.hide_online
@@ -437,7 +439,109 @@
 
   async function chatJsonById(cid) {
     var chats = await loadChats();
-    return chats.find(function (c) { return c.id === cid; }) || null;
+    var chat = chats.find(function (c) { return c.id === cid; }) || null;
+    if (!chat) return null;
+    chat = Object.assign({}, chat);
+    chat.pinned = null;
+    try {
+      var pr = await sb.from('chats').select('pinned_id').eq('id', cid).maybeSingle();
+      var pid = pr.data && pr.data.pinned_id;
+      if (pid) {
+        var pm = await sb.from('messages').select(MSG).eq('id', pid).maybeSingle();
+        if (pm.data && !pm.data.deleted) {
+          await withAuthors(pm.data, true);
+          chat.pinned = msgJson(pm.data);
+        }
+      }
+    } catch (e) {}
+    return chat;
+  }
+
+  async function apiPin(body) {
+    var res = await sb.rpc('set_pinned', {
+      cid: body.chat_id,
+      mid: Number(body.message_id || 0)
+    });
+    if (res.error) fail(res.error.message);
+    var chat = await chatJsonById(body.chat_id);
+    return { chat: chat };
+  }
+
+  async function apiMyChannel() {
+    var res = await sb.rpc('my_channel');
+    if (res.error) fail(res.error.message);
+    if (!res.data) return { channel: null };
+    var ch = await channelInfo(res.data);
+    return { channel: ch };
+  }
+
+  async function channelInfo(cid) {
+    if (!cid) return null;
+    var c = await sb.from('chats').select('id,title,about').eq('id', cid).maybeSingle();
+    if (c.error || !c.data) return null;
+    var mem = await sb.from('chat_members').select('user_id').eq('chat_id', cid);
+    var joined = (mem.data || []).some(function (m) {
+      return m.user_id === (meCache && meCache.id);
+    });
+    return {
+      id: c.data.id,
+      title: c.data.title || 'Канал',
+      about: c.data.about || '',
+      members: (mem.data || []).length,
+      joined: joined
+    };
+  }
+
+  async function apiUserChannel(q) {
+    var uid = q.get('user_id');
+    if (!uid) return { channel: null };
+    var res = await sb.rpc('user_channel', { uid: uid });
+    if (res.error) fail(res.error.message);
+    var row = res.data && res.data[0];
+    if (!row) return { channel: null };
+    return {
+      channel: {
+        id: row.id,
+        title: row.title || 'Канал',
+        about: row.about || '',
+        members: row.members,
+        joined: row.joined
+      }
+    };
+  }
+
+  async function apiProfileMusic(file, me) {
+    if (!file) fail('Пустой файл');
+    var type = String(file.type || '').split(';')[0];
+    if (type.indexOf('audio/') !== 0) fail('Нужен аудиофайл');
+    var EXTS = { 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'audio/ogg': '.ogg',
+      'audio/webm': '.webm', 'audio/wav': '.wav', 'audio/x-wav': '.wav',
+      'audio/aac': '.aac', 'audio/flac': '.flac' };
+    var ext = EXTS[type] || '.mp3';
+    var path = 'music/' + me.id + '/' + Date.now() + ext;
+    var up = await sb.storage.from('media').upload(path, file, { contentType: type, upsert: false });
+    if (up.error) fail('Не удалось загрузить трек: ' + up.error.message);
+    var url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    var title = String(file.name || 'Трек').slice(0, 80);
+    var upd = await sb.from('profiles')
+      .update({ music_url: url, music_title: title })
+      .eq('id', me.id)
+      .select('*')
+      .maybeSingle();
+    if (upd.error) fail(upd.error.message);
+    meCache = upd.data || meCache;
+    return { user: selfJson(await enrich(meCache)) };
+  }
+
+  async function apiProfileMusicRemove(me) {
+    var upd = await sb.from('profiles')
+      .update({ music_url: null, music_title: null })
+      .eq('id', me.id)
+      .select('*')
+      .maybeSingle();
+    if (upd.error) fail(upd.error.message);
+    meCache = upd.data || meCache;
+    return { user: selfJson(await enrich(meCache)) };
   }
 
   async function insertAndReturn(cid, row) {
@@ -625,10 +729,13 @@
     var chats = all.filter(function (c) {
       return (c.title || '').toLowerCase().indexOf(low) >= 0;
     }).slice(0, 10);
-    var res = await sb.from('messages').select('*')
+    var onlyChat = q.get('chat_id');
+    var mq = sb.from('messages').select('*')
       .ilike('text', '%' + term + '%')
       .order('id', { ascending: false })
-      .limit(30);
+      .limit(onlyChat ? 50 : 30);
+    if (onlyChat) mq = mq.eq('chat_id', onlyChat);
+    var res = await mq;
     if (res.error) fail(res.error.message);
     await withAuthors(res.data || []);
     var titleById = {};
@@ -1200,6 +1307,11 @@
     if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
     if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
     if (p === '/api/chat/leave' && method === 'POST') return apiLeaveChat(json || {});
+    if (p === '/api/chat/pin' && method === 'POST') return apiPin(json || {});
+    if (p === '/api/channels/mine') return apiMyChannel();
+    if (p === '/api/user/channel') return apiUserChannel(q);
+    if (p === '/api/profile/music' && method === 'POST') return apiProfileMusic(rawBody, me);
+    if (p === '/api/profile/music/remove' && method === 'POST') return apiProfileMusicRemove(me);
     if (p === '/api/chat/update' && method === 'POST') return apiChatUpdate(json || {});
     if (p === '/api/chat/avatar' && method === 'POST') return apiChatAvatar(q, rawBody, me);
     if (p === '/api/chats/join' && method === 'POST') return apiJoin(json || {});

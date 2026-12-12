@@ -146,7 +146,10 @@ def init_db():
                      "ALTER TABLE members ADD COLUMN role TEXT DEFAULT 'member'",
                      "ALTER TABLE chats ADD COLUMN about TEXT",
                      "ALTER TABLE chats ADD COLUMN avatar TEXT",
-                     "ALTER TABLE chats ADD COLUMN avatar_url TEXT"):
+                     "ALTER TABLE chats ADD COLUMN avatar_url TEXT",
+                     "ALTER TABLE chats ADD COLUMN pinned_id INTEGER",
+                     "ALTER TABLE users ADD COLUMN music_url TEXT",
+                     "ALTER TABLE users ADD COLUMN music_title TEXT"):
             try:
                 CONN.execute(stmt)
             except sqlite3.OperationalError:
@@ -289,6 +292,8 @@ def user_json(r):
         "avatar": r["avatar"] if "avatar" in r.keys() else None,
         "avatar_url": r["avatar_url"] if "avatar_url" in r.keys() else None,
         "badges": (r["badges"] or "") if "badges" in r.keys() else "",
+        "music_url": (r["music_url"] or "") if "music_url" in r.keys() else "",
+        "music_title": (r["music_title"] or "") if "music_title" in r.keys() else "",
         "online": peer_online,
         "last_seen": peer_last_seen,
         "hide_online": hide,
@@ -477,6 +482,11 @@ def chat_json(c, me):
         (cid, last_read, me),
     )["c"]
     lm = last_message(cid)
+    pin = None
+    if "pinned_id" in c.keys() and c["pinned_id"]:
+        pm = row(MSG_SELECT + "WHERE m.id = ? AND m.chat_id = ?", (c["pinned_id"], cid))
+        if pm and not pm["deleted"]:
+            pin = message_json(pm)
     mine = row("SELECT role FROM members WHERE chat_id = ? AND user_id = ?", (cid, me))
     return {
         "id": cid,
@@ -484,6 +494,7 @@ def chat_json(c, me):
         "title": title,
         "about": (c["about"] or "") if "about" in c.keys() else "",
         "role": (mine["role"] if mine and mine["role"] else "member"),
+        "pinned": pin,
         "color": color,
         "peer_id": peer_id,
         "peer_username": peer_username,
@@ -685,6 +696,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_channels(u, q)
         if path == "/api/search":
             return self.api_search(u, q)
+        if path == "/api/channels/mine":
+            return self.api_my_channel(u)
+        if path == "/api/user/channel":
+            return self.api_user_channel(u, q)
         if path == "/api/chat/members":
             return self.api_chat_members(u, q)
         if path == "/api/user":
@@ -749,6 +764,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_add_member(u)
         if path == "/api/chat/leave":
             return self.api_leave_chat(u)
+        if path == "/api/chat/pin":
+            return self.api_pin(u)
+        if path == "/api/profile/music":
+            return self.api_music(u)
+        if path == "/api/profile/music/remove":
+            return self.api_music_remove(u)
         if path == "/api/chat/update":
             return self.api_chat_update(u)
         if path == "/api/chat/avatar":
@@ -1098,25 +1119,122 @@ class Handler(BaseHTTPRequestHandler):
             })
         return self.send_json(200, {"channels": out})
 
+    def api_pin(self, me):
+        d = self.json_body()
+        try:
+            cid = int(d.get("chat_id"))
+            mid = int(d.get("message_id") or 0)
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указан чат"})
+        if not is_member(cid, me["id"]):
+            return self.send_json(403, {"error": "Нет доступа"})
+        ctype = chat_type(cid)
+        if ctype in ("group", "channel") and role_in(cid, me["id"]) not in ("owner", "admin"):
+            return self.send_json(403, {"error": "Закреплять могут админы"})
+        if mid:
+            m = row("SELECT id, chat_id, deleted FROM messages WHERE id = ?", (mid,))
+            if not m or m["chat_id"] != cid or m["deleted"]:
+                return self.send_json(404, {"error": "Сообщение не найдено"})
+        write("UPDATE chats SET pinned_id = ? WHERE id = ?", (mid or None, cid))
+        c = row("SELECT * FROM chats WHERE id = ?", (cid,))
+        return self.send_json(200, {"chat": chat_json(c, me["id"])})
+
+    def api_my_channel(self, me):
+        c = row("SELECT * FROM chats WHERE type = 'channel' AND created_by = ? "
+                "ORDER BY created_at LIMIT 1", (me["id"],))
+        if not c:
+            return self.send_json(200, {"channel": None})
+        return self.send_json(200, {"channel": chat_json(c, me["id"])})
+
+    def api_user_channel(self, me, q):
+        try:
+            uid = int((q.get("user_id") or ["0"])[0])
+        except ValueError:
+            return self.send_json(400, {"error": "Не указан пользователь"})
+        c = row("SELECT * FROM chats WHERE type = 'channel' AND created_by = ? "
+                "ORDER BY created_at LIMIT 1", (uid,))
+        if not c:
+            return self.send_json(200, {"channel": None})
+        members = row("SELECT COUNT(*) AS c FROM members WHERE chat_id = ?", (c["id"],))["c"]
+        return self.send_json(200, {"channel": {
+            "id": c["id"], "title": c["title"] or "Канал", "about": c["about"] or "",
+            "members": members, "joined": is_member(c["id"], me["id"]),
+        }})
+
+    def api_music(self, me):
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return self.send_json(400, {"error": "Пустой файл"})
+        if length > 25 * 1024 * 1024:
+            self.close_connection = True
+            return self.send_json(413, {"error": "Файл больше 25 МБ"})
+        ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
+        if not ctype.startswith("audio/"):
+            return self.send_json(400, {"error": "Нужен аудиофайл"})
+        ext = {"audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/ogg": ".ogg",
+               "audio/webm": ".webm", "audio/wav": ".wav", "audio/x-wav": ".wav",
+               "audio/aac": ".aac", "audio/flac": ".flac"}.get(ctype, ".mp3")
+        name = "music_%d_%s%s" % (me["id"], secrets.token_hex(6), ext)
+        path = os.path.join(UPLOADS, name)
+        remaining = length
+        with open(path, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(262144, remaining))
+                if not chunk:
+                    break
+                f.write(chunk)
+                remaining -= len(chunk)
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            return self.send_json(400, {"error": "Не удалось загрузить файл"})
+        raw_title = self.headers.get("X-File-Name") or "Трек"
+        title = unquote(raw_title)[:80]
+        write("UPDATE users SET music_url = ?, music_title = ? WHERE id = ?",
+              ("/media/" + name, title, me["id"]))
+        u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
+        return self.send_json(200, {"user": me_json(u)})
+
+    def api_music_remove(self, me):
+        write("UPDATE users SET music_url = NULL, music_title = NULL WHERE id = ?", (me["id"],))
+        u = row("SELECT * FROM users WHERE id = ?", (me["id"],))
+        return self.send_json(200, {"user": me_json(u)})
+
     def api_search(self, me, q):
         s = (q.get("q") or [""])[0].strip()
         if len(s) < 2:
             return self.send_json(200, {"chats": [], "messages": []})
         low = s.lower()
+        try:
+            only_chat = int((q.get("chat_id") or ["0"])[0])
+        except ValueError:
+            only_chat = 0
         found = []
-        for c in chat_list(me["id"]):
+        if only_chat:
+            chat_list_all = []
+        else:
+            chat_list_all = chat_list(me["id"])
+        for c in chat_list_all:
             if low in (c["title"] or "").lower():
                 found.append(c)
             if len(found) >= 10:
                 break
         like = "%" + low + "%"
-        rs = rows(
-            MSG_SELECT +
-            "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
-            "WHERE m.deleted = 0 AND m.text IS NOT NULL AND lower(m.text) LIKE ? "
-            "ORDER BY m.id DESC LIMIT 30",
-            (me["id"], like),
-        )
+        if only_chat:
+            rs = rows(
+                MSG_SELECT +
+                "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
+                "WHERE m.deleted = 0 AND m.chat_id = ? AND m.text IS NOT NULL "
+                "AND lower(m.text) LIKE ? ORDER BY m.id DESC LIMIT 50",
+                (me["id"], only_chat, like),
+            )
+        else:
+            rs = rows(
+                MSG_SELECT +
+                "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
+                "WHERE m.deleted = 0 AND m.text IS NOT NULL AND lower(m.text) LIKE ? "
+                "ORDER BY m.id DESC LIMIT 30",
+                (me["id"], like),
+            )
         msgs = []
         for r in rs:
             msgs.append({
@@ -1485,7 +1603,7 @@ class Handler(BaseHTTPRequestHandler):
     def api_upload(self, me, q):
         cid = int((q.get("chat_id") or ["0"])[0])
         kind = (q.get("kind") or ["photo"])[0]
-        if kind not in ("photo", "video_note", "file", "voice"):
+        if kind not in ("photo", "video_note", "file", "voice", "video"):
             return self.send_json(400, {"error": "Неизвестный тип вложения"})
         if not is_member(cid, me["id"]):
             return self.send_json(403, {"error": "Нет доступа"})

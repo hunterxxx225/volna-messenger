@@ -33,10 +33,24 @@ $assets = Join-Path $out "assets\www"
 New-Item -ItemType Directory -Force $assets | Out-Null
 Copy-Item (Join-Path $web "*") $assets -Recurse -Force
 
+# версия сборки для проверки обновлений (совпадает с hash из build-pages.py по смыслу)
+$md5 = [System.Security.Cryptography.MD5]::Create()
+$bytes = [System.IO.File]::ReadAllBytes((Join-Path $web "app.js")) +
+         [System.IO.File]::ReadAllBytes((Join-Path $web "index.html"))
+$verHash = ([BitConverter]::ToString($md5.ComputeHash($bytes)) -replace "-", "").ToLower().Substring(0, 8)
+$gen = Join-Path $out "gen\com\volna\app"
+New-Item -ItemType Directory -Force $gen | Out-Null
+$verSrc = Join-Path $gen "AppVersion.java"
+$builtMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+$verText = "package com.volna.app;`r`npublic final class AppVersion { public static final String V = `"$verHash`"; public static final long BUILT = ${builtMs}L; }`r`n"
+[System.IO.File]::WriteAllText($verSrc, $verText, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "   версия приложения: $verHash" -ForegroundColor DarkGray
+
 Write-Host "3/7 Компиляция Java..." -ForegroundColor Cyan
 $classes = Join-Path $out "classes"
 New-Item -ItemType Directory -Force $classes | Out-Null
-$srcs = Get-ChildItem (Join-Path $root "java") -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+$srcs = @(Get-ChildItem (Join-Path $root "java") -Recurse -Filter *.java | ForEach-Object { $_.FullName })
+$srcs += $verSrc
 & javac -nowarn -source 8 -target 8 -bootclasspath $ANDROID_JAR -d $classes $srcs
 if ($LASTEXITCODE -ne 0) { throw "javac упал" }
 

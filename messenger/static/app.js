@@ -283,6 +283,7 @@ function previewText(m){
   if(m.kind === 'video_note') return pre + '🎬 Кружок';
   if(isVoice(m)) return pre + '🎤 Голосовое сообщение';
   if(m.kind === 'photo') return pre + '📷 Фото';
+  if(m.kind === 'video') return pre + '🎬 Видео';
   if(m.kind === 'file') return pre + '📎 Файл';
   if(!m.text) return pre + 'Вложение';
   return pre + m.text;
@@ -698,6 +699,21 @@ function updateHeader(){
   el.textContent = sub;
   el.classList.toggle('online', current.type === 'dm' && !!current.peer_online);
   updateComposerState();
+  updatePinnedBar();
+}
+
+function updatePinnedBar(){
+  const bar = $('#pinned-bar');
+  if(!bar) return;
+  const p = current && current.pinned;
+  if(!p || p.deleted){
+    bar.classList.add('hidden');
+    return;
+  }
+  bar.classList.remove('hidden');
+  const txt = $('#pinned-text');
+  if(txt) txt.textContent = previewText(p);
+  bar.dataset.mid = p.id;
 }
 
 function roleLabel(role){
@@ -779,6 +795,17 @@ function buildMessage(m, prevMsg){
     bubble.className = 'bubble media voice-bubble';
     if(fwd) bubble.append(fwd);
     bubble.append(voiceEl(m));
+    bubble.append(stamp(m, own));
+  } else if(m.kind === 'video'){
+    bubble.className = 'bubble media video-bubble';
+    if(fwd) bubble.append(fwd);
+    const vid = document.createElement('video');
+    vid.className = 'video';
+    vid.src = m.media;
+    vid.preload = 'metadata';
+    vid.playsInline = true;
+    vid.addEventListener('click', e => { e.stopPropagation(); openVideo(m.media); });
+    bubble.append(vid);
     bubble.append(stamp(m, own));
   } else if(m.kind === 'photo'){
     bubble.className = 'bubble media';
@@ -1233,6 +1260,10 @@ async function openChat(id){
   if(data && data.chat){ current = Object.assign({}, current, data.chat, { unread: 0 }); }
   toggleChatUI(true);
   updateHeader();
+  closeChatSearch();
+  const draft = draftGet(id);
+  const inp = $('#input');
+  if(inp){ inp.value = draft; autoGrow(); }
   downCount = 0;
   renderMessages();
   setTimeout(updateDownButton, 50);
@@ -1284,6 +1315,7 @@ function applySync(data){
         || current.peer_last_seen !== upd.peer_last_seen;
       current = Object.assign({}, current, upd);
       current.unread = 0;
+      updatePinnedBar();
       if(typingChanged || presenceChanged) updateHeader();
       if(prChanged) updateTicks();
     }
@@ -1296,6 +1328,16 @@ function applySync(data){
   saveCache();
 }
 
+function draftKey(id){ return 'volna.draft.' + (me && me.id ? me.id : 'anon') + '.' + id; }
+function draftGet(id){ try{ return localStorage.getItem(draftKey(id)) || ''; }catch(e){ return ''; } }
+function draftSet(id, text){
+  try{
+    if(text) localStorage.setItem(draftKey(id), text);
+    else localStorage.removeItem(draftKey(id));
+  }catch(e){}
+}
+
+
 // ---------------- отправка ----------------
 
 function autoGrow(){
@@ -1305,6 +1347,7 @@ function autoGrow(){
 }
 $('#input').addEventListener('input', () => {
   autoGrow();
+  if(current) draftSet(current.id, $('#input').value);
   if(current && Date.now() - typingSentAt > 1500){
     typingSentAt = Date.now();
     api('/api/typing', { method: 'POST', body: { chat_id: current.id } }).catch(() => {});
@@ -1343,6 +1386,7 @@ async function sendText(){
   }
 
   $('#input').value = ''; autoGrow();
+  draftSet(current.id, '');
   const sbtn = $('#btn-send');
   if(sbtn){ sbtn.classList.add('pulse'); setTimeout(() => sbtn.classList.remove('pulse'), 420); }
 
@@ -1391,7 +1435,8 @@ $('#file-input').addEventListener('change', async () => {
   $('#file-input').value = '';
   if(!files.length || !current) return;
   for(const f of files){
-    const kind = f.type.indexOf('image/') === 0 ? 'photo' : 'file';
+    const kind = f.type.indexOf('image/') === 0 ? 'photo'
+      : (f.type.indexOf('video/') === 0 ? 'video' : 'file');
     try{
       toast('Отправка…');
       await uploadFile(f, kind);
@@ -1413,6 +1458,27 @@ async function uploadFile(file, kind, duration){
   if(!res.ok) throw new Error((data && data.error) || 'Ошибка загрузки');
   receiveMessages([data.message]);
 }
+
+function openVideo(url){
+  if(!url) return;
+  const v = $('#video-viewer');
+  const vid = $('#vv-video');
+  if(!v || !vid) return;
+  vid.src = url;
+  v.classList.remove('hidden');
+  const p = vid.play();
+  if(p && p.catch) p.catch(() => {});
+}
+function closeVideo(){
+  const v = $('#video-viewer');
+  const vid = $('#vv-video');
+  if(!v) return;
+  v.classList.add('hidden');
+  if(vid){ try{ vid.pause(); }catch(e){} vid.removeAttribute('src'); vid.load(); }
+}
+$('#vv-close').addEventListener('click', closeVideo);
+$('#video-viewer').addEventListener('click', e => { if(e.target.id === 'video-viewer') closeVideo(); });
+
 
 // ---------------- новый чат ----------------
 
@@ -1783,6 +1849,8 @@ function myProfile(){
     avatar: me.avatar || '',
     avatar_url: me.avatar_url || '',
     badges: me.badges || '',
+    music_url: me.music_url || '',
+    music_title: me.music_title || '',
     bio: me.bio || ''
   } : null;
 }
@@ -1820,9 +1888,120 @@ function openProfile(user){
   editBtn.classList.toggle('hidden', !isMe);
   editBtn.onclick = () => startEditProfile();
 
+  updateProfileMusic(user);
+  loadProfileChannel(user, isMe);
   $('#profile').classList.remove('hidden');
   syncAdminVisibility();
 }
+
+function updateProfileMusic(user){
+  const box = $('#profile-music');
+  if(!box) return;
+  const url = user && user.music_url ? user.music_url : '';
+  box.classList.toggle('hidden', !url);
+  const audio = $('#pm-audio');
+  const btn = $('#pm-play');
+  if(!url){
+    if(audio){ audio.pause(); audio.removeAttribute('src'); }
+    return;
+  }
+  const title = user.music_title || 'Трек';
+  $('#pm-title').textContent = title;
+  if(audio.getAttribute('src') !== url){
+    audio.src = url;
+    audio.load();
+  }
+  btn.textContent = '▶';
+  btn.onclick = () => {
+    if(audio.paused){
+      audio.play().then(() => { btn.textContent = '❚❚'; }).catch(() => toast('Не удалось включить'));
+    } else {
+      audio.pause();
+      btn.textContent = '▶';
+    }
+  };
+  audio.onended = () => { btn.textContent = '▶'; };
+}
+
+async function loadProfileChannel(user, isMe){
+  const btn = $('#profile-channel');
+  if(!btn || !user || !user.id){ if(btn) btn.classList.add('hidden'); return; }
+  btn.classList.add('hidden');
+  try{
+    const d = isMe
+      ? await api('/api/channels/mine')
+      : await api('/api/user/channel?user_id=' + encodeURIComponent(user.id));
+    const ch = d.channel;
+    btn.classList.remove('hidden');
+    if(!ch){
+      if(!isMe) return;
+      btn.textContent = '＋ Создать личный канал';
+      btn.onclick = async () => {
+        try{
+          const r = await api('/api/chats/group', {
+            method: 'POST',
+            body: { title: (me.name || 'Мой канал'), type: 'channel', members: [], about: me.bio || '' }
+          });
+          await reloadChats();
+          closeModal('profile');
+          openChat(r.chat_id);
+          toast('Канал создан');
+        }catch(e){ toast(e.message); }
+      };
+    } else {
+      btn.textContent = (isMe ? 'Мой канал: ' : 'Канал: ') + ch.title +
+        (ch.members ? ' · ' + ch.members : '');
+      btn.onclick = async () => {
+        closeModal('profile');
+        if(!ch.joined){
+          try{ await api('/api/chats/join', { method: 'POST', body: { chat_id: ch.id } }); }catch(e){}
+          await reloadChats();
+        }
+        openChat(ch.id);
+      };
+    }
+  }catch(e){ btn.classList.add('hidden'); }
+}
+
+// ---------------- музыка профиля ----------------
+
+async function uploadProfileMusic(file){
+  if(!file) return;
+  try{
+    toast('Загружаю трек…');
+    const res = await fetch('/api/profile/music', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': file.type || 'audio/mpeg', 'X-File-Name': encodeURIComponent(file.name || 'Трек') },
+      body: file
+    });
+    let data = null;
+    try { data = await res.json(); } catch(e){}
+    if(!res.ok) throw new Error((data && data.error) || 'Ошибка загрузки');
+    me = data.user;
+    applyMe();
+    updateProfileMusic(myProfile());
+    toast('Трек добавлен в профиль');
+  }catch(e){ toast(e.message); }
+}
+
+async function removeProfileMusic(){
+  try{
+    const r = await api('/api/profile/music/remove', { method: 'POST', body: {} });
+    me = r.user;
+    applyMe();
+    updateProfileMusic(myProfile());
+    toast('Трек убран');
+  }catch(e){ toast(e.message); }
+}
+
+$('#music-pick').addEventListener('click', () => $('#music-file').click());
+$('#music-file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if(f) uploadProfileMusic(f);
+});
+$('#music-remove').addEventListener('click', removeProfileMusic);
 
 function startEditProfile(){
   if(!me) return;
@@ -1833,6 +2012,8 @@ function startEditProfile(){
   $('#edit-name').value = me.name;
   $('#edit-bio').value = me.bio || '';
   const em = ($('#edit-email')); if(em) em.value = me.email || '';
+  const mt = $('#edit-music-title');
+  if(mt) mt.textContent = me.music_url ? ('Сейчас: ' + (me.music_title || 'трек')) : 'Трек не выбран';
   const tf = ($('#edit-twofa')); if(tf) tf.checked = !!me.twofa;
   const g = $('#edit-ghost');
   if(g) g.checked = !!(me.hide_online || me.ghost);
@@ -2025,6 +2206,12 @@ function openMsgMenu(m, anchor){
   menu.querySelector('[data-act="edit"]').classList.toggle('hidden', !own || m.kind !== 'text' || !!m.deleted);
   menu.querySelector('[data-act="delete"]').classList.toggle('hidden', !own || !!m.deleted);
   menu.querySelector('[data-act="forward"]').classList.toggle('hidden', !!m.deleted);
+  const pinAct = menu.querySelector('[data-act="pin"]');
+  if(pinAct){
+    pinAct.classList.toggle('hidden', !!m.deleted);
+    pinAct.textContent = (current && current.pinned && String(current.pinned.id) === String(m.id))
+      ? 'Открепить сообщение' : 'Закрепить сообщение';
+  }
 
   menu.classList.remove('hidden');
   if(window.innerWidth > 780){
@@ -2048,12 +2235,26 @@ $('#msg-menu').addEventListener('click', e => {
   if(a === 'edit') startEdit(m);
   if(a === 'delete') deleteMessage(m);
   if(a === 'forward') openForward(m);
+  if(a === 'pin') togglePinnedMessage(m);
 });
 
 document.addEventListener('click', e => {
   const menu = $('#msg-menu');
   if(menu && !menu.classList.contains('hidden') && !e.target.closest('#msg-menu')) closeMsgMenu();
 });
+
+async function togglePinnedMessage(m){
+  if(!current) return;
+  const same = current.pinned && String(current.pinned.id) === String(m.id);
+  try{
+    const r = await api('/api/chat/pin', {
+      method: 'POST',
+      body: { chat_id: current.id, message_id: same ? 0 : m.id }
+    });
+    applyChatUpdate(r.chat);
+    toast(same ? 'Закрепление снято' : 'Сообщение закреплено');
+  }catch(e){ toast(e.message); }
+}
 
 async function toggleReaction(m, emoji){
   try{
@@ -2854,6 +3055,27 @@ $('#ci-add-search').addEventListener('input', debounce(async () => {
 }, 300));
 
 $('#btn-chat-info').addEventListener('click', openChatInfo);
+$('#pinned-bar').addEventListener('click', e => {
+  if(e.target.closest('#pinned-unpin')) return;
+  const mid = e.currentTarget.dataset.mid;
+  const el = mid ? document.querySelector('#messages [data-mid="' + mid + '"]') : null;
+  if(el){
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('msg-flash');
+    setTimeout(() => el.classList.remove('msg-flash'), 1600);
+  } else {
+    toast('Закреплённое сообщение выше в переписке');
+  }
+});
+$('#pinned-unpin').addEventListener('click', async e => {
+  e.stopPropagation();
+  if(!current) return;
+  try{
+    const r = await api('/api/chat/pin', { method: 'POST', body: { chat_id: current.id, message_id: 0 } });
+    applyChatUpdate(r.chat);
+    toast('Закрепление снято');
+  }catch(err){ toast(err.message); }
+});
 $('#btn-pin').addEventListener('click', e => {
   e.stopPropagation();
   if(current) togglePin(current.id);
@@ -3224,6 +3446,74 @@ document.addEventListener('keydown', e => {
   }
 });
 
+function closeChatSearch(){
+  const bar = $('#chat-search');
+  const res = $('#chat-search-results');
+  if(bar) bar.classList.add('hidden');
+  if(res){ res.classList.add('hidden'); res.innerHTML = ''; }
+}
+
+function openChatSearch(){
+  const bar = $('#chat-search');
+  const inp = $('#chat-search-input');
+  if(!bar) return;
+  bar.classList.remove('hidden');
+  if(inp){ inp.value = ''; setTimeout(() => inp.focus(), 50); }
+  const res = $('#chat-search-results');
+  if(res){ res.classList.add('hidden'); res.innerHTML = ''; }
+}
+
+async function runChatSearch(){
+  if(!current) return;
+  const q = ($('#chat-search-input').value || '').trim();
+  const box = $('#chat-search-results');
+  if(!box) return;
+  if(q.length < 2){
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  try{
+    const d = await api('/api/search?chat_id=' + encodeURIComponent(current.id) + '&q=' + encodeURIComponent(q));
+    const msgs = d.messages || [];
+    box.innerHTML = '';
+    box.classList.remove('hidden');
+    if(!msgs.length){
+      box.innerHTML = '<div class="gs-hint">Ничего не найдено</div>';
+      return;
+    }
+    msgs.forEach(m => {
+      const el = document.createElement('div');
+      el.className = 'gs-item chat-search-item';
+      const body = document.createElement('div');
+      body.className = 'chat-body';
+      const un = document.createElement('div'); un.className = 'un';
+      un.innerHTML = escHtml(m.author || '') + ' · ' + fmtClock(m.ts);
+      const uh = document.createElement('div'); uh.className = 'uh';
+      uh.innerHTML = markMatch((m.text || '').slice(0, 120), q);
+      body.append(un, uh);
+      el.append(body);
+      el.addEventListener('click', () => jumpInChat(m.id));
+      box.append(el);
+    });
+  }catch(e){ box.classList.add('hidden'); }
+}
+
+function jumpInChat(mid){
+  closeChatSearch();
+  const el = document.querySelector('#messages [data-mid="' + mid + '"]');
+  if(!el){ toast('Сообщение выше в переписке'); return; }
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add('msg-flash');
+  setTimeout(() => el.classList.remove('msg-flash'), 1600);
+}
+
+$('#btn-chat-search').addEventListener('click', openChatSearch);
+$('#chat-search-close').addEventListener('click', closeChatSearch);
+$('#chat-search-input').addEventListener('input', debounce(() => runChatSearch(), 250));
+$('#chat-search-input').addEventListener('keydown', e => { if(e.key === 'Escape') closeChatSearch(); });
+
+
 // ---------------- ПРОВЕРКА ОБНОВЛЕНИЙ ----------------
 
 (function initVersionCheck(){
@@ -3260,7 +3550,12 @@ document.addEventListener('keydown', e => {
     const b = $('#update-banner');
     const apk = b ? b.dataset.apk : '';
     const native = !!window.VolnaNative || /VolnaAndroid/i.test(navigator.userAgent);
-    if(native && apk){ location.href = apk; return; }
+    if(native && apk){
+      const bridge = window.VolnaNative;
+      if(bridge && bridge.openUrl){ try{ bridge.openUrl(apk); return; }catch(e){} }
+      location.href = apk;
+      return;
+    }
     location.replace(location.pathname + '?r=' + Date.now());
   });
   $('#ub-close').addEventListener('click', () => {
@@ -3272,6 +3567,10 @@ document.addEventListener('keydown', e => {
   });
 
   window.__volnaShowUpdate = showUpdate;
+  window.__volnaNativeUpdate = function(latest, apk){
+    if(!latest) return;
+    showUpdate({ v: String(latest), apk: String(apk || '') });
+  };
   window.__volnaVersionCheck = check;
   setTimeout(check, 4000);
   setInterval(check, 180000);

@@ -15,6 +15,8 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -33,7 +35,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayOutputStream;
+import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -103,6 +108,12 @@ public class MainActivity extends Activity {
 
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                checkUpdate();
+            }
+
+            @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 if (u == null || !HOST.equals(u.getHost())) return null;
@@ -162,6 +173,67 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "VolnaNative");
         web.loadUrl(ORIGIN + "index.html");
+        scheduleUpdates();
+    }
+
+    private void scheduleUpdates() {
+        final Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(new Runnable() {
+            public void run() {
+                checkUpdate();
+                h.postDelayed(this, 30 * 60 * 1000L);
+            }
+        }, 30 * 60 * 1000L);
+    }
+
+    private void checkUpdate() {
+        if (!base.isEmpty()) return;
+        final String current = AppVersion.V;
+        pool.execute(new Runnable() {
+            public void run() {
+                HttpURLConnection c = null;
+                try {
+                    URL u = new URL("https://hunterxxx225.github.io/volna-messenger/version.json?t="
+                            + System.currentTimeMillis());
+                    c = (HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    c.setRequestProperty("Cache-Control", "no-cache");
+                    if (c.getResponseCode() != 200) return;
+                    BufferedReader r = new BufferedReader(
+                            new java.io.InputStreamReader(c.getInputStream(), "UTF-8"));
+                    StringBuilder sb = new StringBuilder();
+                    String line;
+                    while ((line = r.readLine()) != null) sb.append(line);
+                    r.close();
+                    JSONObject o = new JSONObject(sb.toString());
+                    final String latest = o.optString("v", "");
+                    final String apk = o.optString("apk", "");
+                    String built = o.optString("built", "");
+                    long remote = 0;
+                    try {
+                        java.text.SimpleDateFormat f =
+                                new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");
+                        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                        java.util.Date d = f.parse(built);
+                        if (d != null) remote = d.getTime();
+                    } catch (Exception ignored) {
+                    }
+                    if (latest.isEmpty() || remote <= AppVersion.BUILT + 60000L) return;
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (web == null) return;
+                            String js = "window.__volnaNativeUpdate&&window.__volnaNativeUpdate("
+                                    + JSONObject.quote(latest) + "," + JSONObject.quote(apk) + ")";
+                            web.evaluateJavascript(js, null);
+                        }
+                    });
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }
+        });
     }
 
     private boolean hasMediaPerms() {
@@ -473,6 +545,20 @@ public class MainActivity extends Activity {
     // ---------- мост для API ----------
 
     class Bridge {
+        @JavascriptInterface
+        public void openUrl(String url) {
+            if (url == null || url.isEmpty()) return;
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception ignored) {
+            }
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            return AppVersion.V;
+        }
+
         @JavascriptInterface
         public String base() {
             return base;

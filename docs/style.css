@@ -1056,3 +1056,64 @@ img,video{max-width:100%}
 @media (prefers-reduced-motion: reduce){
   .modal,.modal-card,.update-banner,.scroll-down{animation:none;transition:none}
 }
+
+/* ---------- ¬»ƒ≈Œ ---------- */
+.video-bubble{max-width:min(360px,78vw);padding:4px}
+.video{width:100%;max-height:360px;border-radius:10px;background:#000;display:block;cursor:pointer}
+.video-viewer{position:fixed;inset:0;z-index:9800;background:rgba(0,0,0,.94);
+  display:flex;align-items:center;justify-content:center;padding:20px}
+.video-viewer.hidden{display:none}
+.video-viewer video{max-width:100%;max-height:100%;border-radius:10px;background:#000;
+  box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.vv-close{position:absolute;top:14px;right:16px;width:42px;height:42px;border-radius:50%;
+  border:0;background:rgba(255,255,255,.14);color:#fff;font-size:26px;line-height:1;cursor:pointer}
+.vv-close:hover{background:rgba(255,255,255,.24)}
+
+/* ---------- «¿ –≈œÀ®ÕÕŒ≈ —ŒŒ¡Ÿ≈Õ»≈ ---------- */
+.pinned-bar{display:flex;align-items:center;gap:8px;padding:8px 14px;cursor:pointer;
+  background:var(--panel2);border-bottom:1px solid var(--line);color:var(--muted);
+  font-size:13px;animation:fadeUp .18s ease both}
+.pinned-bar:hover{background:var(--hover)}
+.pinned-bar svg{color:var(--accent);flex:0 0 auto}
+#pinned-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinned-x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:19px;
+  line-height:1;cursor:pointer;padding:0 4px;flex:0 0 auto}
+.pinned-x:hover{color:var(--text)}
+
+/* ---------- œŒ»—  ¬ ◊¿“≈ ---------- */
+.chat-search{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);
+  border-bottom:1px solid var(--line);animation:fadeUp .18s ease both}
+.chat-search input{flex:1;min-width:0;border:0;background:var(--bg);border-radius:14px;
+  padding:9px 13px;color:var(--text);font-size:14px;outline:none}
+.chat-search-results{max-height:45vh;overflow-y:auto;background:var(--panel);
+  border-bottom:1px solid var(--line);padding:6px}
+.chat-search-results.hidden{display:none}
+.chat-search-item{padding:8px;border-radius:10px;cursor:pointer}
+.chat-search-item:hover{background:var(--hover)}
+
+/* ----------  ¿Õ¿À » Ã”«€ ¿ ¬ œ–Œ‘»À≈ ---------- */
+.profile-channel{margin:4px auto 8px;display:inline-flex;align-items:center;gap:6px;
+  padding:8px 14px;border-radius:12px;border:1px solid rgba(74,158,255,.4);
+  background:rgba(74,158,255,.12);color:var(--accent);font-size:13px;font-weight:500;cursor:pointer;
+  transition:transform .14s,background .18s}
+.profile-channel:hover{transform:translateY(-1px);background:rgba(74,158,255,.2)}
+.profile-music{display:flex;align-items:center;gap:10px;margin:6px auto 10px;max-width:320px;
+  padding:8px 10px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.profile-music.hidden{display:none}
+.pm-play{width:38px;height:38px;border-radius:50%;border:0;flex:0 0 auto;cursor:pointer;
+  background:linear-gradient(160deg,#3b82f6,#2557a8);color:#fff;font-size:14px;
+  display:flex;align-items:center;justify-content:center;transition:transform .12s}
+.pm-play:active{transform:scale(.94)}
+.pm-body{min-width:0;text-align:left}
+.pm-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-sub{font-size:11.5px;color:var(--muted)}
+.music-actions{display:flex;gap:8px;margin:6px 0 4px;flex-wrap:wrap}
+.edit-music-title{font-size:12px;margin-bottom:4px}
+.profile-card{max-height:86vh;overflow-y:auto}
+
+/* ---------- ◊¿“: Ô‡ÌÂÎË ---------- */
+.chat-actions .round-btn.active{color:var(--accent);background:rgba(74,158,255,.14)}
+@media (max-width:520px){
+  .video-bubble{max-width:84vw}
+  .video{max-height:300px}
+}
