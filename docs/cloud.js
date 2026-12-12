@@ -960,6 +960,163 @@
     'image/webp': '.webp', 'audio/webm': '.webm', 'audio/ogg': '.ogg'
   };
 
+  async function apiStories(me) {
+    var mine = await sb.from('chat_members').select('chat_id').eq('user_id', me.id);
+    var chatIds = (mine.data || []).map(function (x) { return x.chat_id; });
+    var allow = [me.id];
+    if (chatIds.length) {
+      var peers = await sb.from('chat_members').select('user_id').in('chat_id', chatIds);
+      (peers.data || []).forEach(function (x) {
+        if (x.user_id !== me.id) allow.push(x.user_id);
+      });
+    }
+    allow = Array.from(new Set(allow));
+
+    var nowIso = new Date().toISOString();
+    var rs = await sb.from('stories').select('*')
+      .eq('deleted', false)
+      .gt('expires_at', nowIso)
+      .in('user_id', allow)
+      .order('created_at', { ascending: true });
+    if (rs.error) fail(rs.error.message);
+    var list = rs.data || [];
+    if (!list.length) return { groups: [], now: Date.now() };
+
+    var userIds = Array.from(new Set(list.map(function (s) { return s.user_id; })));
+    var pr = await sb.from('profiles')
+      .select('id,display_name,color,avatar,avatar_url,badges')
+      .in('id', userIds);
+    var pmap = {};
+    (pr.data || []).forEach(function (x) { pmap[x.id] = x; });
+
+    var sids = list.map(function (s) { return s.id; });
+    var vr = await sb.from('story_views').select('story_id,user_id').in('story_id', sids);
+    var counts = {}, seen = {};
+    (vr.data || []).forEach(function (v) {
+      counts[v.story_id] = (counts[v.story_id] || 0) + 1;
+      if (v.user_id === me.id) seen[v.story_id] = true;
+    });
+
+    var groups = {};
+    list.forEach(function (s) {
+      var uid = s.user_id;
+      var p = pmap[uid] || {};
+      var g = groups[uid];
+      if (!g) {
+        g = groups[uid] = {
+          user: {
+            id: uid,
+            name: p.display_name || 'Без имени',
+            color: p.color || '#5288c1',
+            avatar: p.avatar || '',
+            avatar_url: p.avatar_url || '',
+            badges: p.badges || ''
+          },
+          stories: [],
+          unseen: 0
+        };
+      }
+      var viewed = !!seen[s.id];
+      if (uid !== me.id && !viewed) g.unseen++;
+      g.stories.push({
+        id: s.id,
+        kind: s.kind,
+        media: s.media,
+        text: s.text || '',
+        ts: new Date(s.created_at).getTime(),
+        views: counts[s.id] || 0,
+        viewed: viewed
+      });
+    });
+
+    var out = Object.keys(groups).map(function (k) { return groups[k]; });
+    out.sort(function (a, b) {
+      var oa = a.user.id === me.id ? 0 : 1;
+      var ob = b.user.id === me.id ? 0 : 1;
+      if (oa !== ob) return oa - ob;
+      if ((a.unseen > 0) !== (b.unseen > 0)) return a.unseen > 0 ? -1 : 1;
+      return b.stories[b.stories.length - 1].ts - a.stories[a.stories.length - 1].ts;
+    });
+    return { groups: out, now: Date.now() };
+  }
+
+  async function apiStoryUpload(q, file, me) {
+    var kind = q.get('kind') || 'photo';
+    if (kind !== 'photo' && kind !== 'video') fail('История может быть фото или видео');
+    if (!file) fail('Пустой файл');
+    if (file.size && file.size > 60 * 1024 * 1024) fail('Файл больше 60 МБ');
+    var type = (file.type || 'application/octet-stream').split(';')[0];
+    var ext = EXT[type] || '.' + ((file.name || '').split('.').pop() || 'bin').slice(0, 6);
+    var path = 'stories/' + me.id + '/' +
+      (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())) + ext;
+    var up = await sb.storage.from('media').upload(path, file, {
+      contentType: type,
+      upsert: false
+    });
+    if (up.error) fail('Не удалось загрузить историю: ' + up.error.message);
+    var pub = sb.storage.from('media').getPublicUrl(path);
+    return { media: pub.data.publicUrl, kind: kind };
+  }
+
+  async function apiStoryCreate(body, me) {
+    var media = String(body.media || '');
+    var kind = String(body.kind || 'photo');
+    var text = String(body.text || '').trim().slice(0, 200);
+    if (kind !== 'photo' && kind !== 'video') fail('Неизвестный тип истории');
+    if (!media) fail('Нет медиа');
+    var nowIso = new Date().toISOString();
+    var active = await sb.from('stories').select('id', { count: 'exact', head: true })
+      .eq('user_id', me.id).eq('deleted', false).gt('expires_at', nowIso);
+    if ((active.count || 0) >= 20) fail('Слишком много историй');
+    var ins = await sb.from('stories').insert({
+      user_id: me.id,
+      kind: kind,
+      media: media,
+      text: text || null,
+      expires_at: new Date(Date.now() + 24 * 3600 * 1000).toISOString()
+    }).select('*').single();
+    if (ins.error) fail(ins.error.message);
+    return { story: {
+      id: ins.data.id, kind: ins.data.kind, media: ins.data.media,
+      text: ins.data.text || '', ts: new Date(ins.data.created_at).getTime(),
+      views: 0, viewed: false
+    } };
+  }
+
+  async function apiStoryView(body, me) {
+    var sid = Number(body.story_id);
+    if (!sid) fail('Не указана история');
+    var nowIso = new Date().toISOString();
+    var st = await sb.from('stories').select('*')
+      .eq('id', sid).eq('deleted', false).gt('expires_at', nowIso).maybeSingle();
+    if (!st.data) fail('История не найдена');
+    if (st.data.user_id !== me.id) {
+      await sb.from('story_views').upsert(
+        { story_id: sid, user_id: me.id },
+        { onConflict: 'story_id,user_id', ignoreDuplicates: true }
+      );
+    }
+    var cnt = await sb.from('story_views').select('story_id', { count: 'exact', head: true })
+      .eq('story_id', sid);
+    return { views: cnt.count || 0 };
+  }
+
+  async function apiStoryDelete(body, me) {
+    var sid = Number(body.story_id);
+    if (!sid) fail('Не указана история');
+    var st = await sb.from('stories').select('*').eq('id', sid).eq('user_id', me.id).maybeSingle();
+    if (!st.data) fail('История не найдена');
+    var upd = await sb.from('stories').update({ deleted: true })
+      .eq('id', sid).eq('user_id', me.id);
+    if (upd.error) fail(upd.error.message);
+    try {
+      var u = new URL(st.data.media);
+      var i = u.pathname.indexOf('/media/');
+      if (i >= 0) await sb.storage.from('media').remove([u.pathname.slice(i + 7)]);
+    } catch (e) {}
+    return { ok: true };
+  }
+
   async function apiUpload(q, file, me) {
     var cid = q.get('chat_id');
     var kind = q.get('kind') || 'photo';
@@ -1385,6 +1542,11 @@
     if (p === '/api/chats/group' && method === 'POST') return apiGroup(json || {});
     if (p === '/api/messages' && method === 'GET') return apiMessages(q, me);
     if (p === '/api/messages' && method === 'POST') return apiSend(json || {}, me);
+    if (p === '/api/stories' && method === 'GET') return apiStories(me);
+    if (p === '/api/story/upload' && method === 'POST') return apiStoryUpload(q, rawBody, me);
+    if (p === '/api/story/create' && method === 'POST') return apiStoryCreate(json || {}, me);
+    if (p === '/api/story/view' && method === 'POST') return apiStoryView(json || {}, me);
+    if (p === '/api/story/delete' && method === 'POST') return apiStoryDelete(json || {}, me);
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
     if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);

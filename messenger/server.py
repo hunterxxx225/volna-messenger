@@ -128,6 +128,23 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_msg_chat ON messages(chat_id, id);
             CREATE INDEX IF NOT EXISTS idx_members_user ON members(user_id);
+            CREATE TABLE IF NOT EXISTS stories(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                kind TEXT NOT NULL,
+                media TEXT NOT NULL,
+                text TEXT,
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                deleted INTEGER DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS story_views(
+                story_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                viewed_at INTEGER NOT NULL,
+                PRIMARY KEY(story_id, user_id)
+            );
+            CREATE INDEX IF NOT EXISTS idx_stories_user ON stories(user_id, expires_at);
             """
         )
         # мягкие миграции: добавляем поля профиля, если их ещё нет
@@ -697,6 +714,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_messages(u, q)
         if path == "/api/chats":
             return self.send_json(200, {"chats": chat_list(u["id"])})
+        if path == "/api/stories":
+            return self.api_stories(u)
         if path == "/api/users":
             return self.api_users(u, q)
         if path == "/api/channels":
@@ -765,6 +784,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_send(u)
         if path == "/api/upload":
             return self.api_upload(u, q)
+        if path == "/api/story/upload":
+            return self.api_story_upload(u, q)
+        if path == "/api/story/create":
+            return self.api_story_create(u)
+        if path == "/api/story/view":
+            return self.api_story_view(u)
+        if path == "/api/story/delete":
+            return self.api_story_delete(u)
         if path == "/api/chats/dm":
             return self.api_dm(u)
         if path == "/api/chats/group":
@@ -1669,6 +1696,167 @@ class Handler(BaseHTTPRequestHandler):
         msg = self._store_message(cid, me["id"], "text", text=text, reply_id=reply_id)
         TYPING.pop((cid, me["id"]), None)
         return self.send_json(200, {"message": msg})
+
+    def story_groups(self, me):
+        now = now_ms()
+        rs = rows(
+            "SELECT s.*, u.display_name AS name, u.color, u.avatar, u.avatar_url, u.badges, "
+            "(SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id) AS views, "
+            "(SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id AND v.user_id = ?) AS viewed "
+            "FROM stories s JOIN users u ON u.id = s.user_id "
+            "WHERE s.deleted = 0 AND s.expires_at > ? AND (s.user_id = ? OR s.user_id IN ("
+            "SELECT DISTINCT m2.user_id FROM members m1 "
+            "JOIN members m2 ON m2.chat_id = m1.chat_id WHERE m1.user_id = ?)) "
+            "ORDER BY s.created_at",
+            (me["id"], now, me["id"], me["id"]),
+        )
+        groups = {}
+        for r in rs:
+            uid = r["user_id"]
+            g = groups.get(uid)
+            if not g:
+                g = {
+                    "user": {
+                        "id": uid, "name": r["name"], "color": r["color"],
+                        "avatar": r["avatar"], "avatar_url": r["avatar_url"],
+                        "badges": r["badges"] or "",
+                    },
+                    "stories": [],
+                    "unseen": 0,
+                }
+                groups[uid] = g
+            viewed = bool(r["viewed"])
+            if uid != me["id"] and not viewed:
+                g["unseen"] += 1
+            g["stories"].append({
+                "id": r["id"], "kind": r["kind"], "media": r["media"],
+                "text": r["text"] or "", "ts": r["created_at"],
+                "views": r["views"] if "views" in r.keys() else 0,
+                "viewed": viewed,
+            })
+        out = list(groups.values())
+        out.sort(key=lambda g: (
+            0 if g["user"]["id"] == me["id"] else 1,
+            0 if g["unseen"] else 1,
+            -(g["stories"][-1]["ts"] if g["stories"] else 0),
+        ))
+        return out
+
+    def api_stories(self, me):
+        return self.send_json(200, {"groups": self.story_groups(me), "now": now_ms()})
+
+    def api_story_upload(self, me, q):
+        kind = (q.get("kind") or ["photo"])[0]
+        if kind not in ("photo", "video"):
+            return self.send_json(400, {"error": "История может быть фото или видео"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0:
+            return self.send_json(400, {"error": "Пустой файл"})
+        if length > MAX_UPLOAD:
+            self.close_connection = True
+            return self.send_json(413, {"error": "Файл больше 60 МБ"})
+        ctype = (self.headers.get("Content-Type") or "application/octet-stream").split(";")[0]
+        ext = {
+            "video/webm": ".webm", "video/mp4": ".mp4", "video/ogg": ".ogv",
+            "image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
+            "image/webp": ".webp",
+        }.get(ctype)
+        if not ext:
+            given = self.headers.get("X-File-Name") or ""
+            ext = os.path.splitext(given)[1][:8] or mimetypes.guess_extension(ctype) or ".bin"
+        ext = re.sub(r"[^A-Za-z0-9.]", "", ext) or ".bin"
+        fname = secrets.token_hex(10) + ext
+        path = os.path.join(UPLOADS, fname)
+        remaining = length
+        with open(path, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(262144, remaining))
+                if not chunk:
+                    break
+                f.write(chunk)
+                remaining -= len(chunk)
+        if os.path.getsize(path) == 0:
+            os.remove(path)
+            return self.send_json(400, {"error": "Не удалось загрузить файл"})
+        return self.send_json(200, {"media": "/media/" + fname, "kind": kind})
+
+    def api_story_create(self, me):
+        d = self.json_body()
+        media = str(d.get("media") or "")
+        kind = str(d.get("kind") or "photo")
+        text = str(d.get("text") or "").strip()[:200]
+        if kind not in ("photo", "video"):
+            return self.send_json(400, {"error": "Неизвестный тип истории"})
+        if not media.startswith("/media/"):
+            return self.send_json(400, {"error": "Нет медиа"})
+        fname = media[len("/media/"):]
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", fname):
+            return self.send_json(400, {"error": "Нет медиа"})
+        if not os.path.isfile(os.path.join(UPLOADS, fname)):
+            return self.send_json(400, {"error": "Файл не найден"})
+        active = row(
+            "SELECT COUNT(*) AS c FROM stories WHERE user_id = ? AND deleted = 0 AND expires_at > ?",
+            (me["id"], now_ms()),
+        )
+        if active and active["c"] >= 20:
+            return self.send_json(400, {"error": "Слишком много историй"})
+        ts = now_ms()
+        sid = write(
+            "INSERT INTO stories(user_id, kind, media, text, created_at, expires_at) "
+            "VALUES(?,?,?,?,?,?)",
+            (me["id"], kind, media, text or None, ts, ts + 24 * 3600 * 1000),
+        )
+        return self.send_json(200, {"story": {
+            "id": sid, "kind": kind, "media": media, "text": text,
+            "ts": ts, "views": 0, "viewed": False,
+        }})
+
+    def api_story_view(self, me):
+        d = self.json_body()
+        try:
+            sid = int(d.get("story_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указана история"})
+        story = row(
+            "SELECT * FROM stories WHERE id = ? AND deleted = 0 AND expires_at > ?",
+            (sid, now_ms()),
+        )
+        if not story:
+            return self.send_json(404, {"error": "История не найдена"})
+        if story["user_id"] != me["id"]:
+            allowed = row(
+                "SELECT 1 FROM members m1 JOIN members m2 ON m2.chat_id = m1.chat_id "
+                "WHERE m1.user_id = ? AND m2.user_id = ? LIMIT 1",
+                (me["id"], story["user_id"]),
+            )
+            if not allowed:
+                return self.send_json(403, {"error": "Нет доступа"})
+            write(
+                "INSERT OR IGNORE INTO story_views(story_id, user_id, viewed_at) VALUES(?,?,?)",
+                (sid, me["id"], now_ms()),
+            )
+        views = row("SELECT COUNT(*) AS c FROM story_views WHERE story_id = ?", (sid,))
+        return self.send_json(200, {"views": views["c"] if views else 0})
+
+    def api_story_delete(self, me):
+        d = self.json_body()
+        try:
+            sid = int(d.get("story_id"))
+        except (TypeError, ValueError):
+            return self.send_json(400, {"error": "Не указана история"})
+        story = row("SELECT * FROM stories WHERE id = ? AND user_id = ?", (sid, me["id"]))
+        if not story:
+            return self.send_json(404, {"error": "История не найдена"})
+        write("UPDATE stories SET deleted = 1 WHERE id = ?", (sid,))
+        try:
+            name = (story["media"] or "").replace("/media/", "")
+            if name and re.fullmatch(r"[A-Za-z0-9_.-]+", name):
+                p = os.path.join(UPLOADS, name)
+                if os.path.isfile(p):
+                    os.remove(p)
+        except OSError:
+            pass
+        return self.send_json(200, {"ok": True})
 
     def api_upload(self, me, q):
         cid = int((q.get("chat_id") or ["0"])[0])
