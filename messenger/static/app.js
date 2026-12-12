@@ -1434,9 +1434,12 @@ async function openChat(id){
   }
   if(seq !== openSeq) return;
 
-  moreChats[id] = (data.messages || []).length >= 60;
-  for(const m of (data.messages || [])) seen.add(m.id);
-  messages[id] = data.messages || [];
+  const fetched = data.messages || [];
+  moreChats[id] = fetched.length >= 60;
+  for(const m of fetched) seen.add(m.id);
+  const lastFetched = fetched.length ? fetched[fetched.length - 1].id : 0;
+  const extra = (messages[id] || []).filter(m => m.id > lastFetched);
+  messages[id] = fetched.concat(extra);
 
   if(data.chat) current = Object.assign({}, current, data.chat, { unread: 0 });
   updateHeader();
