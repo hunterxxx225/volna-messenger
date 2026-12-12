@@ -60,8 +60,17 @@ def main():
     for name in sorted(os.listdir(DOCS)):
         path = os.path.join(DOCS, name)
         if os.path.isfile(path) and name.endswith((".js", ".css", ".html")):
-            with open(path, "rb") as fh:
-                digest.update(fh.read())
+            if name == "index.html":
+                with open(path, encoding="utf-8") as fh:
+                    clean = fh.read()
+                clean = clean.replace(
+                    '<meta name="volna-build" content="META">', "")
+                import re as _re
+                clean = _re.sub(r'\s*<meta name="volna-build"[^>]*>', "", clean)
+                digest.update(clean.encode("utf-8"))
+            else:
+                with open(path, "rb") as fh:
+                    digest.update(fh.read())
     ver = digest.hexdigest()[:8]
 
     with open(index_path, encoding="utf-8") as f:
@@ -71,6 +80,23 @@ def main():
                       lambda m: m.group(1) + name + "?v=" + ver + m.group(2), html)
     with open(index_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(html)
+    # метка сборки для проверки обновлений в приложении
+    with open(index_path, encoding="utf-8") as f:
+        html = f.read()
+    if 'name="volna-build"' not in html:
+        html = html.replace("<head>", '<head>\n  <meta name="volna-build" content="' + ver + '">', 1)
+    with open(index_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(html)
+
+    import json as _json
+    import time as _time
+    with open(os.path.join(DOCS, "version.json"), "w", encoding="utf-8") as f:
+        _json.dump({
+            "v": ver,
+            "built": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+            "apk": "https://github.com/hunterxxx225/volna-messenger/releases/latest/download/Volna-cloud.apk"
+        }, f, ensure_ascii=False)
+
     print("версия ассетов:", ver)
 
     # GitHub Pages не должен прогонять файлы через Jekyll

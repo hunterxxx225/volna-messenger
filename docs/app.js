@@ -162,16 +162,30 @@ const AVATARS = ['🦊', '🐼', '🦉', '🐸', '🐳', '🌵', '🚀', '🎧',
 
 let themeWiping = false;
 
+function themePref(){
+  try { return localStorage.getItem(THEME_KEY) || 'dark'; } catch(e){ return 'dark'; }
+}
+
+function resolveTheme(t){
+  if(t === 'auto'){
+    try { return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
+    catch(e){ return 'dark'; }
+  }
+  return t === 'light' ? 'light' : 'dark';
+}
+
 function applyThemeNow(t){
-  document.documentElement.dataset.theme = t;
-  try { localStorage.setItem(THEME_KEY, t); } catch(e){}
+  const pref = t === 'auto' ? 'auto' : resolveTheme(t);
+  const real = resolveTheme(pref);
+  document.documentElement.dataset.theme = real;
+  try { localStorage.setItem(THEME_KEY, pref); } catch(e){}
   const btn = $('#btn-theme');
-  if(btn) btn.textContent = t === 'light' ? '☀' : '☾';
+  if(btn) btn.textContent = real === 'light' ? '☀' : '☾';
   document.querySelectorAll('#theme-switch button').forEach(b => {
-    b.classList.toggle('active', b.dataset.themeSet === t);
+    b.classList.toggle('active', b.dataset.themeSet === pref);
   });
   const meta = document.querySelector('meta[name="theme-color"]');
-  if(meta) meta.setAttribute('content', t === 'light' ? '#ffffff' : '#17212b');
+  if(meta) meta.setAttribute('content', real === 'light' ? '#ffffff' : '#17212b');
 }
 
 // смена темы: цвета плавно перетекают, поверх проходит полупрозрачная волна
@@ -366,11 +380,13 @@ async function submitForm(form){
 $('#form-login').addEventListener('submit', e => { e.preventDefault(); submitForm(e.target); });
 $('#form-register').addEventListener('submit', e => { e.preventDefault(); submitForm(e.target); });
 
-$('#btn-logout').addEventListener('click', async () => {
+async function doLogout(){
   forgetCreds();
   try{ await fetch('/api/logout', { method: 'POST' }); }catch(e){}
   location.reload();
-});
+}
+const logoutBtn = $('#btn-logout');
+if(logoutBtn) logoutBtn.addEventListener('click', doLogout);
 
 // ---------------- вход по коду с почты ----------------
 
@@ -533,6 +549,32 @@ function chatsSignature(list){
   ]));
 }
 
+function pinsKey(){
+  return 'volna.pins.' + (me && me.id ? me.id : 'anon');
+}
+function getPins(){
+  try{ return JSON.parse(localStorage.getItem(pinsKey()) || '[]'); }catch(e){ return []; }
+}
+function isPinned(id){
+  return getPins().some(x => String(x) === String(id));
+}
+function togglePin(id){
+  const list = getPins();
+  const i = list.findIndex(x => String(x) === String(id));
+  if(i >= 0) list.splice(i, 1); else list.push(String(id));
+  try{ localStorage.setItem(pinsKey(), JSON.stringify(list)); }catch(e){}
+  renderChats();
+  updatePinButton();
+  toast(i >= 0 ? 'Чат откреплён' : 'Чат закреплён');
+}
+function updatePinButton(){
+  const b = $('#btn-pin');
+  if(!b) return;
+  const on = current && isPinned(current.id);
+  b.classList.toggle('active', !!on);
+  b.title = on ? 'Открепить чат' : 'Закрепить чат';
+}
+
 function renderChats(){
   const q = ($('#search').value || '').toLowerCase().trim();
   const list = $('#chat-list');
@@ -540,7 +582,12 @@ function renderChats(){
   list.innerHTML = '';
   chatSig = chatsSignature(chats);
   const items = chats.filter(c => !q || c.title.toLowerCase().includes(q))
-    .sort((a, b) => (b.last ? b.last.id : 0) - (a.last ? a.last.id : 0));
+    .sort((a, b) => {
+      const pa = isPinned(a.id) ? 1 : 0;
+      const pb = isPinned(b.id) ? 1 : 0;
+      if(pa !== pb) return pb - pa;
+      return (b.last ? b.last.id : 0) - (a.last ? a.last.id : 0);
+    });
   if(!items.length){
     list.innerHTML = '<div class="muted" style="padding:20px;text-align:center">Пока нет чатов.<br>Нажмите ＋, чтобы написать другу.</div>';
     return;
@@ -571,6 +618,13 @@ function renderChats(){
     const nameBadges = document.createElement('span'); nameBadges.className = 'badges';
     applyBadges(nameBadges, c.peer_badges);
     nameWrap.append(nameBadges);
+    if(isPinned(c.id)){
+      const pin = document.createElement('span');
+      pin.className = 'pin-mark';
+      pin.title = 'Закреплён';
+      pin.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12"><path d="M14 2l8 8-2 2-1.2-1.2-3.3 1.1-4.6 4.6.5 3.7-1.4 1.4-4.5-4.5L1 21l-1-1 4.9-4.9-4.4-4.4 1.4-1.4 3.7.5L10.2 5l1.1-3.3L14 2z" fill="currentColor"/></svg>';
+      nameWrap.append(pin);
+    }
     const time = document.createElement('div'); time.className = 'chat-time';
     time.textContent = c.last ? fmtClock(c.last.ts) : '';
     top.append(nameWrap, time);
@@ -993,6 +1047,20 @@ function voiceEl(m){
   return wrap;
 }
 
+let downCount = 0;
+
+function updateDownButton(){
+  const el = $('#messages');
+  const btn = $('#btn-down');
+  if(!el || !btn) return;
+  const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+  const show = dist > 240;
+  btn.classList.toggle('hidden', !show);
+  const cnt = $('#down-count');
+  if(cnt) cnt.textContent = downCount > 0 ? String(downCount) : '';
+  btn.classList.toggle('has-count', downCount > 0);
+}
+
 function scrollBottom(){  const el = $('#messages');
   el.scrollTop = el.scrollHeight;
 }
@@ -1050,6 +1118,13 @@ function updateTicks(){
 }
 
 function receiveMessages(list){
+  if(current && !nearBottom()){
+    const here = list.filter(m => String(m.chat_id) === String(current.id) && m.user_id !== me.id);
+    if(here.length){
+      downCount += here.length;
+      setTimeout(updateDownButton, 0);
+    }
+  }
   const fresh = list.filter(m => !seen.has(m.id));
   if(!fresh.length) return;
   let maxId = 0;
@@ -1158,7 +1233,10 @@ async function openChat(id){
   if(data && data.chat){ current = Object.assign({}, current, data.chat, { unread: 0 }); }
   toggleChatUI(true);
   updateHeader();
+  downCount = 0;
   renderMessages();
+  setTimeout(updateDownButton, 50);
+  updatePinButton();
   updateDocTitle();
   markRead();
 }
@@ -1236,6 +1314,18 @@ $('#input').addEventListener('keydown', e => {
   if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
 });
 $('#btn-send').addEventListener('click', sendText);
+
+if($('#messages')){
+  $('#messages').addEventListener('scroll', () => {
+    if(nearBottom()){ downCount = 0; }
+    updateDownButton();
+  }, { passive: true });
+}
+$('#btn-down').addEventListener('click', () => {
+  downCount = 0;
+  scrollBottom();
+  updateDownButton();
+});
 
 async function sendText(){
   const text = $('#input').value.trim();
@@ -1898,7 +1988,7 @@ $('#open-my-profile').addEventListener('click', () => {
 
 $('#settings-logout').addEventListener('click', () => {
   closeModal('settings');
-  $('#btn-logout').click();
+  doLogout();
 });
 
 $('#settings-server').addEventListener('click', () => {
@@ -2764,6 +2854,10 @@ $('#ci-add-search').addEventListener('input', debounce(async () => {
 }, 300));
 
 $('#btn-chat-info').addEventListener('click', openChatInfo);
+$('#btn-pin').addEventListener('click', e => {
+  e.stopPropagation();
+  if(current) togglePin(current.id);
+});
 $('#close-ci').addEventListener('click', () => $('#chat-info').classList.add('hidden'));
 
 $('#ci-leave').addEventListener('click', async () => {
@@ -2994,6 +3088,194 @@ function attachLove(bubble, m){
   });
   bubble.addEventListener('touchend', fire, { passive: true });
 }
+
+
+
+// ---------------- ГЛОБАЛЬНЫЙ ПОИСК ----------------
+
+function openSearch(){
+  const m = $('#search-modal');
+  if(!m) return;
+  m.classList.remove('hidden');
+  const inp = $('#global-search');
+  inp.value = '';
+  $('#gs-results').innerHTML = '<div class="gs-hint">Начните вводить название чата или текст сообщения</div>';
+  setTimeout(() => { try{ inp.focus(); }catch(e){} }, 60);
+}
+
+function closeSearch(){
+  const m = $('#search-modal');
+  if(m) m.classList.add('hidden');
+}
+
+function escHtml(t){
+  return String(t == null ? '' : t)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function markMatch(text, q){
+  const t = String(text || '');
+  if(!q) return escHtml(t);
+  const i = t.toLowerCase().indexOf(q.toLowerCase());
+  if(i < 0) return escHtml(t);
+  return escHtml(t.slice(0, i)) + '<mark>' + escHtml(t.slice(i, i + q.length)) + '</mark>' +
+    escHtml(t.slice(i + q.length));
+}
+
+function gsSection(title){
+  const h = document.createElement('div');
+  h.className = 'gs-section';
+  h.textContent = title;
+  return h;
+}
+
+function gsChatRow(c, q){
+  const el = document.createElement('div');
+  el.className = 'user-item gs-item';
+  const av = document.createElement('div');
+  av.className = 'avatar';
+  setAvatar(av, c.color, c.title, c.avatar, c.avatar_url);
+  if(c.type === 'channel' && !c.avatar_url && !c.avatar){ av.textContent = '#'; av.classList.add('channel-av'); }
+  const body = document.createElement('div');
+  body.className = 'chat-body';
+  const un = document.createElement('div'); un.className = 'un';
+  un.innerHTML = (c.type === 'channel' ? '<span class="ch-ic">#</span>' : '') + markMatch(c.title, q);
+  const uh = document.createElement('div'); uh.className = 'uh';
+  uh.textContent = c.type === 'channel' ? 'канал' : (c.type === 'group' ? 'группа' : 'личный чат');
+  body.append(un, uh);
+  el.append(av, body);
+  el.addEventListener('click', () => { closeSearch(); openChat(c.id); });
+  return el;
+}
+
+async function runSearch(){
+  const q = ($('#global-search').value || '').trim();
+  const box = $('#gs-results');
+  if(q.length < 2){
+    box.innerHTML = '<div class="gs-hint">Введите хотя бы 2 символа</div>';
+    return;
+  }
+  try{
+    const d = await api('/api/search?q=' + encodeURIComponent(q));
+    box.innerHTML = '';
+    const chats = d.chats || [];
+    const msgs = d.messages || [];
+    if(!chats.length && !msgs.length){
+      box.innerHTML = '<div class="gs-hint">Ничего не нашлось</div>';
+      return;
+    }
+    if(chats.length){
+      box.append(gsSection('Чаты'));
+      chats.forEach(c => box.append(gsChatRow(c, q)));
+    }
+    if(msgs.length){
+      box.append(gsSection('Сообщения'));
+      msgs.forEach(m => {
+        const el = document.createElement('div');
+        el.className = 'user-item gs-item';
+        const av = document.createElement('div');
+        av.className = 'avatar';
+        setAvatar(av, m.color || '#5288c1', m.author || '?', '', '');
+        const body = document.createElement('div');
+        body.className = 'chat-body';
+        const un = document.createElement('div'); un.className = 'un';
+        un.innerHTML = escHtml(m.chat_title || 'Чат') + ' · ' + escHtml(m.author || '');
+        const uh = document.createElement('div'); uh.className = 'uh';
+        uh.innerHTML = markMatch((m.text || '').slice(0, 120), q);
+        body.append(un, uh);
+        el.append(av, body);
+        el.addEventListener('click', () => { jumpToMessage(m.chat_id, m.id); });
+        box.append(el);
+      });
+    }
+  }catch(e){
+    box.innerHTML = '<div class="gs-hint">Поиск не удался: ' + escHtml(e.message) + '</div>';
+  }
+}
+
+async function jumpToMessage(chatId, mid){
+  closeSearch();
+  await openChat(chatId);
+  setTimeout(() => {
+    const el = document.querySelector('#messages [data-mid="' + mid + '"]');
+    if(!el){
+      toast('Сообщение в этой переписке выше — прокрутите вверх');
+      return;
+    }
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('msg-flash');
+    setTimeout(() => el.classList.remove('msg-flash'), 1600);
+  }, 500);
+}
+
+$('#btn-search').addEventListener('click', openSearch);
+$('#gs-close').addEventListener('click', closeSearch);
+$('#global-search').addEventListener('input', debounce(() => runSearch(), 250));
+$('#search-modal').addEventListener('click', e => { if(e.target.id === 'search-modal') closeSearch(); });
+
+document.addEventListener('keydown', e => {
+  if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k'){
+    e.preventDefault();
+    openSearch();
+  }
+  if(e.key === 'Escape'){
+    closeSearch();
+  }
+});
+
+// ---------------- ПРОВЕРКА ОБНОВЛЕНИЙ ----------------
+
+(function initVersionCheck(){
+  const meta = document.querySelector('meta[name="volna-build"]');
+  const build = meta ? meta.getAttribute('content') : '';
+  let dismissed = '';
+  try { dismissed = sessionStorage.getItem('volna.dismissedUpdate') || ''; } catch(e){}
+
+  function showUpdate(info){
+    const b = $('#update-banner');
+    if(!b) return;
+    b.dataset.apk = info.apk || '';
+    b.dataset.version = info.v || '';
+    const native = !!window.VolnaNative || /VolnaAndroid/i.test(navigator.userAgent);
+    $('#ub-action').textContent = native && info.apk ? 'Скачать' : 'Обновить';
+    $('#ub-sub').textContent = native && info.apk
+      ? 'Новая версия уже доступна — скачайте APK'
+      : 'Обновите страницу, чтобы получить все изменения';
+    b.classList.remove('hidden');
+    b.classList.add('show');
+  }
+
+  async function check(){
+    if(!build) return;
+    try{
+      const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+      if(!r.ok) return;
+      const info = await r.json();
+      if(info && info.v && info.v !== build && info.v !== dismissed) showUpdate(info);
+    }catch(e){}
+  }
+
+  $('#ub-action').addEventListener('click', () => {
+    const b = $('#update-banner');
+    const apk = b ? b.dataset.apk : '';
+    const native = !!window.VolnaNative || /VolnaAndroid/i.test(navigator.userAgent);
+    if(native && apk){ location.href = apk; return; }
+    location.replace(location.pathname + '?r=' + Date.now());
+  });
+  $('#ub-close').addEventListener('click', () => {
+    const b = $('#update-banner');
+    dismissed = b ? b.dataset.version : '';
+    try { sessionStorage.setItem('volna.dismissedUpdate', dismissed); } catch(e){}
+    b.classList.add('hidden');
+    b.classList.remove('show');
+  });
+
+  window.__volnaShowUpdate = showUpdate;
+  window.__volnaVersionCheck = check;
+  setTimeout(check, 4000);
+  setInterval(check, 180000);
+})();
 
 
 boot();

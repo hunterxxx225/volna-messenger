@@ -502,6 +502,16 @@ def chat_json(c, me):
     }
 
 
+def chat_display_title(chat_id, me):
+    c = row("SELECT * FROM chats WHERE id = ?", (chat_id,))
+    if not c:
+        return "Чат"
+    if c["type"] == "dm":
+        peer = other_member(chat_id, me)
+        return peer["display_name"] if peer else "Чат"
+    return c["title"] or ("Канал" if c["type"] == "channel" else "Группа")
+
+
 def chat_list(me):
     cs = rows(
         "SELECT c.* FROM chats c JOIN members m ON m.chat_id = c.id "
@@ -673,6 +683,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_users(u, q)
         if path == "/api/channels":
             return self.api_channels(u, q)
+        if path == "/api/search":
+            return self.api_search(u, q)
         if path == "/api/chat/members":
             return self.api_chat_members(u, q)
         if path == "/api/user":
@@ -1085,6 +1097,38 @@ class Handler(BaseHTTPRequestHandler):
                 "joined": is_member(c["id"], me["id"]),
             })
         return self.send_json(200, {"channels": out})
+
+    def api_search(self, me, q):
+        s = (q.get("q") or [""])[0].strip()
+        if len(s) < 2:
+            return self.send_json(200, {"chats": [], "messages": []})
+        low = s.lower()
+        found = []
+        for c in chat_list(me["id"]):
+            if low in (c["title"] or "").lower():
+                found.append(c)
+            if len(found) >= 10:
+                break
+        like = "%" + low + "%"
+        rs = rows(
+            MSG_SELECT +
+            "JOIN members mb ON mb.chat_id = m.chat_id AND mb.user_id = ? "
+            "WHERE m.deleted = 0 AND m.text IS NOT NULL AND lower(m.text) LIKE ? "
+            "ORDER BY m.id DESC LIMIT 30",
+            (me["id"], like),
+        )
+        msgs = []
+        for r in rs:
+            msgs.append({
+                "id": r["id"],
+                "chat_id": r["chat_id"],
+                "chat_title": chat_display_title(r["chat_id"], me["id"]),
+                "author": r["author"],
+                "color": r["color"] or "#5288c1",
+                "text": r["text"],
+                "ts": r["created_at"],
+            })
+        return self.send_json(200, {"chats": found, "messages": msgs})
 
     def api_chat_members(self, me, q):
         try:

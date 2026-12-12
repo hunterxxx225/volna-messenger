@@ -617,6 +617,37 @@
     if (role !== 'owner' && role !== 'admin') fail('В канале пишут только администраторы');
   }
 
+  async function apiSearch(q) {
+    var term = String(q.get('q') || '').trim();
+    if (term.length < 2) return { chats: [], messages: [] };
+    var low = term.toLowerCase();
+    var all = await loadChats();
+    var chats = all.filter(function (c) {
+      return (c.title || '').toLowerCase().indexOf(low) >= 0;
+    }).slice(0, 10);
+    var res = await sb.from('messages').select('*')
+      .ilike('text', '%' + term + '%')
+      .order('id', { ascending: false })
+      .limit(30);
+    if (res.error) fail(res.error.message);
+    await withAuthors(res.data || []);
+    var titleById = {};
+    all.forEach(function (c) { titleById[c.id] = c.title || 'Чат'; });
+    var messages = (res.data || []).filter(function (m) { return !m.deleted; }).map(function (m) {
+      var p = m.profiles || {};
+      return {
+        id: m.id,
+        chat_id: m.chat_id,
+        chat_title: titleById[m.chat_id] || 'Чат',
+        author: p.display_name || '',
+        color: p.color || '#5288c1',
+        text: m.text || '',
+        ts: Date.parse(m.created_at)
+      };
+    });
+    return { chats: chats, messages: messages };
+  }
+
   async function apiChannels(q) {
     var res = await sb.rpc('channel_list', { q: q.get('q') || '' });
     if (res.error) fail(res.error.message);
@@ -1164,6 +1195,7 @@
     if (p === '/api/chats') return { chats: await loadChats() };
     if (p === '/api/users') return apiUsers(q);
     if (p === '/api/channels') return apiChannels(q);
+    if (p === '/api/search') return apiSearch(q);
     if (p === '/api/chat/members') return apiChatMembers(q, me);
     if (p === '/api/chat/role' && method === 'POST') return apiSetRole(json || {});
     if (p === '/api/chat/member' && method === 'POST') return apiAddMember(json || {});
