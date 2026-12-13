@@ -899,6 +899,7 @@ async function openPremiumBot(){
   try{
     const d = await api('/api/bot/premium');
     renderPremiumBot(d);
+    startBotPolling();
   }catch(e){
     renderPremiumBot(null, 'Бот доступен в облачной версии. ' + e.message);
   }
@@ -936,12 +937,42 @@ function renderPremiumBot(d, note){
   if(d.orders && d.orders.length){
     const title = document.createElement('div');
     title.className = 'bot-section';
-    title.textContent = 'Мои заявки';
+    title.textContent = 'Мои заказы';
     box.append(title);
     d.orders.forEach(o => {
-      const st = o.status === 'paid' ? 'оплачен' : (o.status === 'review' ? 'проверяется' : 'ожидает оплаты');
+      const st = o.status === 'paid'
+        ? ('оплачен' + (o.paid_via ? ' · ' + (o.paid_via === 'donationalerts' ? 'DonationAlerts' : 'ЮMoney') : ''))
+        : (o.status === 'review' ? 'проверяется' : 'ожидает оплаты');
       box.append(botBubble('Заказ #' + o.id + ' · ' + o.amount + ' ₽ · ' + st));
       if(o.status === 'pending'){
+        const payWrap = document.createElement('div');
+        payWrap.className = 'bot-pay';
+        if(d.pay && d.pay.yoomoney){
+          const b = document.createElement('a');
+          b.className = 'primary bot-pay-btn';
+          b.href = yoomoneyPayUrl(d.pay.yoomoney, o.amount, o.id);
+          b.target = '_blank';
+          b.rel = 'noopener';
+          b.textContent = 'Оплатить ЮMoney · ' + o.amount + ' ₽';
+          payWrap.append(b);
+        }
+        if(d.pay && d.pay.donationalerts){
+          const b = document.createElement('a');
+          b.className = 'ghost-btn bot-pay-btn';
+          b.href = d.pay.donationalerts;
+          b.target = '_blank';
+          b.rel = 'noopener';
+          b.textContent = 'DonationAlerts';
+          b.onclick = () => toast('В сообщении доната укажите #' + o.id);
+          payWrap.append(b);
+        }
+        if(payWrap.children.length){
+          const hint = document.createElement('div');
+          hint.className = 'bot-hint';
+          hint.textContent = 'Для DonationAlerts укажите в сообщении #' + o.id + ' — премиум включится автоматически.';
+          payWrap.append(hint);
+          box.append(payWrap);
+        }
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'primary bot-paid';
@@ -957,8 +988,34 @@ function renderPremiumBot(d, note){
     wrap.className = 'bot-admin';
     const h = document.createElement('div');
     h.className = 'bot-section';
-    h.textContent = 'Заявки пользователей (админ)';
+    h.textContent = 'Реквизиты приёма оплаты';
     wrap.append(h);
+
+    const wIn = document.createElement('input');
+    wIn.className = 'modal-input bot-pay-input';
+    wIn.placeholder = 'Номер кошелька ЮMoney (41001…)';
+    wIn.value = (d.pay && d.pay.yoomoney) || '';
+    const dIn = document.createElement('input');
+    dIn.className = 'modal-input bot-pay-input';
+    dIn.placeholder = 'Ссылка DonationAlerts';
+    dIn.value = (d.pay && d.pay.donationalerts) || '';
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'primary bot-confirm';
+    save.textContent = 'Сохранить реквизиты';
+    save.onclick = async () => {
+      try{
+        await api('/api/bot/premium/settings', { method: 'POST', body: { yoomoney: wIn.value.trim(), donationalerts: dIn.value.trim() } });
+        toast('Реквизиты сохранены');
+        openPremiumBot();
+      }catch(e){ toast(e.message); }
+    };
+    wrap.append(wIn, dIn, save);
+
+    const h2 = document.createElement('div');
+    h2.className = 'bot-section';
+    h2.textContent = 'Заявки пользователей (админ)';
+    wrap.append(h2);
     const list = document.createElement('div');
     wrap.append(list);
     box.append(wrap);
@@ -984,6 +1041,38 @@ function renderPremiumBot(d, note){
       });
     }).catch(() => {});
   }
+}
+
+function yoomoneyPayUrl(wallet, amount, orderId){
+  const params = new URLSearchParams({
+    receiver: String(wallet).trim(),
+    'quickpay-form': 'button',
+    targets: 'Волна Премиум — заказ #' + orderId,
+    paymentType: 'AC',
+    sum: Number(amount) + '.00',
+    label: String(orderId),
+    successURL: location.origin + location.pathname
+  });
+  return 'https://yoomoney.ru/quickpay/confirm.xml?' + params.toString();
+}
+
+let botTimer = null;
+function startBotPolling(){
+  stopBotPolling();
+  botTimer = setInterval(async () => {
+    if(!botMode) { stopBotPolling(); return; }
+    if(!current || current.id !== 'premium-bot') return;
+    try{
+      const d = await api('/api/bot/premium');
+      const hasOpen = (d.orders || []).some(o => o.status !== 'paid');
+      const wasPaid = (d.orders || []).filter(o => o.status === 'paid').length;
+      if(!hasOpen) { renderPremiumBot(d); stopBotPolling(); return; }
+      renderPremiumBot(d);
+    }catch(e){}
+  }, 5000);
+}
+function stopBotPolling(){
+  if(botTimer){ clearInterval(botTimer); botTimer = null; }
 }
 
 async function createPremiumOrder(plan){
@@ -1819,6 +1908,7 @@ async function openChat(id){
   cancelEdit();
 
   botMode = false;
+  stopBotPolling();
   const composerEl = document.querySelector('.composer');
   if(composerEl) composerEl.classList.remove('hidden');
   const msgBoxEl = $('#messages');
@@ -3390,6 +3480,10 @@ $('#btn-back').addEventListener('click', () => {
   $('#app').classList.remove('mobile-chat');
   toggleChatUI(false);
   current = null;
+  botMode = false;
+  stopBotPolling();
+  const cEl = document.querySelector('.composer');
+  if(cEl) cEl.classList.remove('hidden');
   updateHeader();
 });
 $('#search').addEventListener('input', renderChats);

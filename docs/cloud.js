@@ -1226,14 +1226,24 @@ var counts = {}, seen = {}, cmts = {};
 
   async function apiBotPremium(me) {
     var res = await sb.from('premium_orders')
-      .select('id,plan,days,amount,status,created_at')
+      .select('id,plan,days,amount,status,paid_via,paid_at,created_at')
       .order('id', { ascending: false })
       .limit(10);
     if (res.error) fail(res.error.message);
+    var pay = { yoomoney: '', donationalerts: '' };
+    var st = await sb.from('payment_settings')
+      .select('yoomoney_wallet,donationalerts_link')
+      .eq('id', 1)
+      .maybeSingle();
+    if (st.data) {
+      pay.yoomoney = String(st.data.yoomoney_wallet || '').trim();
+      pay.donationalerts = String(st.data.donationalerts_link || '').trim();
+    }
     return {
       plans: PREMIUM_PLANS,
       premium: !!me.premium,
       premium_until: me.premium_until || null,
+      pay: pay,
       orders: (res.data || []).map(function (o) {
         return {
           id: o.id,
@@ -1241,10 +1251,21 @@ var counts = {}, seen = {}, cmts = {};
           days: o.days,
           amount: o.amount,
           status: o.status,
+          paid_via: o.paid_via || '',
+          paid_at: o.paid_at ? Date.parse(o.paid_at) : null,
           ts: Date.parse(o.created_at)
         };
       })
     };
+  }
+
+  async function apiBotPaySettings(body) {
+    var res = await sb.rpc('admin_set_payment_settings', {
+      wallet: String(body.yoomoney || ''),
+      dalink: String(body.donationalerts || '')
+    });
+    if (res.error) fail(res.error.message);
+    return { ok: true };
   }
 
   async function apiBotOrder(body) {
@@ -1728,6 +1749,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
     if (p === '/api/vip/activate' && method === 'POST') return apiVipActivate(json || {});
     if (p === '/api/bot/premium') return apiBotPremium(me);
+    if (p === '/api/bot/premium/settings' && method === 'POST') return apiBotPaySettings(json || {});
     if (p === '/api/bot/premium/order' && method === 'POST') return apiBotOrder(json || {});
     if (p === '/api/bot/premium/paid' && method === 'POST') return apiBotPaid(json || {});
     if (p === '/api/bot/premium/admin/orders') return apiBotAdminOrders();
