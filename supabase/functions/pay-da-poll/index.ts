@@ -6,7 +6,6 @@
 
 const SB_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const DA_TOKEN = Deno.env.get('DONATIONALERTS_TOKEN') || '';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -49,7 +48,11 @@ interface DaDonation {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
-  if (!DA_TOKEN) return json({ error: 'Не настроен DONATIONALERTS_TOKEN' }, 503);
+
+  const sec = await rest('rpc/payment_tokens', { method: 'POST', body: '{}' });
+  const tokens = Array.isArray(sec.data) && sec.data[0] ? sec.data[0] : null;
+  const DA_TOKEN = String((tokens && tokens.donationalerts_token) || Deno.env.get('DONATIONALERTS_TOKEN') || '').trim();
+  if (!DA_TOKEN) return json({ error: 'Не задан токен DonationAlerts: вставьте его в боте' }, 503);
 
   let donations: DaDonation[] = [];
   try {

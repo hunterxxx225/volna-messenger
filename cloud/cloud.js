@@ -1230,6 +1230,21 @@ var counts = {}, seen = {}, cmts = {};
       .order('id', { ascending: false })
       .limit(10);
     if (res.error) fail(res.error.message);
+
+    // фактическое состояние премиума (вебхук мог выдать его только что)
+    var prof = await sb.from('profiles')
+      .select('premium,premium_until')
+      .eq('id', me.id)
+      .maybeSingle();
+    if (prof.data) {
+      meCache = Object.assign({}, meCache, {
+        premium: !!prof.data.premium,
+        premium_until: prof.data.premium_until || null
+      });
+      me.premium = !!prof.data.premium;
+      me.premium_until = prof.data.premium_until || null;
+    }
+
     var pay = { yoomoney: '', donationalerts: '' };
     var st = await sb.from('payment_settings')
       .select('yoomoney_wallet,donationalerts_link')
@@ -1239,11 +1254,20 @@ var counts = {}, seen = {}, cmts = {};
       pay.yoomoney = String(st.data.yoomoney_wallet || '').trim();
       pay.donationalerts = String(st.data.donationalerts_link || '').trim();
     }
+
+    var tokens = { yoomoney: false, donationalerts: false };
+    var ts = await sb.rpc('admin_payment_status');
+    if (!ts.error && Array.isArray(ts.data) && ts.data[0]) {
+      tokens.yoomoney = !!ts.data[0].has_yoomoney;
+      tokens.donationalerts = !!ts.data[0].has_donationalerts;
+    }
+
     return {
       plans: PREMIUM_PLANS,
       premium: !!me.premium,
       premium_until: me.premium_until || null,
       pay: pay,
+      tokens: tokens,
       orders: (res.data || []).map(function (o) {
         return {
           id: o.id,
@@ -1265,6 +1289,13 @@ var counts = {}, seen = {}, cmts = {};
       dalink: String(body.donationalerts || '')
     });
     if (res.error) fail(res.error.message);
+    if (body.ym_token !== undefined || body.da_token !== undefined) {
+      var t = await sb.rpc('admin_set_payment_tokens', {
+        ym_token: String(body.ym_token || ''),
+        da_token: String(body.da_token || '')
+      });
+      if (t.error) fail(t.error.message);
+    }
     return { ok: true };
   }
 

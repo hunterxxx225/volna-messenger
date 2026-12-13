@@ -999,18 +999,37 @@ function renderPremiumBot(d, note){
     dIn.className = 'modal-input bot-pay-input';
     dIn.placeholder = 'Ссылка DonationAlerts';
     dIn.value = (d.pay && d.pay.donationalerts) || '';
+
+    const ymTok = document.createElement('input');
+    ymTok.className = 'modal-input bot-pay-input';
+    ymTok.type = 'password';
+    ymTok.autocomplete = 'off';
+    ymTok.placeholder = (d.tokens && d.tokens.yoomoney ? 'Токен ЮMoney задан — можно заменить' : 'Токен ЮMoney (OAuth) для авто-проверки');
+    const daTok = document.createElement('input');
+    daTok.className = 'modal-input bot-pay-input';
+    daTok.type = 'password';
+    daTok.autocomplete = 'off';
+    daTok.placeholder = (d.tokens && d.tokens.donationalerts ? 'Токен DonationAlerts задан — можно заменить' : 'Токен DonationAlerts (OAuth)');
+
     const save = document.createElement('button');
     save.type = 'button';
     save.className = 'primary bot-confirm';
-    save.textContent = 'Сохранить реквизиты';
+    save.textContent = 'Сохранить реквизиты и токены';
     save.onclick = async () => {
       try{
-        await api('/api/bot/premium/settings', { method: 'POST', body: { yoomoney: wIn.value.trim(), donationalerts: dIn.value.trim() } });
-        toast('Реквизиты сохранены');
+        const body = { yoomoney: wIn.value.trim(), donationalerts: dIn.value.trim() };
+        if(ymTok.value.trim()) body.ym_token = ymTok.value.trim();
+        if(daTok.value.trim()) body.da_token = daTok.value.trim();
+        await api('/api/bot/premium/settings', { method: 'POST', body: body });
+        toast('Сохранено');
         openPremiumBot();
       }catch(e){ toast(e.message); }
     };
-    wrap.append(wIn, dIn, save);
+    const status = document.createElement('div');
+    status.className = 'bot-hint';
+    status.textContent = 'Авто-проверка: ЮMoney — ' + (d.tokens && d.tokens.yoomoney ? 'включена' : 'выключена (нет токена)')
+      + ', DonationAlerts — ' + (d.tokens && d.tokens.donationalerts ? 'включена' : 'выключена (нет токена)');
+    wrap.append(wIn, ymTok, dIn, daTok, save, status);
 
     const h2 = document.createElement('div');
     h2.className = 'bot-section';
@@ -1057,6 +1076,7 @@ function yoomoneyPayUrl(wallet, amount, orderId){
 }
 
 let botTimer = null;
+let botPaidSeen = -1;
 function startBotPolling(){
   stopBotPolling();
   botTimer = setInterval(async () => {
@@ -1064,10 +1084,12 @@ function startBotPolling(){
     if(!current || current.id !== 'premium-bot') return;
     try{
       const d = await api('/api/bot/premium');
+      const paidCount = (d.orders || []).filter(o => o.status === 'paid').length;
+      if(botPaidSeen >= 0 && paidCount > botPaidSeen) toast('Оплата подтверждена — премиум активирован');
+      botPaidSeen = paidCount;
       const hasOpen = (d.orders || []).some(o => o.status !== 'paid');
-      const wasPaid = (d.orders || []).filter(o => o.status === 'paid').length;
-      if(!hasOpen) { renderPremiumBot(d); stopBotPolling(); return; }
       renderPremiumBot(d);
+      if(!hasOpen) stopBotPolling();
     }catch(e){}
   }, 5000);
 }
@@ -1088,7 +1110,7 @@ async function createPremiumOrder(plan){
 async function markPremiumPaid(orderId){
   try{
     await api('/api/bot/premium/paid', { method: 'POST', body: { order_id: orderId } });
-    toast('Заявка отправлена админу');
+    toast('Проверяем оплату автоматически — обычно до минуты');
     openPremiumBot();
   }catch(e){ toast(e.message); }
 }
