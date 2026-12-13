@@ -1368,7 +1368,10 @@ var counts = {}, seen = {}, cmts = {};
   }
 
   async function apiBotAdminConfirm(body) {
-    var res = await sb.rpc('admin_confirm_order', { oid: Number(body.order_id) || 0 });
+    var res = await sb.rpc('admin_confirm_order', {
+      p_order: Number(body.order_id) || 0,
+      p_paid_amount: Number(body.amount) || null
+    });
     if (res.error) fail(res.error.message);
     return { ok: true, until: res.data || null };
   }

@@ -37,23 +37,40 @@ function rest(path: string, init: RequestInit = {}) {
   });
 }
 
+async function logEvent(event: string, detail: Record<string, unknown>) {
+  await rest('pay_events', {
+    method: 'POST',
+    headers: { Prefer: 'return=minimal' },
+    body: JSON.stringify({ event, detail })
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'Метод не поддерживается' }, 405);
 
   // 1) кто вызывает
   const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!token) return json({ error: 'Нужен вход' }, 401);
+  if (!token) {
+    await logEvent('da_connect_no_auth', {});
+    return json({ error: 'Нужен вход' }, 401);
+  }
   const userRes = await fetch(SB_URL + '/auth/v1/user', {
     headers: { apikey: ANON, Authorization: 'Bearer ' + token }
   });
-  if (!userRes.ok) return json({ error: 'Сессия недействительна' }, 401);
+  if (!userRes.ok) {
+    await logEvent('da_connect_bad_session', { status: userRes.status });
+    return json({ error: 'Сессия недействительна' }, 401);
+  }
   const user = await userRes.json();
 
-  const prof = await rest('profiles?id=eq.' + encodeURIComponent(user.id) + '&select=badges');
-  const badges = Array.isArray(prof.data) && prof.data[0] ? String(prof.data[0].badges || '') : '';
-  if (badges.indexOf('owner') === -1 && badges.indexOf('verified') === -1) {
-    return json({ error: 'Недостаточно прав' }, 403);
+  const prof = await rest('profiles?id=eq.' + encodeURIComponent(user.id) + '&select=badges,username');
+  const profRow = Array.isArray(prof.data) && prof.data[0] ? prof.data[0] : {};
+  const badges = String(profRow.badges || '');
+  const isAdmin = badges.indexOf('owner') !== -1 || badges.indexOf('verified') !== -1;
+  if (!isAdmin) {
+    await logEvent('da_connect_forbidden', { user: profRow.username || user.id });
+    return json({ error: 'Войдите в «Волну» под аккаунтом владельца (Hunterxxx) и повторите' }, 403);
   }
 
   // 2) входные данные
@@ -61,6 +78,7 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch (_e) { body = {}; }
 
   const code = String(body.code || '').trim();
+  await logEvent('da_connect_start', { user: profRow.username || user.id, has_code: !!code, redirect: body.redirect_uri || '' });
   if (!code) return json({ error: 'Нет кода авторизации' }, 400);
 
   const oauth = await rest('rpc/da_oauth_data', { method: 'POST', body: '{}' });
@@ -91,9 +109,13 @@ Deno.serve(async (req) => {
       body: form.toString()
     });
     const text = await r.text();
-    if (!r.ok) return json({ error: 'DonationAlerts: ' + text.slice(0, 300) }, 502);
+    if (!r.ok) {
+      await logEvent('da_connect_exchange_fail', { status: r.status, body: text.slice(0, 300) });
+      return json({ error: 'DonationAlerts: ' + text.slice(0, 300) }, 502);
+    }
     tok = JSON.parse(text);
   } catch (e) {
+    await logEvent('da_connect_exchange_error', { error: (e as Error).message });
     return json({ error: 'Не удалось обменять код: ' + (e as Error).message }, 502);
   }
 
@@ -117,5 +139,6 @@ Deno.serve(async (req) => {
     })
   });
 
+  await logEvent('da_connect_ok', { user: profRow.username || user.id, expires_at: expiresAt, has_refresh: !!refresh });
   return json({ ok: true, expires_at: expiresAt, has_refresh: !!refresh });
 });

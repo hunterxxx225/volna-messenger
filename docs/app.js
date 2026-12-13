@@ -839,18 +839,34 @@ function daRedirectUri(){
   return location.origin + p;
 }
 
+// код возврата DonationAlerts запоминаем сразу: если пользователь ещё не вошёл,
+// подключение завершится после входа, а не потеряется
+(function rememberDaCode(){
+  try{
+    const q = new URLSearchParams(location.search);
+    if(q.get('code') && q.get('state') === 'da'){
+      sessionStorage.setItem('volna.da.code', q.get('code'));
+    }
+  }catch(e){}
+})();
+
 async function maybeHandleDaCallback(){
   const q = new URLSearchParams(location.search);
-  const code = q.get('code');
-  if(!code || q.get('state') !== 'da') return;
+  let code = q.get('code');
+  if(!code){
+    try{ code = sessionStorage.getItem('volna.da.code'); }catch(e){}
+  }
+  if(!code) return;
+  if(q.get('state') && q.get('state') !== 'da') return;
   const redirect = daRedirectUri();
   try{
     await api('/api/bot/premium/da-connect', { method: 'POST', body: { code: code, redirect_uri: redirect } });
     toast('DonationAlerts подключён — оплата будет подтверждаться сама');
+    try{ sessionStorage.removeItem('volna.da.code'); }catch(e){}
+    try{ history.replaceState(null, '', location.pathname); }catch(e){}
   }catch(e){
     toast('DonationAlerts: ' + e.message);
   }
-  try{ history.replaceState(null, '', location.pathname); }catch(e){}
   openPremiumBot();
 }
 
@@ -992,7 +1008,8 @@ function renderPremiumBot(d, note){
         if(payWrap.children.length){
           const hint = document.createElement('div');
           hint.className = 'bot-hint';
-          hint.textContent = 'Для DonationAlerts укажите в сообщении #' + o.id + ' — премиум включится автоматически.';
+          hint.textContent = 'Сумма доната — ровно ' + o.amount + ' ₽, в сообщении укажите #' + o.id
+            + '. Меньше суммы заказ не подтвердится.';
           payWrap.append(hint);
           box.append(payWrap);
         }
@@ -1133,7 +1150,7 @@ function renderPremiumBot(d, note){
           b.type = 'button';
           b.className = 'primary bot-confirm';
           b.textContent = 'Подтвердить';
-          b.onclick = () => confirmPremiumOrder(o.id);
+          b.onclick = () => confirmPremiumOrder(o.id, o.amount);
           row.append(b);
         }
         list.append(row);
@@ -1195,9 +1212,14 @@ async function markPremiumPaid(orderId){
   }catch(e){ toast(e.message); }
 }
 
-async function confirmPremiumOrder(orderId){
+async function confirmPremiumOrder(orderId, expected){
+  const raw = window.prompt('Сколько денег пришло по заказу #' + orderId + '? (тариф ' + (expected || 0) + ' ₽)', String(expected || ''));
+  if(raw === null) return;
+  const amount = parseInt(String(raw).replace(/[^0-9]/g, ''), 10);
+  if(!amount){ toast('Введите сумму'); return; }
+  if(expected && amount < expected){ toast('Сумма меньше тарифа — подтверждение отклонено'); return; }
   try{
-    const r = await api('/api/bot/premium/admin/confirm', { method: 'POST', body: { order_id: orderId } });
+    const r = await api('/api/bot/premium/admin/confirm', { method: 'POST', body: { order_id: orderId, amount: amount } });
     toast('Премиум выдан' + (r.until ? ' до ' + new Date(r.until).toLocaleDateString('ru-RU') : ''));
     openPremiumBot();
   }catch(e){ toast(e.message); }
@@ -3649,10 +3671,9 @@ async function adminApi(action, extra){
       headers: {
         'Content-Type': 'application/json',
         apikey: cfg.key,
-        Authorization: 'Bearer ' + tok,
-        'x-admin-password': pass
+        Authorization: 'Bearer ' + tok
       },
-      body: JSON.stringify(Object.assign({ action: action }, extra || {}))
+      body: JSON.stringify(Object.assign({ action: action, admin_password: pass }, extra || {}))
     });
     const data = await res.json().catch(() => ({}));
     if(!res.ok) throw new Error(data.error || 'Ошибка админки');

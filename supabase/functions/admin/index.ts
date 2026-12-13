@@ -50,12 +50,16 @@ Deno.serve(async (req) => {
   const username = Array.isArray(profRows) && profRows[0] ? String(profRows[0].username) : '';
   if (username !== ADMIN_USER) return json({ error: 'Админка доступна только владельцу' }, 403);
 
-  // 2) и знать пароль
-  const got = (req.headers.get('x-admin-password') || '').trim();
+  // 2) и знать пароль (в теле запроса — чтобы работали любые символы; заголовок как запасной вариант)
+  let body: {
+    action?: string; user_id?: string; banned?: boolean; chat_id?: string;
+    badge?: string; on?: boolean; days?: number; admin_password?: string;
+  } = {};
+  try { body = await req.json(); } catch (_e) { body = {}; }
+
+  const got = String(body.admin_password || req.headers.get('x-admin-password') || '').trim();
   if (!got || got !== ADMIN_PASSWORD) return json({ error: 'Неверный пароль администратора' }, 403);
 
-  let body: { action?: string; user_id?: string; banned?: boolean; chat_id?: string; badge?: string; on?: boolean } = {};
-  try { body = await req.json(); } catch (_e) { body = {}; }
   const action = String(body.action || 'ping');
 
   if (action === 'ping') return json({ ok: true });
