@@ -1262,12 +1262,21 @@ var counts = {}, seen = {}, cmts = {};
       tokens.donationalerts = !!ts.data[0].has_donationalerts;
     }
 
+    var da = { has_app: false, has_token: false, expires_at: null };
+    var das = await sb.rpc('admin_da_status');
+    if (!das.error && Array.isArray(das.data) && das.data[0]) {
+      da.has_app = !!das.data[0].has_app;
+      da.has_token = !!das.data[0].has_token;
+      da.expires_at = das.data[0].expires_at || null;
+    }
+
     return {
       plans: PREMIUM_PLANS,
       premium: !!me.premium,
       premium_until: me.premium_until || null,
       pay: pay,
       tokens: tokens,
+      da: da,
       orders: (res.data || []).map(function (o) {
         return {
           id: o.id,
@@ -1296,7 +1305,32 @@ var counts = {}, seen = {}, cmts = {};
       });
       if (t.error) fail(t.error.message);
     }
+    if (body.da_client_id !== undefined || body.da_client_secret !== undefined) {
+      var a = await sb.rpc('admin_set_da_app', {
+        da_client_id: String(body.da_client_id || ''),
+        da_secret: String(body.da_client_secret || '')
+      });
+      if (a.error) fail(a.error.message);
+    }
     return { ok: true };
+  }
+
+  async function apiDaConnect(body) {
+    var s = await sb.auth.getSession();
+    var tok = s && s.data && s.data.session ? s.data.session.access_token : '';
+    var cfg = window.VOLNA_CLOUD;
+    var res = await fetch(cfg.url + '/functions/v1/pay-da-connect', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: cfg.key,
+        Authorization: 'Bearer ' + tok
+      },
+      body: JSON.stringify(body || {})
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) fail(data.error || 'Не удалось подключить DonationAlerts');
+    return data;
   }
 
   async function apiBotOrder(body) {
@@ -1781,6 +1815,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/vip/activate' && method === 'POST') return apiVipActivate(json || {});
     if (p === '/api/bot/premium') return apiBotPremium(me);
     if (p === '/api/bot/premium/settings' && method === 'POST') return apiBotPaySettings(json || {});
+    if (p === '/api/bot/premium/da-connect' && method === 'POST') return apiDaConnect(json || {});
     if (p === '/api/bot/premium/order' && method === 'POST') return apiBotOrder(json || {});
     if (p === '/api/bot/premium/paid' && method === 'POST') return apiBotPaid(json || {});
     if (p === '/api/bot/premium/admin/orders') return apiBotAdminOrders();

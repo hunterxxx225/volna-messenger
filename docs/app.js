@@ -574,6 +574,7 @@ function enterApp(){
     if(document.visibilityState === 'visible') loadStories();
   });
   setInterval(refreshCurrentChat, 10000);
+  setTimeout(() => { maybeHandleDaCallback(); }, 200);
 }
 
 function hideSplash(){
@@ -831,6 +832,21 @@ function renderChatsNow(){
 
 // ---------------- БОТ «ВОЛНА ПРЕМИУМ» ----------------
 
+async function maybeHandleDaCallback(){
+  const q = new URLSearchParams(location.search);
+  const code = q.get('code');
+  if(!code || q.get('state') !== 'da') return;
+  const redirect = location.origin + location.pathname;
+  try{
+    await api('/api/bot/premium/da-connect', { method: 'POST', body: { code: code, redirect_uri: redirect } });
+    toast('DonationAlerts подключён — оплата будет подтверждаться сама');
+  }catch(e){
+    toast('DonationAlerts: ' + e.message);
+  }
+  try{ history.replaceState(null, '', location.pathname); }catch(e){}
+  openPremiumBot();
+}
+
 function botEntryVisible(q){
   if(archiveViewOn()) return false;
   if(!q) return true;
@@ -1011,6 +1027,34 @@ function renderPremiumBot(d, note){
     daTok.autocomplete = 'off';
     daTok.placeholder = (d.tokens && d.tokens.donationalerts ? 'Токен DonationAlerts задан — можно заменить' : 'Токен DonationAlerts (OAuth)');
 
+    const daId = document.createElement('input');
+    daId.className = 'modal-input bot-pay-input';
+    daId.placeholder = 'DonationAlerts client_id';
+    const daSecret = document.createElement('input');
+    daSecret.className = 'modal-input bot-pay-input';
+    daSecret.type = 'password';
+    daSecret.autocomplete = 'off';
+    daSecret.placeholder = 'DonationAlerts client_secret';
+
+    const daConnect = document.createElement('button');
+    daConnect.type = 'button';
+    daConnect.className = 'primary bot-confirm';
+    daConnect.textContent = 'Подключить DonationAlerts';
+    daConnect.onclick = async () => {
+      const id = daId.value.trim();
+      const sec = daSecret.value.trim();
+      if(!id || !sec){ toast('Укажите client_id и client_secret'); return; }
+      try{
+        await api('/api/bot/premium/settings', { method: 'POST', body: { da_client_id: id, da_client_secret: sec } });
+        const redirect = location.origin + location.pathname;
+        const url = 'https://www.donationalerts.com/oauth/authorize?client_id=' + encodeURIComponent(id)
+          + '&redirect_uri=' + encodeURIComponent(redirect)
+          + '&response_type=code&scope=' + encodeURIComponent('oauth-user-show oauth-donation-index')
+          + '&state=da';
+        location.href = url;
+      }catch(e){ toast(e.message); }
+    };
+
     const save = document.createElement('button');
     save.type = 'button';
     save.className = 'primary bot-confirm';
@@ -1020,6 +1064,10 @@ function renderPremiumBot(d, note){
         const body = { yoomoney: wIn.value.trim(), donationalerts: dIn.value.trim() };
         if(ymTok.value.trim()) body.ym_token = ymTok.value.trim();
         if(daTok.value.trim()) body.da_token = daTok.value.trim();
+        if(daId.value.trim() && daSecret.value.trim()){
+          body.da_client_id = daId.value.trim();
+          body.da_client_secret = daSecret.value.trim();
+        }
         await api('/api/bot/premium/settings', { method: 'POST', body: body });
         toast('Сохранено');
         openPremiumBot();
@@ -1027,9 +1075,10 @@ function renderPremiumBot(d, note){
     };
     const status = document.createElement('div');
     status.className = 'bot-hint';
-    status.textContent = 'Авто-проверка: ЮMoney — ' + (d.tokens && d.tokens.yoomoney ? 'включена' : 'выключена (нет токена)')
-      + ', DonationAlerts — ' + (d.tokens && d.tokens.donationalerts ? 'включена' : 'выключена (нет токена)');
-    wrap.append(wIn, ymTok, dIn, daTok, save, status);
+    const daExp = d.da && d.da.expires_at ? new Date(d.da.expires_at).toLocaleString('ru-RU') : '';
+    status.textContent = 'Авто-проверка: ЮMoney — ' + (d.tokens && d.tokens.yoomoney ? 'включена' : 'нет токена')
+      + '; DonationAlerts — ' + (d.da && d.da.has_token ? ('подключён' + (daExp ? ', токен до ' + daExp : '')) : 'не подключён');
+    wrap.append(wIn, ymTok, dIn, daTok, daId, daSecret, daConnect, save, status);
 
     const h2 = document.createElement('div');
     h2.className = 'bot-section';
