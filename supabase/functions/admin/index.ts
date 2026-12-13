@@ -115,6 +115,11 @@ Deno.serve(async (req) => {
     });
   }
 
+  if (action === 'events') {
+    const rows = await rest('pay_events?select=id,event,detail,created_at&order=id.desc&limit=20');
+    return json({ events: rows || [] });
+  }
+
   if (action === 'orders') {
     const rows = await rest('premium_orders?select=*&order=created_at.desc&limit=200');
     const profs = await rest('profiles?select=id,username,display_name');

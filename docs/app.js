@@ -870,6 +870,12 @@ function daRedirectUri(){
 
 async function maybeHandleDaCallback(){
   const q = new URLSearchParams(location.search);
+  const err = q.get('error');
+  if(err){
+    toast('DonationAlerts: доступ не выдан (' + err + ')');
+    try{ history.replaceState(null, '', location.pathname); }catch(e){}
+    return;
+  }
   let code = q.get('code');
   if(!code){
     try{ code = sessionStorage.getItem('volna.da.code'); }catch(e){}
@@ -3856,14 +3862,47 @@ async function loadAdminStats(){
     }
     const cnt = admEl('#adm-count-orders');
     if(cnt) cnt.textContent = d.orders_open ? String(d.orders_open) : '';
+    loadAdminPayEvents();
     renderAdminOverview();
   }catch(e){
     admEl('#adm-da-state').textContent = 'DonationAlerts: нет данных';
   }
 }
 
-function renderAdminOverview(){
-  const box = admEl('#adm-recent');
+async function loadAdminPayEvents(){
+  const box = admEl('#adm-events');
+  if(!box) return;
+  try{
+    const d = await adminApi('events');
+    const list = d.events || [];
+    box.classList.remove('muted');
+    box.innerHTML = '';
+    if(!list.length){
+      box.classList.add('muted');
+      box.textContent = 'Пока событий нет';
+      return;
+    }
+    list.forEach(ev => {
+      const row = document.createElement('div');
+      row.className = 'adm-row-sub';
+      const when = ev.created_at ? new Date(ev.created_at).toLocaleString('ru-RU') : '';
+      let detail = '';
+      try{
+        if(ev.detail && typeof ev.detail === 'object'){
+          detail = Object.keys(ev.detail).map(k => k + ': ' + String(ev.detail[k])).join(', ');
+        }
+      }catch(e){}
+      row.textContent = (when ? when + ' · ' : '') + ev.event + (detail ? ' — ' + detail : '');
+      row.title = row.textContent;
+      box.append(row);
+    });
+  }catch(e){
+    box.classList.add('muted');
+    box.textContent = 'События недоступны: ' + e.message;
+  }
+}
+
+function renderAdminOverview(){  const box = admEl('#adm-recent');
   if(!box) return;
   box.innerHTML = '';
   const list = adminState.users.slice().sort((a, b) => (b.created_at || 0) - (a.created_at || 0)).slice(0, 6);
