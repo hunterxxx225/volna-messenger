@@ -183,7 +183,9 @@
       status: p.status || '',
       online: pr.online,
       last_seen: pr.last_seen,
-      hide_online: pr.hide_online
+      hide_online: pr.hide_online,
+      premium: !!p.premium,
+      premium_until: p.premium_until || null
     };
   }
 

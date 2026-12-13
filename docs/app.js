@@ -131,8 +131,28 @@ function renderBadgeChips(el, badges){
   });
 }
 
-function showBadgeInfo(kind){
-  const info = BADGE_INFO[kind];
+function appendVipChip(el, user){
+  if(!el || !user) return;
+  const until = user.premium_until ? Date.parse(user.premium_until) : 0;
+  const active = !!user.premium && (!until || until > Date.now());
+  if(!active) return;
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'badge-chip vip';
+  chip.title = until ? 'Волна Премиум до ' + new Date(until).toLocaleDateString('ru-RU') : 'Волна Премиум';
+  const ic = document.createElement('span');
+  ic.className = 'badge-ic vip';
+  ic.textContent = '★';
+  const tx = document.createElement('span');
+  tx.className = 'badge-chip-label';
+  tx.textContent = 'VIP';
+  chip.append(ic, tx);
+  chip.onclick = () => toast(chip.title);
+  el.append(chip);
+  el.classList.remove('hidden');
+}
+
+function showBadgeInfo(kind){  const info = BADGE_INFO[kind];
   if(!info) return;
   const ic = $('#bi-icon');
   ic.className = 'bi-icon ' + kind;
@@ -3186,6 +3206,7 @@ function openProfile(user){
   setAvatar($('#profile-avatar'), user.color, user.name, user.avatar, user.avatar_url);
   $('#profile-name').textContent = user.name;
   renderBadgeChips($('#profile-badges'), user.badges);
+  appendVipChip($('#profile-badges'), user);
   $('#profile-username').textContent = user.username ? '@' + user.username : (user.members || 0) + ' участников';
   $('#profile-bio').textContent = user.bio || (isMe ? 'Расскажите о себе — это увидят друзья.' : 'Без описания');
   $('#profile-meta').textContent = isGroup ? 'Групповой чат' : '';

@@ -1070,6 +1070,9 @@ img,video{max-width:100%}
 .badge-chip:active{transform:scale(.97)}
 .badge-chip.owner{background:rgba(255,199,0,.12);border-color:rgba(255,199,0,.4)}
 .badge-chip.verified{background:rgba(74,158,255,.14);border-color:rgba(74,158,255,.4)}
+.badge-chip.vip{background:linear-gradient(135deg,rgba(227,194,106,.18),rgba(227,194,106,.08));border-color:rgba(227,194,106,.55)}
+.badge-chip.vip .badge-ic{color:#e3c26a}
+.badge-chip.vip .badge-chip-label{color:#e3c26a;font-weight:600}
 .badge-chip .badge-ic{pointer-events:none}
 .badge-chip-label{white-space:nowrap}
 .badge-ic{cursor:pointer}
