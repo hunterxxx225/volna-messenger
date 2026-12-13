@@ -857,6 +857,23 @@ function daRedirectUri(){
   return location.origin + p;
 }
 
+// разбор вставленной ссылки возврата: достаём code и redirect_uri
+function parseDaCode(raw){
+  const s = String(raw || '').trim();
+  if(!s) return null;
+  if(s.indexOf('http') !== 0){
+    return /^[A-Za-z0-9._~-]{8,}$/.test(s) ? { code: s, redirect: daRedirectUri() } : null;
+  }
+  try{
+    const u = new URL(s);
+    const code = u.searchParams.get('code');
+    if(!code) return null;
+    let p = u.pathname.replace(/index\.html?$/i, '');
+    if(!p.endsWith('/')) p += '/';
+    return { code: code, redirect: u.origin + p };
+  }catch(e){ return null; }
+}
+
 // код возврата DonationAlerts запоминаем сразу: если пользователь ещё не вошёл,
 // подключение завершится после входа, а не потеряется
 (function rememberDaCode(){
@@ -1127,6 +1144,24 @@ function renderPremiumBot(d, note){
       }catch(e){ toast(e.message); }
     };
 
+    const daCodeIn = document.createElement('input');
+    daCodeIn.className = 'modal-input bot-pay-input';
+    daCodeIn.placeholder = 'Вставьте адрес из строки браузера после «Разрешить»';
+    const daFinish = document.createElement('button');
+    daFinish.type = 'button';
+    daFinish.className = 'ghost-btn bot-pay-btn';
+    daFinish.textContent = 'Завершить подключение по ссылке';
+    daFinish.onclick = async () => {
+      const parsed = parseDaCode(daCodeIn.value);
+      if(!parsed){ toast('Не вижу код в ссылке — скопируйте адрес целиком'); return; }
+      try{
+        await api('/api/bot/premium/da-connect', { method: 'POST', body: { code: parsed.code, redirect_uri: parsed.redirect } });
+        toast('DonationAlerts подключён — оплата будет подтверждаться сама');
+        openPremiumBot();
+      }catch(e){ toast('DonationAlerts: ' + e.message); }
+    };
+
+
     const save = document.createElement('button');
     save.type = 'button';
     save.className = 'primary bot-confirm';
@@ -1150,7 +1185,7 @@ function renderPremiumBot(d, note){
     const daExp = d.da && d.da.expires_at ? new Date(d.da.expires_at).toLocaleString('ru-RU') : '';
     status.textContent = 'Авто-проверка: ЮMoney — ' + (d.tokens && d.tokens.yoomoney ? 'включена' : 'нет токена')
       + '; DonationAlerts — ' + (d.da && d.da.has_token ? ('подключён' + (daExp ? ', токен до ' + daExp : '')) : 'не подключён');
-    wrap.append(wIn, ymTok, dIn, daTok, daId, daSecret, daConnect, save, status);
+    wrap.append(wIn, ymTok, dIn, daTok, daId, daSecret, daConnect, daCodeIn, daFinish, save, status);
 
     const h2 = document.createElement('div');
     h2.className = 'bot-section';
