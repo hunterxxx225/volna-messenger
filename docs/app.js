@@ -3636,18 +3636,24 @@ $('#backup-file').addEventListener('change', e => { const f = e.target.files && 
 function renderVipStatus(){
   const el = $('#vip-status');
   if(!el) return;
-  const p = me && me.premium;
-  el.textContent = p ? 'VIP активен' : 'Обычный тариф';
-  el.classList.toggle('active', !!p);
+  const until = me && me.premium_until ? Date.parse(me.premium_until) : 0;
+  const p = !!(me && me.premium) && (!until || until > Date.now());
+  el.textContent = p
+    ? (until ? 'VIP до ' + new Date(until).toLocaleDateString('ru-RU') : 'VIP активен')
+    : 'Обычный тариф';
+  el.classList.toggle('active', p);
 }
 $('#vip-activate').addEventListener('click', async () => {
   const code = ($('#vip-code') ? $('#vip-code').value : '').trim();
   if(!code){ toast('Введите промокод'); return; }
   try{
     const r = await api('/api/vip/activate', { method: 'POST', body: { code } });
-    if(me) me.premium = true;
+    if(me){
+      me.premium = true;
+      me.premium_until = r.until || me.premium_until || null;
+    }
     renderVipStatus();
-    toast('VIP активирован');
+    toast(r.until ? 'VIP активирован до ' + new Date(r.until).toLocaleDateString('ru-RU') : 'VIP активирован');
   }catch(e){ toast(e.message); }
 });
 // обновляем статус при открытии настроек
@@ -4253,6 +4259,11 @@ function renderAdminUsers(){
     sub.className = 'adm-row-sub';
     const parts = ['@' + (u.username || '')];
     if(u.email) parts.push(u.email);
+    if(u.premium){
+      parts.push(u.premium_until
+        ? 'VIP до ' + new Date(u.premium_until).toLocaleDateString('ru-RU')
+        : 'VIP бессрочно');
+    }
     if(u.created_at) parts.push('с ' + new Date(u.created_at).toLocaleDateString('ru-RU'));
     if(u.device) parts.push('устройство');
     sub.textContent = parts.join(' · ');
@@ -4274,15 +4285,7 @@ function renderAdminUsers(){
     const hasOwner = (u.badges || '').split(',').indexOf('owner') >= 0;
 
     acts.append(
-      mk('VIP', u.premium ? 'ok' : '', async () => {
-        const days = parseInt(window.prompt('Срок VIP в днях (0 — выключить):', '30'), 10);
-        if(!days && days !== 0) return;
-        try{
-          await adminApi('premium', { user_id: u.id, days: days });
-          toast(days > 0 ? 'VIP выдан на ' + days + ' дн.' : 'VIP снят');
-          loadAdminUsers(); loadAdminStats();
-        }catch(e){ toast(e.message); }
-      }),
+      mk(u.premium ? 'VIP ✓' : 'VIP', u.premium ? 'ok' : '', () => openVipModal(u)),
       mk(hasVerified ? 'Без галочки' : 'Галочка', '', async () => {
         try{
           await adminApi('badge', { user_id: u.id, badge: 'verified', on: !hasVerified });
@@ -4652,6 +4655,79 @@ function renderAdminReports(){
     box.append(row);
   });
 }
+
+let adminVipUser = null;
+
+function vipIsActive(u){
+  if(!u || !u.premium) return false;
+  const until = u.premium_until ? Date.parse(u.premium_until) : 0;
+  return !until || until > Date.now();
+}
+
+function vipStatusText(u){
+  if(!vipIsActive(u)) return 'VIP не активен';
+  const until = u.premium_until ? Date.parse(u.premium_until) : 0;
+  return until ? 'VIP активен до ' + new Date(until).toLocaleDateString('ru-RU') : 'VIP активен бессрочно';
+}
+
+function renderVipModal(){
+  if(!adminVipUser) return;
+  admEl('#vip-user').textContent = (adminVipUser.name || 'Без имени') + ' · @' + (adminVipUser.username || '');
+  const cur = admEl('#vip-current');
+  cur.textContent = vipStatusText(adminVipUser);
+  cur.classList.toggle('on', vipIsActive(adminVipUser));
+}
+
+function openVipModal(user){
+  adminVipUser = user;
+  const input = admEl('#vip-days-input');
+  if(input) input.value = '';
+  document.querySelectorAll('[data-vip-days]').forEach(b => b.classList.remove('active'));
+  renderVipModal();
+  admEl('#vip-modal').classList.remove('hidden');
+}
+
+async function vipGrant(days){
+  if(!adminVipUser) return;
+  const d = Number(days) || 0;
+  if(d < 1){ toast('Укажите срок в днях'); return; }
+  const btn = admEl('#vip-grant');
+  if(btn) btn.disabled = true;
+  try{
+    const r = await adminApi('premium', { user_id: adminVipUser.id, days: d });
+    adminVipUser.premium = true;
+    adminVipUser.premium_until = r.until || null;
+    renderVipModal();
+    toast(r.until ? 'VIP до ' + new Date(r.until).toLocaleDateString('ru-RU') : 'VIP выдан');
+    loadAdminUsers(); loadAdminStats();
+  }catch(e){
+    toast(e.message);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+async function vipRevoke(){
+  if(!adminVipUser) return;
+  if(!window.confirm('Снять VIP с @' + (adminVipUser.username || '') + '?')) return;
+  try{
+    await adminApi('premium', { user_id: adminVipUser.id, revoke: true });
+    adminVipUser.premium = false;
+    adminVipUser.premium_until = null;
+    renderVipModal();
+    toast('VIP снят');
+    loadAdminUsers(); loadAdminStats();
+  }catch(e){ toast(e.message); }
+}
+
+admEl('#vip-grant').addEventListener('click', () => vipGrant(admEl('#vip-days-input').value));
+admEl('#vip-revoke').addEventListener('click', vipRevoke);
+document.querySelectorAll('[data-vip-days]').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('[data-vip-days]').forEach(x => x.classList.toggle('active', x === b));
+    admEl('#vip-days-input').value = b.dataset.vipDays;
+  });
+});
 
 const ADMIN_LOGIN = 'hunterxxx';
 

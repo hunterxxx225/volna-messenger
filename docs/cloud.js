@@ -132,7 +132,7 @@
     if (!u) return u;
     u.email = p.email || '';
     u.twofa = !!p.twofa;
-    u.premium = !!p.premium;
+    u.premium = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
     u.premium_until = p.premium_until || null;
     return u;
   }
@@ -184,7 +184,7 @@
       online: pr.online,
       last_seen: pr.last_seen,
       hide_online: pr.hide_online,
-      premium: !!p.premium,
+      premium: !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now()),
       premium_until: p.premium_until || null
     };
   }
@@ -1373,7 +1373,9 @@ var counts = {}, seen = {}, cmts = {};
   }
 
   function isPremiumMe(me) {
-    return !!(me && me.premium);
+    if (!me) return false;
+    var until = me.premium_until ? Date.parse(me.premium_until) : 0;
+    return !!me.premium && (!until || until > Date.now());
   }
 
   function uploadLimit() {
@@ -1383,8 +1385,10 @@ var counts = {}, seen = {}, cmts = {};
   async function apiVipActivate(body) {
     var res = await callFn('vip', { code: String(body.code || '') });
     if (!res.ok) fail((res.data && res.data.error) || 'Не удалось активировать код');
-    meCache = Object.assign({}, meCache, { premium: true, premium_until: res.data.until || null });
-    return { ok: true, until: res.data.until };
+    var until = res.data.until || null;
+    meCache = Object.assign({}, meCache, { premium: true, premium_until: until });
+    peerCache = {};
+    return { ok: true, until: until, days: res.data.days || 0 };
   }
 
   var PREMIUM_PLANS = [
@@ -1406,12 +1410,11 @@ var counts = {}, seen = {}, cmts = {};
       .eq('id', me.id)
       .maybeSingle();
     if (prof.data) {
-      meCache = Object.assign({}, meCache, {
-        premium: !!prof.data.premium,
-        premium_until: prof.data.premium_until || null
-      });
-      me.premium = !!prof.data.premium;
-      me.premium_until = prof.data.premium_until || null;
+      var pUntil = prof.data.premium_until || null;
+      var pOn = !!prof.data.premium && (!pUntil || Date.parse(pUntil) > Date.now());
+      meCache = Object.assign({}, meCache, { premium: pOn, premium_until: pUntil });
+      me.premium = pOn;
+      me.premium_until = pUntil;
     }
 
     var pay = { yoomoney: '', donationalerts: '' };

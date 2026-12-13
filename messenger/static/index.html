@@ -645,6 +645,28 @@
   </div>
 </div>
 
+<!-- ВЫДАЧА VIP -->
+<div id="vip-modal" class="modal hidden" style="z-index:4200">
+  <div class="modal-card vip-card">
+    <div class="modal-head">
+      <b>Волна Премиум</b>
+      <button class="ghost-btn" data-close="vip-modal">Закрыть</button>
+    </div>
+    <div id="vip-user" class="vip-user muted"></div>
+    <div id="vip-current" class="vip-current"></div>
+    <div class="vip-presets">
+      <button class="adm-chip" type="button" data-vip-days="30">30 дней</button>
+      <button class="adm-chip" type="button" data-vip-days="90">90 дней</button>
+      <button class="adm-chip" type="button" data-vip-days="365">365 дней</button>
+    </div>
+    <input id="vip-days-input" class="modal-input" type="number" min="1" max="36500" placeholder="Свой срок в днях">
+    <div class="vip-actions">
+      <button id="vip-grant" class="primary" type="button">Выдать / продлить</button>
+      <button id="vip-revoke" class="ghost-btn danger" type="button">Снять VIP</button>
+    </div>
+  </div>
+</div>
+
 <!-- АДМИНКА -->
 <div id="admin" class="adm hidden">
   <div class="adm-shell">

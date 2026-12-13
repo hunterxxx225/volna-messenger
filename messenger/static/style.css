@@ -287,6 +287,17 @@ input,textarea{font-family:inherit;color:var(--text);background:none;border:0;ou
 }
 .bubble.media{padding:4px;background:var(--bubble-in)}
 
+/* ---------- выдача VIP ---------- */
+.vip-card{width:min(420px,100%)}
+.vip-user{margin:4px 0 10px;font-size:13px}
+.vip-current{padding:10px 12px;border-radius:10px;background:var(--panel2);font-size:13px;margin-bottom:10px;line-height:1.4}
+.vip-current.on{color:#e3c26a}
+.vip-presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.vip-presets .adm-chip.active{background:var(--active);border-color:var(--active);color:var(--active-text)}
+.vip-actions{display:flex;gap:8px;margin-top:10px}
+.vip-actions .primary{flex:1}
+.ghost-btn.danger{color:#f0a58f}
+
 /* ---------- опросы ---------- */
 .poll-card{width:min(420px,100%)}
 .poll-options{display:flex;flex-direction:column;gap:6px;margin:10px 0}

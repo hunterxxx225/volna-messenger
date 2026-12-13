@@ -55,6 +55,7 @@ Deno.serve(async (req) => {
     action?: string; user_id?: string; banned?: boolean; chat_id?: string;
     badge?: string; on?: boolean; days?: number; admin_password?: string;
     order_id?: number; paid_amount?: number | null; message_id?: number;
+    revoke?: boolean; report_id?: number; status?: string;
   } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
 
@@ -75,7 +76,7 @@ Deno.serve(async (req) => {
       email: u.email || null,
       banned: !!u.banned,
       badges: u.badges || '',
-      premium: !!u.premium,
+      premium: !!u.premium && (!u.premium_until || new Date(String(u.premium_until)).getTime() > Date.now()),
       premium_until: u.premium_until || null,
       created_at: u.created_at ? Date.parse(String(u.created_at)) : null,
       device: u.device_id ? String(u.device_id).slice(0, 10) : '',
@@ -89,7 +90,7 @@ Deno.serve(async (req) => {
       rest('profiles?select=id&limit=5000'),
       rest('chats?select=id&limit=5000'),
       rest('messages?select=id&deleted=eq.false&limit=20000'),
-      rest('profiles?select=id&premium=eq.true&limit=5000'),
+      rest('profiles?select=id,premium_until&premium=eq.true&limit=5000'),
       rest('premium_orders?select=id&status=in.(pending,review)&limit=5000'),
       rest('premium_orders?select=id&status=eq.paid&limit=5000'),
       rest('payment_settings?id=eq.1&select=yoomoney_wallet,donationalerts_link'),
@@ -103,7 +104,7 @@ Deno.serve(async (req) => {
       users: (users || []).length,
       chats: (chats || []).length,
       messages: (messages || []).length,
-      vip: (vipRows || []).length,
+      vip: (vipRows || []).filter((v: Record<string, unknown>) => !v.premium_until || new Date(String(v.premium_until)).getTime() > Date.now()).length,
       orders_open: (openOrders || []).length,
       orders_paid: (paidOrders || []).length,
       pay_link: String(s.donationalerts_link || ''),
@@ -237,19 +238,27 @@ Deno.serve(async (req) => {
     const uid = String(body.user_id || '');
     const days = Number(body.days || 0);
     if (!uid) return json({ error: 'Не указан пользователь' }, 400);
-    if (days <= 0) {
-      await rest('profiles?id=eq.' + uid, {
-        method: 'PATCH',
-        body: JSON.stringify({ premium: false, premium_until: null })
+
+    if (body.revoke || days <= 0) {
+      const off = await rest('rpc/admin_revoke_premium', {
+        method: 'POST',
+        body: JSON.stringify({ p_uid: uid })
       });
-      return json({ ok: true, premium: false });
+      if (off && (off as Record<string, unknown>).message) {
+        return json({ error: String((off as Record<string, unknown>).message) }, 400);
+      }
+      return json({ ok: true, premium: false, until: null });
     }
-    const until = new Date(Date.now() + days * 86400000).toISOString();
-    await rest('profiles?id=eq.' + uid, {
-      method: 'PATCH',
-      body: JSON.stringify({ premium: true, premium_until: until })
+
+    const r = await rest('rpc/admin_grant_premium', {
+      method: 'POST',
+      body: JSON.stringify({ p_uid: uid, p_days: days })
     });
-    return json({ ok: true, premium: true, until });
+    if (r && (r as Record<string, unknown>).message) {
+      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    }
+    const until = Array.isArray(r) ? r[0] : r;
+    return json({ ok: true, premium: true, until, days });
   }
 
   if (action === 'vipcode') {

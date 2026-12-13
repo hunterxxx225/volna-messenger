@@ -1,4 +1,5 @@
 // Edge Function: активация VIP-кода.
+// Код одноразовый: выдаётся атомарно, срок продлевается от текущего.
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -26,7 +27,11 @@ function rest(path: string, init: RequestInit = {}) {
       'Content-Type': 'application/json',
       ...(init.headers || {})
     }
-  }).then(r => r.json().catch(() => null));
+  }).then(async (r) => {
+    const text = await r.text();
+    try { return JSON.parse(text); }
+    catch (_e) { return text; }
+  });
 }
 
 Deno.serve(async (req) => {
@@ -47,24 +52,37 @@ Deno.serve(async (req) => {
   const code = String(body.code || '').trim().toUpperCase();
   if (!code) return json({ error: 'Введите код' }, 400);
 
-  const rows = await rest('vip_codes?code=eq.' + code + '&select=code,days,used_by,used_at');
-  const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
-  if (!row) return json({ error: 'Код не найден' }, 404);
-  if (row.used_by) return json({ error: 'Код уже использован' }, 403);
-
-  const update = await rest('vip_codes?code=eq.' + code, {
+  // код забираем атомарно: сработает только если used_by ещё пуст
+  const claimed = await rest('vip_codes?code=eq.' + encodeURIComponent(code) + '&used_by=is.null', {
     method: 'PATCH',
-    headers: { Prefer: 'return=minimal' },
+    headers: { Prefer: 'return=representation' },
     body: JSON.stringify({ used_by: me.id, used_at: new Date().toISOString() })
   });
 
+  const row = Array.isArray(claimed) && claimed[0] ? claimed[0] : null;
+  if (!row) {
+    const exists = await rest('vip_codes?code=eq.' + encodeURIComponent(code) + '&select=used_by');
+    if (Array.isArray(exists) && exists[0]) return json({ error: 'Код уже использован' }, 403);
+    return json({ error: 'Код не найден' }, 404);
+  }
+
   const days = Number(row.days || 0);
-  const until = new Date(Date.now() + days * 86400000).toISOString();
-  await rest('profiles?id=eq.' + me.id, {
-    method: 'PATCH',
-    headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ premium: true, premium_until: until })
+  const granted = await rest('rpc/admin_grant_premium', {
+    method: 'POST',
+    body: JSON.stringify({ p_uid: me.id, p_days: days })
   });
 
-  return json({ ok: true, until });
+  const failed = granted && typeof granted === 'object' && !Array.isArray(granted) &&
+    (granted as Record<string, unknown>).message;
+  if (failed) {
+    // не теряем код, если начисление не удалось
+    await rest('vip_codes?code=eq.' + encodeURIComponent(code), {
+      method: 'PATCH',
+      body: JSON.stringify({ used_by: null, used_at: null })
+    });
+    return json({ error: 'Не удалось начислить VIP' }, 500);
+  }
+
+  const until = Array.isArray(granted) ? granted[0] : granted;
+  return json({ ok: true, until, days });
 });
