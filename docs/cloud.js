@@ -1262,12 +1262,13 @@ var counts = {}, seen = {}, cmts = {};
       tokens.donationalerts = !!ts.data[0].has_donationalerts;
     }
 
-    var da = { has_app: false, has_token: false, expires_at: null };
+    var da = { has_app: false, has_token: false, expires_at: null, client_id: '' };
     var das = await sb.rpc('admin_da_status');
     if (!das.error && Array.isArray(das.data) && das.data[0]) {
       da.has_app = !!das.data[0].has_app;
       da.has_token = !!das.data[0].has_token;
       da.expires_at = das.data[0].expires_at || null;
+      da.client_id = String(das.data[0].client_id || '');
     }
 
     return {

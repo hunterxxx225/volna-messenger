@@ -1048,23 +1048,35 @@ function renderPremiumBot(d, note){
 
     const daId = document.createElement('input');
     daId.className = 'modal-input bot-pay-input';
-    daId.placeholder = 'DonationAlerts client_id';
+    daId.placeholder = (d.da && d.da.client_id)
+      ? 'DonationAlerts client_id — уже сохранён (' + d.da.client_id + ')'
+      : 'DonationAlerts client_id';
     const daSecret = document.createElement('input');
     daSecret.className = 'modal-input bot-pay-input';
     daSecret.type = 'password';
     daSecret.autocomplete = 'off';
-    daSecret.placeholder = 'DonationAlerts client_secret';
+    daSecret.placeholder = (d.da && d.da.has_app)
+      ? 'client_secret сохранён — можно заменить'
+      : 'DonationAlerts client_secret';
 
     const daConnect = document.createElement('button');
     daConnect.type = 'button';
     daConnect.className = 'primary bot-confirm';
     daConnect.textContent = 'Подключить DonationAlerts';
     daConnect.onclick = async () => {
-      const id = daId.value.trim();
+      let id = daId.value.trim();
       const sec = daSecret.value.trim();
-      if(!id || !sec){ toast('Укажите client_id и client_secret'); return; }
+      const hasApp = !!(d.da && d.da.has_app);
       try{
-        await api('/api/bot/premium/settings', { method: 'POST', body: { da_client_id: id, da_client_secret: sec } });
+        if(id && sec){
+          await api('/api/bot/premium/settings', { method: 'POST', body: { da_client_id: id, da_client_secret: sec } });
+        } else if(!hasApp){
+          toast('Укажите client_id и client_secret');
+          return;
+        } else {
+          id = (d.da && d.da.client_id) || '';
+        }
+        if(!id){ toast('Не найден client_id приложения'); return; }
         const redirect = daRedirectUri();
         const url = 'https://www.donationalerts.com/oauth/authorize?client_id=' + encodeURIComponent(id)
           + '&redirect_uri=' + encodeURIComponent(redirect)
