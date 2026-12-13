@@ -2397,7 +2397,10 @@ $('#input').addEventListener('input', () => {
   }
 });
 $('#input').addEventListener('keydown', e => {
-  if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendText(); }
+  if(e.key === 'Enter' && !e.shiftKey){
+    if(slashOpen()){ e.preventDefault(); runSlashActive(); return; }
+    e.preventDefault(); sendText();
+  }
 });
 $('#btn-send').addEventListener('click', sendText);
 
@@ -6391,6 +6394,128 @@ $('#input').addEventListener('keydown', e => {
 });
 document.addEventListener('click', e => {
   if(!e.target.closest('#mention-list') && !e.target.closest('#input')) hideMentions();
+});
+
+// ---------- слэш-команды ----------
+function openStickers(){
+  const btn = $('#btn-emoji');
+  const panel = $('#emoji-panel');
+  const closed = !panel || panel.classList.contains('hidden');
+  if(closed && btn) btn.click();
+  setTimeout(() => {
+    const tabs = document.querySelectorAll('.ep-tab');
+    if(tabs[1]) tabs[1].click();
+  }, 40);
+}
+
+const SLASH_COMMANDS = [
+  { cmd: 'poll', icon: '📊', title: 'Опрос', desc: 'вопрос и варианты ответа', run: () => openPollModal() },
+  { cmd: 'photo', icon: '🖼', title: 'Фото или видео', desc: 'отправить из галереи', run: () => $('#file-input').click() },
+  { cmd: 'file', icon: '📎', title: 'Файл', desc: 'документ любого типа', run: () => $('#file-any').click() },
+  { cmd: 'voice', icon: '🎤', title: 'Голосовое', desc: 'записать голос', run: () => $('#btn-voice-msg').click() },
+  { cmd: 'circle', icon: '⭕', title: 'Кружок', desc: 'видео-сообщение', run: () => $('#btn-record').click() },
+  { cmd: 'sticker', icon: '😊', title: 'Стикер', desc: 'отправить стикер', run: openStickers }
+];
+
+let slashCache = [], slashActive = 0;
+
+function slashBox(){ return $('#slash-list'); }
+
+function slashOpen(){
+  const b = slashBox();
+  return !!b && !b.classList.contains('hidden');
+}
+
+function slashQuery(){
+  const input = $('#input');
+  if(!input) return null;
+  const m = String(input.value || '').match(/^\/([a-zA-Zа-яА-Я0-9_]*)$/);
+  return m ? m[1].toLowerCase() : null;
+}
+
+function hideSlash(){
+  const b = slashBox();
+  if(b){ b.classList.add('hidden'); b.innerHTML = ''; }
+  slashCache = [];
+}
+
+function updateSlash(){
+  const q = slashQuery();
+  const box = slashBox();
+  if(q === null || !box){ hideSlash(); return; }
+
+  const list = SLASH_COMMANDS.filter(c =>
+    !q || c.cmd.indexOf(q) === 0 || c.title.toLowerCase().indexOf(q) >= 0
+  ).slice(0, 8);
+
+  slashCache = list;
+  if(!list.length){ hideSlash(); return; }
+
+  const comp = document.querySelector('.composer');
+  if(comp) box.style.bottom = Math.round(comp.getBoundingClientRect().height + 8) + 'px';
+
+  slashActive = 0;
+  box.innerHTML = '';
+  list.forEach((c, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'slash-item' + (i === 0 ? ' active' : '');
+    const ic = document.createElement('span');
+    ic.className = 'slash-ic';
+    ic.textContent = c.icon;
+    const nm = document.createElement('span');
+    nm.className = 'slash-name';
+    nm.textContent = '/' + c.cmd + ' · ' + c.title;
+    const ds = document.createElement('span');
+    ds.className = 'slash-desc';
+    ds.textContent = c.desc;
+    b.append(ic, nm, ds);
+    b.addEventListener('mousedown', e => { e.preventDefault(); runSlash(c); });
+    box.append(b);
+  });
+  box.classList.remove('hidden');
+}
+
+function moveSlash(dir){
+  if(!slashOpen() || !slashCache.length) return false;
+  slashActive = (slashActive + dir + slashCache.length) % slashCache.length;
+  [...slashBox().children].forEach((el, i) => el.classList.toggle('active', i === slashActive));
+  return true;
+}
+
+function runSlash(c){
+  const input = $('#input');
+  if(input){ input.value = ''; autoGrow(); }
+  if(current) draftSet(current.id, '');
+  hideSlash();
+  try{ c.run(); }catch(e){ toast(e.message); }
+}
+
+function runSlashActive(){
+  const c = slashCache[slashActive];
+  if(c) runSlash(c);
+}
+
+$('#input').addEventListener('input', () => updateSlash());
+$('#input').addEventListener('keydown', e => {
+  if(!slashOpen()) return;
+  if(e.key === 'ArrowDown'){ e.preventDefault(); moveSlash(1); }
+  if(e.key === 'ArrowUp'){ e.preventDefault(); moveSlash(-1); }
+  if(e.key === 'Tab'){ e.preventDefault(); runSlashActive(); }
+  if(e.key === 'Escape'){ e.preventDefault(); hideSlash(); }
+});
+document.addEventListener('click', e => {
+  if(!e.target.closest('#slash-list') && !e.target.closest('#input')) hideSlash();
+});
+
+$('#file-any').addEventListener('change', async () => {
+  const input = $('#file-any');
+  const file = input.files && input.files[0];
+  input.value = '';
+  if(!file || !current) return;
+  try{
+    await uploadFile(file, 'file');
+  }catch(e){ toast(e.message); }
 });
 
 const BG_KEY = 'volna.chatbg';
