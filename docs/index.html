@@ -1,7 +1,7 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="2a3d0e86">
+  <meta name="volna-build" content="f6bee5d7">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=2a3d0e86">
+<link rel="stylesheet" href="style.css?v=f6bee5d7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -462,6 +462,7 @@
     <input id="backup-file" type="file" accept="application/json,.json" hidden>
     </div>
 </div>
+</div>
 
 <!-- НОВЫЙ ЧАТ -->
 <!-- КОД НА ПОЧТУ -->
@@ -621,40 +622,104 @@
 </div>
 
 <!-- АДМИНКА -->
-<div id="admin" class="modal hidden">
-  <div class="modal-card admin-card">
-    <div class="modal-head">
-      <b>Админка</b>
-      <button id="admin-close" class="ghost-btn">Закрыть</button>
-    </div>
+<div id="admin" class="adm hidden">
+  <div class="adm-shell">
+    <aside class="adm-side">
+      <div class="adm-brand"><span class="adm-logo">W</span><div><b>Волна</b><div class="adm-brand-sub">админ-панель</div></div></div>
+      <nav class="adm-nav">
+        <button class="adm-nav-item active" data-admin-tab="overview"><span>Обзор</span></button>
+        <button class="adm-nav-item" data-admin-tab="users"><span>Пользователи</span><em id="adm-count-users"></em></button>
+        <button class="adm-nav-item" data-admin-tab="chats"><span>Чаты</span><em id="adm-count-chats"></em></button>
+        <button class="adm-nav-item" data-admin-tab="orders"><span>Заказы</span><em id="adm-count-orders" class="adm-badge-num"></em></button>
+      </nav>
+      <div class="adm-side-foot">
+        <div id="adm-da-state" class="adm-da muted">DonationAlerts: проверяю…</div>
+        <button id="admin-close" class="adm-close">Закрыть</button>
+      </div>
+    </aside>
 
-    <div id="admin-login">
-      <div class="otp-hint">Просмотр пользователей, чатов и блокировка аккаунтов</div>
-      <input id="admin-pass" class="modal-input" type="password" placeholder="Пароль администратора">
-      <div id="admin-err" class="otp-error"></div>
-      <div class="otp-actions">
-        <button id="admin-enter" class="primary">Войти</button>
+    <main class="adm-main">
+      <div id="admin-login" class="adm-login">
+        <div class="adm-login-card">
+          <div class="adm-login-ic">🔒</div>
+          <b>Вход в админ-панель</b>
+          <div class="muted">Введите пароль администратора</div>
+          <input id="admin-pass" class="modal-input" type="password" placeholder="Пароль" autocomplete="current-password">
+          <div id="admin-err" class="adm-err"></div>
+          <button id="admin-enter" class="primary">Войти</button>
+        </div>
       </div>
-    </div>
 
-    <div id="admin-body" class="hidden">
-      <div class="tabs small">
-        <button class="tab active" data-admin-tab="users">Пользователи</button>
-        <button class="tab" data-admin-tab="chats">Чаты</button>
+      <div id="admin-body" class="hidden adm-body">
+        <header class="adm-head">
+          <div>
+            <h2 id="adm-title">Обзор</h2>
+            <div id="adm-sub" class="muted">Сводка по мессенджеру</div>
+          </div>
+          <div class="adm-head-tools">
+            <input id="admin-search" class="modal-input adm-search" placeholder="Поиск: имя, @логин, почта, чат…">
+            <button id="admin-reload" class="ghost-btn" type="button" title="Обновить">⟳</button>
+          </div>
+        </header>
+
+        <section id="admin-overview" class="adm-pane">
+          <div class="adm-stats">
+            <div class="adm-stat"><em id="st-users">—</em><span>пользователей</span></div>
+            <div class="adm-stat"><em id="st-chats">—</em><span>чатов</span></div>
+            <div class="adm-stat"><em id="st-msgs">—</em><span>сообщений</span></div>
+            <div class="adm-stat"><em id="st-vip">—</em><span>VIP</span></div>
+            <div class="adm-stat warn"><em id="st-orders">—</em><span>заказов в работе</span></div>
+          </div>
+          <div class="adm-two">
+            <div class="adm-card">
+              <div class="adm-card-head"><b>Последние регистрации</b></div>
+              <div id="adm-recent" class="adm-list"></div>
+            </div>
+            <div class="adm-card">
+              <div class="adm-card-head"><b>Быстрые действия</b></div>
+              <div class="adm-quick">
+                <button id="vip-make" class="ghost-btn" type="button">Создать VIP-код</button>
+                <input id="vip-days" class="modal-input" type="number" min="1" max="365" placeholder="дней, напр. 30">
+                <div id="vip-new-code" class="adm-code"></div>
+              </div>
+              <div class="adm-card-head" style="margin-top:14px"><b>Оплата</b></div>
+              <div id="adm-pay-state" class="adm-list muted">Проверяю настройки…</div>
+            </div>
+          </div>
+        </section>
+
+        <section id="admin-users" class="adm-pane hidden">
+          <div class="adm-filters">
+            <button class="adm-chip active" data-user-filter="all">Все</button>
+            <button class="adm-chip" data-user-filter="banned">Забаненные</button>
+            <button class="adm-chip" data-user-filter="vip">VIP</button>
+            <button class="adm-chip" data-user-filter="online">Онлайн</button>
+          </div>
+          <div id="admin-users-list" class="adm-list"></div>
+        </section>
+
+        <section id="admin-chats" class="adm-pane hidden">
+          <div id="admin-chats-list" class="adm-list"></div>
+          <div id="admin-chat-view" class="hidden">
+            <div class="adm-chat-head">
+              <button id="admin-back" class="ghost-btn" type="button">← Назад</button>
+              <b id="admin-chat-title"></b>
+              <span id="admin-chat-meta" class="muted"></span>
+            </div>
+            <div id="admin-msgs" class="adm-msgs"></div>
+          </div>
+        </section>
+
+        <section id="admin-orders" class="adm-pane hidden">
+          <div class="adm-filters">
+            <button class="adm-chip active" data-order-filter="open">В работе</button>
+            <button class="adm-chip" data-order-filter="all">Все</button>
+            <button class="adm-chip" data-order-filter="paid">Оплаченные</button>
+          </div>
+          <div id="admin-orders-list" class="adm-list"></div>
+        </section>
       </div>
-      <input id="admin-search" class="modal-input" placeholder="Поиск: имя, @логин или почта">
-      <div class="admin-vip-tool">
-        <input id="vip-days" class="modal-input" type="number" min="1" max="365" placeholder="Срок VIP, дней">
-        <button id="vip-make" class="ghost-btn" type="button">Создать код</button>
-        <span id="vip-new-code" class="muted"></span>
-      </div>
-      <div id="admin-users" class="user-list"></div>
-      <div id="admin-chats" class="user-list hidden"></div>
-      <div id="admin-chat-view" class="hidden">
-        <button id="admin-back" class="ghost-btn" style="margin-bottom:8px">← К чатам</button>
-        <div id="admin-msgs" class="admin-msgs"></div>
-      </div>
-    </div>
+    </main>
   </div>
 </div>
 
@@ -693,10 +758,10 @@
 <input id="story-file" type="file" accept="image/*,video/*" hidden>
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=2a3d0e86"></script>
-    <script src="config.js?v=2a3d0e86"></script>
-    <script src="cloud.js?v=2a3d0e86"></script>
-<script src="native.js?v=2a3d0e86"></script>
-<script src="app.js?v=2a3d0e86"></script>
+    <script src="supabase.js?v=f6bee5d7"></script>
+    <script src="config.js?v=f6bee5d7"></script>
+    <script src="cloud.js?v=f6bee5d7"></script>
+<script src="native.js?v=f6bee5d7"></script>
+<script src="app.js?v=f6bee5d7"></script>
 </body>
 </html>

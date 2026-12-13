@@ -54,6 +54,7 @@ Deno.serve(async (req) => {
   let body: {
     action?: string; user_id?: string; banned?: boolean; chat_id?: string;
     badge?: string; on?: boolean; days?: number; admin_password?: string;
+    order_id?: number; paid_amount?: number | null; message_id?: number;
   } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
 
@@ -65,19 +66,118 @@ Deno.serve(async (req) => {
   if (action === 'ping') return json({ ok: true });
 
   if (action === 'users') {
-    const users = await rest('profiles?select=id,username,display_name,email,banned,device_id,last_seen,badges,premium,premium_until&order=created_at.asc');
+    const users = await rest('profiles?select=id,username,display_name,color,email,banned,device_id,last_seen,badges,premium,premium_until,created_at&order=created_at.asc');
     const list = (users || []).map((u: Record<string, unknown>) => ({
       id: u.id,
       username: u.username,
       name: u.display_name,
+      color: u.color || '',
       email: u.email || null,
       banned: !!u.banned,
       badges: u.badges || '',
       premium: !!u.premium,
+      premium_until: u.premium_until || null,
+      created_at: u.created_at ? Date.parse(String(u.created_at)) : null,
       device: u.device_id ? String(u.device_id).slice(0, 10) : '',
       online: u.last_seen ? (Date.now() - new Date(String(u.last_seen)).getTime() < 60000) : false
     }));
     return json({ users: list });
+  }
+
+  if (action === 'stats') {
+    const [users, chats, messages, vipRows, openOrders, paidOrders, settings, secrets, prof] = await Promise.all([
+      rest('profiles?select=id&limit=5000'),
+      rest('chats?select=id&limit=5000'),
+      rest('messages?select=id&deleted=eq.false&limit=20000'),
+      rest('profiles?select=id&premium=eq.true&limit=5000'),
+      rest('premium_orders?select=id&status=in.(pending,review)&limit=5000'),
+      rest('premium_orders?select=id&status=eq.paid&limit=5000'),
+      rest('payment_settings?id=eq.1&select=yoomoney_wallet,donationalerts_link'),
+      rest('payment_secrets?id=eq.1&select=donationalerts_token,da_refresh_token,da_expires_at'),
+      rest('profiles?select=username&username=eq.' + encodeURIComponent(ADMIN_USER))
+    ]);
+    const s = Array.isArray(settings) && settings[0] ? settings[0] as Record<string, unknown> : {};
+    const sc = Array.isArray(secrets) && secrets[0] ? secrets[0] as Record<string, unknown> : {};
+    const token = String(sc.donationalerts_token || '');
+    return json({
+      users: (users || []).length,
+      chats: (chats || []).length,
+      messages: (messages || []).length,
+      vip: (vipRows || []).length,
+      orders_open: (openOrders || []).length,
+      orders_paid: (paidOrders || []).length,
+      pay_link: String(s.donationalerts_link || ''),
+      pay_wallet: String(s.yoomoney_wallet || ''),
+      da_token: token.length > 0,
+      da_until: sc.da_expires_at || null,
+      da_refreshed: String(sc.da_refresh_token || '').length > 0,
+      admin: Array.isArray(prof) && prof[0] ? String((prof[0] as Record<string, unknown>).username) : ''
+    });
+  }
+
+  if (action === 'orders') {
+    const rows = await rest('premium_orders?select=*&order=created_at.desc&limit=200');
+    const profs = await rest('profiles?select=id,username,display_name');
+    const byId = new Map<string, Record<string, unknown>>();
+    (profs || []).forEach((p: Record<string, unknown>) => byId.set(String(p.id), p));
+    const list = (rows || []).map((o: Record<string, unknown>) => {
+      const p = byId.get(String(o.user_id)) || {};
+      return {
+        id: Number(o.id),
+        user_id: o.user_id,
+        username: p.username || '',
+        name: p.display_name || '',
+        plan: o.plan,
+        days: Number(o.days || 0),
+        amount: Number(o.amount || 0),
+        status: o.status,
+        created_at: o.created_at ? Date.parse(String(o.created_at)) : null,
+        paid_via: o.paid_via || '',
+        paid_amount: o.paid_amount == null ? null : Number(o.paid_amount),
+        paid_at: o.paid_at ? Date.parse(String(o.paid_at)) : null,
+        txn: o.txn || ''
+      };
+    });
+    return json({ orders: list });
+  }
+
+  if (action === 'order-confirm') {
+    const oid = Number(body.order_id || 0);
+    if (!oid) return json({ error: 'Не указан заказ' }, 400);
+    const paid = body.paid_amount == null ? null : Number(body.paid_amount);
+    const r = await rest('rpc/confirm_order_payment', {
+      method: 'POST',
+      body: JSON.stringify({ p_order: oid, p_provider: 'manual', p_txn: null, p_paid_amount: paid })
+    });
+    const row = Array.isArray(r) && r[0] ? r[0] as Record<string, unknown> : null;
+    if (r && !Array.isArray(r) && (r as Record<string, unknown>).message) {
+      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    }
+    if (!row || !row.ok) return json({ error: String((row && row.reason) || 'Не удалось подтвердить') }, 400);
+    return json({ ok: true, until: row.until, reason: row.reason });
+  }
+
+  if (action === 'order-cancel') {
+    const oid = Number(body.order_id || 0);
+    if (!oid) return json({ error: 'Не указан заказ' }, 400);
+    const rows = await rest('premium_orders?id=eq.' + oid + '&select=status');
+    const cur = Array.isArray(rows) && rows[0] ? String((rows[0] as Record<string, unknown>).status) : '';
+    if (cur === 'paid') return json({ error: 'Заказ уже оплачен' }, 400);
+    await rest('premium_orders?id=eq.' + oid, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'cancelled', updated_at: new Date().toISOString() })
+    });
+    return json({ ok: true });
+  }
+
+  if (action === 'msg-delete') {
+    const mid = Number(body.message_id || 0);
+    if (!mid) return json({ error: 'Не указано сообщение' }, 400);
+    await rest('messages?id=eq.' + mid, {
+      method: 'PATCH',
+      body: JSON.stringify({ deleted: true, text: null, media_url: null })
+    });
+    return json({ ok: true });
   }
 
   if (action === 'premium') {
@@ -155,6 +255,7 @@ Deno.serve(async (req) => {
       const names = byChat.get(String(c.id)) || [];
       return {
         id: c.id,
+        type: c.type || 'dm',
         title: c.title || names.slice(0, 3).join(', ') || 'Чат',
         members: names.length,
         msgs: msgCount.get(String(c.id)) || 0

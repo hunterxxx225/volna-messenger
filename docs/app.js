@@ -413,8 +413,25 @@ async function submitForm(form){
   const fd = new FormData(form);
   const data = Object.fromEntries(fd.entries());
   data.device = deviceId();
-  $('#auth-error').classList.add('hidden');
+  const errEl = $('#auth-error');
+  const btn = form.querySelector('button[type=submit]');
+  errEl.classList.add('hidden');
+  if(btn && btn.disabled) return;
   try{
+    if(form.id === 'form-register'){
+      const u = String(data.username || '').trim().toLowerCase();
+      const nm = String(data.name || '').trim();
+      const pw = String(data.password || '');
+      if(!/^[a-z0-9_]{3,20}$/.test(u)){
+        throw new Error('Логин: 3–20 символов, только латиница, цифры и _');
+      }
+      if(!nm || nm.length > 40) throw new Error('Имя: от 1 до 40 символов');
+      if(pw.length < 6) throw new Error('Пароль — не короче 6 символов');
+      data.username = u;
+      data.name = nm;
+      form.querySelector('[name=username]').value = u;
+    }
+    if(btn){ btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = form.id === 'form-register' ? 'Создаём…' : 'Входим…'; }
     const r = await api(form.id === 'form-register' ? '/api/register' : '/api/login', { method: 'POST', body: data });
 
     // второй фактор: код на почту
@@ -431,9 +448,10 @@ async function submitForm(form){
     }
     enterApp();
   }catch(e){
-    const el = $('#auth-error');
-    el.textContent = e.message;
-    el.classList.remove('hidden');
+    errEl.textContent = e.message;
+    errEl.classList.remove('hidden');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = btn.dataset.label || btn.textContent; }
   }
 }
 $('#form-login').addEventListener('submit', e => { e.preventDefault(); submitForm(e.target); });
@@ -3682,6 +3700,7 @@ async function adminApi(action, extra){
 
   const routes = {
     ping: ['/api/admin/check', 'GET'],
+    stats: ['/api/admin/stats', 'GET'],
     users: ['/api/admin/users', 'GET'],
     chats: ['/api/admin/chats', 'GET'],
     messages: ['/api/admin/messages?chat_id=' + encodeURIComponent((extra || {}).chat_id || ''), 'GET'],
@@ -3703,219 +3722,387 @@ async function adminApi(action, extra){
   return data;
 }
 
-function adminShowLoggedIn(show){
-  document.querySelector('#admin-login').classList.toggle('hidden', show);
-  document.querySelector('#admin-body').classList.toggle('hidden', !show);
+const adminState = {
+  tab: 'overview',
+  q: '',
+  users: [],
+  chats: [],
+  orders: [],
+  stats: null,
+  userFilter: 'all',
+  orderFilter: 'open',
+  chatId: null,
+  chatTitle: ''
+};
+
+function admEl(sel){ return document.querySelector(sel); }
+
+function admSetLoggedIn(show){
+  admEl('#admin-login').classList.toggle('hidden', show);
+  admEl('#admin-body').classList.toggle('hidden', !show);
+}
+
+function admErr(msg){
+  const el = admEl('#admin-err');
+  if(el) el.textContent = msg || '';
+}
+
+function admTitleFor(tab){
+  if(tab === 'users') return ['Пользователи', 'Управление аккаунтами'];
+  if(tab === 'chats') return ['Чаты', 'Переписки и сообщения'];
+  if(tab === 'orders') return ['Заказы', 'Подписка «Волна Премиум»'];
+  return ['Обзор', 'Сводка по мессенджеру'];
+}
+
+function admSwitchTab(tab){
+  adminState.tab = tab;
+  document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.toggle('active', b.dataset.adminTab === tab));
+  ['overview', 'users', 'chats', 'orders'].forEach(name => {
+    const pane = admEl('#admin-' + name);
+    if(pane) pane.classList.toggle('hidden', name !== tab);
+  });
+  const [title, sub] = admTitleFor(tab);
+  admEl('#adm-title').textContent = title;
+  admEl('#adm-sub').textContent = sub;
+  admEl('#admin-search').placeholder = tab === 'chats'
+    ? 'Поиск чата по названию'
+    : (tab === 'orders' ? 'Поиск: номер, @логин, тариф' : 'Поиск: имя, @логин, почта');
+  if(tab === 'overview') renderAdminOverview();
+  if(tab === 'users') renderAdminUsers();
+  if(tab === 'chats') renderAdminChats();
+  if(tab === 'orders') renderAdminOrders();
 }
 
 async function openAdmin(){
-  document.querySelector('#admin').classList.remove('hidden');
+  admEl('#admin').classList.remove('hidden');
   closeModal('profile');
-  document.querySelector('#admin-err').textContent = '';
+  admErr('');
   if(adminPassword()){
     try{
       await adminApi('ping');
-      adminShowLoggedIn(true);
-      loadAdminUsers();
+      admSetLoggedIn(true);
+      loadAdminAll();
       return;
     }catch(e){
       setAdminPassword('');
     }
   }
-  adminShowLoggedIn(false);
-  setTimeout(() => { try{ document.querySelector('#admin-pass').focus(); }catch(e){} }, 80);
+  admSetLoggedIn(false);
+  setTimeout(() => { try{ admEl('#admin-pass').focus(); }catch(e){} }, 80);
 }
 
 async function adminEnter(){
-  const pass = (document.querySelector('#admin-pass').value || '').trim();
-  const err = document.querySelector('#admin-err');
-  if(!pass){ err.textContent = 'Введите пароль'; return; }
+  const pass = (admEl('#admin-pass').value || '').trim();
+  const btn = admEl('#admin-enter');
+  if(!pass){ admErr('Введите пароль'); return; }
   setAdminPassword(pass);
+  if(btn){ btn.disabled = true; btn.textContent = 'Проверяю…'; }
   try{
     await adminApi('ping');
-    err.textContent = '';
-    adminShowLoggedIn(true);
-    loadAdminUsers();
+    admErr('');
+    admSetLoggedIn(true);
+    admEl('#admin-pass').value = '';
+    loadAdminAll();
   }catch(e){
     setAdminPassword('');
-    err.textContent = e.message;
+    admErr(e.message);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = 'Войти'; }
   }
 }
 
-let adminUsersCache = [];
+function loadAdminAll(){
+  admSwitchTab(adminState.tab);
+  loadAdminStats();
+  loadAdminUsers();
+  loadAdminChats();
+  loadAdminOrders();
+}
 
-document.addEventListener('click', e => {
-  if(e.target && e.target.id === 'vip-make'){
-    const days = parseInt((document.querySelector('#vip-days') || {}).value || '', 10);
-    if(!days || days <= 0){ toast('Укажите срок дней'); return; }
-    adminApi('vipcode', { days }).then(d => {
-      const el = document.querySelector('#vip-new-code');
-      if(el) el.textContent = 'Код: ' + (d.code || '');
-      if(navigator.clipboard && navigator.clipboard.writeText){
-        try{ navigator.clipboard.writeText(d.code || ''); }catch(e){}
-      }
-      toast('Код создан');
-    }).catch(e => toast(e.message));
-  }
-});
-
-async function loadAdminUsers(){
-  const box = document.querySelector('#admin-users');
-  box.innerHTML = '<div class="muted" style="padding:12px">Загрузка…</div>';
+async function loadAdminStats(){
   try{
-    const d = await adminApi('users');
-    adminUsersCache = d.users || [];
-    renderAdminUsers();
+    const d = await adminApi('stats');
+    adminState.stats = d;
+    admEl('#st-users').textContent = d.users != null ? d.users : '—';
+    admEl('#st-chats').textContent = d.chats != null ? d.chats : '—';
+    admEl('#st-msgs').textContent = d.messages != null ? d.messages : '—';
+    admEl('#st-vip').textContent = d.vip != null ? d.vip : '—';
+    admEl('#st-orders').textContent = d.orders_open != null ? d.orders_open : '—';
+    const da = admEl('#adm-da-state');
+    if(da){
+      da.classList.remove('muted', 'ok', 'bad');
+      if(d.da_token){
+        da.classList.add('ok');
+        da.textContent = 'DonationAlerts: подключён' + (d.da_until ? ' · до ' + new Date(d.da_until).toLocaleDateString('ru-RU') : '');
+      }else{
+        da.classList.add('bad');
+        da.textContent = 'DonationAlerts: не подключён';
+      }
+    }
+    const pay = admEl('#adm-pay-state');
+    if(pay){
+      pay.innerHTML = '';
+      const rows = [
+        ['Ссылка на донаты', d.pay_link || '—'],
+        ['Кошелёк ЮMoney', d.pay_wallet || '—'],
+        ['Заказов оплачено', d.orders_paid != null ? String(d.orders_paid) : '—']
+      ];
+      rows.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'adm-row-sub';
+        row.textContent = r[0] + ': ' + r[1];
+        pay.append(row);
+      });
+    }
+    const cnt = admEl('#adm-count-orders');
+    if(cnt) cnt.textContent = d.orders_open ? String(d.orders_open) : '';
+    renderAdminOverview();
   }catch(e){
-    box.innerHTML = '<div class="muted" style="padding:12px">' + e.message + '</div>';
+    admEl('#adm-da-state').textContent = 'DonationAlerts: нет данных';
   }
+}
+
+function renderAdminOverview(){
+  const box = admEl('#adm-recent');
+  if(!box) return;
+  box.innerHTML = '';
+  const list = adminState.users.slice().sort((a, b) => (b.created_at || 0) - (a.created_at || 0)).slice(0, 6);
+  if(!list.length){
+    box.innerHTML = '<div class="adm-row-sub">Пока нет данных</div>';
+    return;
+  }
+  list.forEach(u => {
+    const row = document.createElement('div');
+    row.className = 'adm-row';
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    av.textContent = (u.name || u.username || '?').slice(0, 1).toUpperCase();
+    const body = document.createElement('div');
+    body.className = 'adm-row-body';
+    const title = document.createElement('div');
+    title.className = 'adm-row-title';
+    title.textContent = u.name || 'Без имени';
+    const sub = document.createElement('div');
+    sub.className = 'adm-row-sub';
+    sub.textContent = '@' + (u.username || '') + (u.created_at ? ' · ' + new Date(u.created_at).toLocaleDateString('ru-RU') : '');
+    body.append(title, sub);
+    row.append(av, body);
+    box.append(row);
+  });
+}
+
+function loadAdminUsers(){
+  const box = admEl('#admin-users-list');
+  if(box && adminState.tab === 'users') box.innerHTML = '<div class="adm-row-sub">Загрузка…</div>';
+  adminApi('users').then(d => {
+    adminState.users = d.users || [];
+    const cnt = admEl('#adm-count-users');
+    if(cnt) cnt.textContent = String(adminState.users.length);
+    renderAdminUsers();
+    renderAdminOverview();
+  }).catch(e => {
+    if(box) box.innerHTML = '<div class="adm-row-sub">' + e.message + '</div>';
+  });
+}
+
+function adminUserMatches(u, q){
+  if(!q) return true;
+  const s = [(u.name || ''), (u.username || ''), (u.email || '')].join(' ').toLowerCase();
+  return s.indexOf(q) >= 0;
 }
 
 function renderAdminUsers(){
-  const box = document.querySelector('#admin-users');
-  const q = (document.querySelector('#admin-search') ? document.querySelector('#admin-search').value : '')
-    .trim().toLowerCase();
+  const box = admEl('#admin-users-list');
+  if(!box) return;
+  const q = (adminState.q || '').toLowerCase();
+  const f = adminState.userFilter;
+  const list = adminState.users.filter(u => {
+    if(!adminUserMatches(u, q)) return false;
+    if(f === 'banned') return !!u.banned;
+    if(f === 'vip') return !!u.premium;
+    if(f === 'online') return !!u.online;
+    return true;
+  });
   box.innerHTML = '';
-  const list = !q ? adminUsersCache : adminUsersCache.filter(u =>
-    (u.name || '').toLowerCase().indexOf(q) >= 0 ||
-    (u.username || '').toLowerCase().indexOf(q) >= 0 ||
-    (u.email || '').toLowerCase().indexOf(q) >= 0);
   if(!list.length){
-    box.innerHTML = '<div class="muted" style="padding:12px">Никого не найдено</div>';
+    box.innerHTML = '<div class="adm-row-sub">Никого не найдено</div>';
     return;
   }
-  {
-    list.forEach(u => {
-      const row = document.createElement('div');
-      row.className = 'user-item';
+  list.forEach(u => {
+    const row = document.createElement('div');
+    row.className = 'adm-row';
 
-      const av = document.createElement('div');
-      av.className = 'avatar';
-      av.textContent = (u.name || '?').slice(0, 1).toUpperCase();
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    av.textContent = (u.name || u.username || '?').slice(0, 1).toUpperCase();
+    if(u.color) av.style.background = u.color;
 
-      const body = document.createElement('div');
-      body.className = 'chat-body';
-      body.innerHTML = '<div class="un"></div><div class="uh"></div>';
-      const un = body.querySelector('.un');
-      un.textContent = (u.name || 'Без имени') + (u.banned ? ' · забанен' : '');
-      const ubm = document.createElement('span'); ubm.className = 'badges';
-      applyBadges(ubm, u.badges); un.append(' ', ubm);
-      const sub = '@' + (u.username || '') + (u.email ? ' · ' + u.email : '') +
-        (u.device ? ' · устройство' : ' · без устройства');
-      body.querySelector('.uh').textContent = sub;
+    const body = document.createElement('div');
+    body.className = 'adm-row-body';
 
-      const acts = document.createElement('div');
-      acts.className = 'admin-row-actions';
+    const title = document.createElement('div');
+    title.className = 'adm-row-title';
+    title.append(document.createTextNode(u.name || 'Без имени'));
+    if(u.banned){ const t = document.createElement('span'); t.className = 'adm-tag bad'; t.textContent = 'забанен'; title.append(t); }
+    if(u.premium){ const t = document.createElement('span'); t.className = 'adm-tag vip'; t.textContent = 'VIP'; title.append(t); }
+    if(u.online && !u.banned){ const t = document.createElement('span'); t.className = 'adm-tag on'; t.textContent = 'онлайн'; title.append(t); }
+    const badges = (u.badges || '').split(',').filter(Boolean);
+    badges.forEach(b => {
+      const t = document.createElement('span');
+      t.className = 'adm-tag';
+      t.textContent = b === 'owner' ? 'владелец' : (b === 'verified' ? 'галочка' : b);
+      title.append(t);
+    });
 
-      const ban = document.createElement('button');
-      ban.className = 'ghost-btn';
-      ban.textContent = u.banned ? 'Разбанить' : 'Забанить';
-      ban.onclick = async () => {
-        try{
-          await adminApi('ban', { user_id: u.id, banned: !u.banned });
-          loadAdminUsers();
-          toast(u.banned ? 'Пользователь разбанен' : 'Пользователь забанен');
-        }catch(e){ toast(e.message); }
-      };
+    const sub = document.createElement('div');
+    sub.className = 'adm-row-sub';
+    const parts = ['@' + (u.username || '')];
+    if(u.email) parts.push(u.email);
+    if(u.created_at) parts.push('с ' + new Date(u.created_at).toLocaleDateString('ru-RU'));
+    if(u.device) parts.push('устройство');
+    sub.textContent = parts.join(' · ');
 
-      const reset = document.createElement('button');
-      reset.className = 'ghost-btn';
-      reset.textContent = 'Сбросить устройство';
-      reset.onclick = async () => {
-        try{
-          await adminApi('device-reset', { user_id: u.id });
-          loadAdminUsers();
-          toast('Привязка к устройству снята');
-        }catch(e){ toast(e.message); }
-      };
+    body.append(title, sub);
 
-      const hasVerified = (u.badges || '').split(',').indexOf('verified') >= 0;
-      const ver = document.createElement('button');
-      ver.className = 'ghost-btn' + (hasVerified ? ' active-badge' : '');
-      ver.textContent = hasVerified ? 'Снять галочку' : 'Галочка';
-      ver.onclick = async () => {
-        try{
-          await adminApi('badge', { user_id: u.id, badge: 'verified', on: !hasVerified });
-          loadAdminUsers();
-          toast(hasVerified ? 'Галочка снята' : 'Галочка выдана');
-        }catch(e){ toast(e.message); }
-      };
+    const acts = document.createElement('div');
+    acts.className = 'adm-row-actions';
 
-      const hasOwner = (u.badges || '').split(',').indexOf('owner') >= 0;
-      const own = document.createElement('button');
-      own.className = 'ghost-btn' + (hasOwner ? ' active-badge' : '');
-      own.textContent = hasOwner ? 'Снять владельца' : 'Владелец';
-      own.onclick = async () => {
-        try{
-          await adminApi('badge', { user_id: u.id, badge: 'owner', on: !hasOwner });
-          loadAdminUsers();
-          toast(hasOwner ? 'Метка владельца снята' : 'Метка владельца выдана');
-        }catch(e){ toast(e.message); }
-      };
+    const mk = (label, cls, fn) => {
+      const b = document.createElement('button');
+      b.className = 'adm-btn ' + (cls || '');
+      b.textContent = label;
+      b.onclick = fn;
+      return b;
+    };
 
-      const vip = document.createElement('button');
-      vip.className = 'ghost-btn' + (u.premium ? ' active-badge' : '');
-      vip.textContent = u.premium ? 'VIP ✔' : 'VIP';
-      vip.onclick = async () => {
+    const hasVerified = (u.badges || '').split(',').indexOf('verified') >= 0;
+    const hasOwner = (u.badges || '').split(',').indexOf('owner') >= 0;
+
+    acts.append(
+      mk('VIP', u.premium ? 'ok' : '', async () => {
         const days = parseInt(window.prompt('Срок VIP в днях (0 — выключить):', '30'), 10);
         if(!days && days !== 0) return;
         try{
-          await adminApi('premium', { user_id: u.id, days });
-          loadAdminUsers();
+          await adminApi('premium', { user_id: u.id, days: days });
           toast(days > 0 ? 'VIP выдан на ' + days + ' дн.' : 'VIP снят');
+          loadAdminUsers(); loadAdminStats();
         }catch(e){ toast(e.message); }
-      };
+      }),
+      mk(hasVerified ? 'Без галочки' : 'Галочка', '', async () => {
+        try{
+          await adminApi('badge', { user_id: u.id, badge: 'verified', on: !hasVerified });
+          toast(hasVerified ? 'Галочка снята' : 'Галочка выдана');
+          loadAdminUsers();
+        }catch(e){ toast(e.message); }
+      }),
+      mk(hasOwner ? 'Без владельца' : 'Владелец', '', async () => {
+        try{
+          await adminApi('badge', { user_id: u.id, badge: 'owner', on: !hasOwner });
+          toast(hasOwner ? 'Метка владельца снята' : 'Метка владельца выдана');
+          loadAdminUsers();
+        }catch(e){ toast(e.message); }
+      }),
+      mk(u.banned ? 'Разбанить' : 'Забанить', u.banned ? 'ok' : 'danger', async () => {
+        try{
+          await adminApi('ban', { user_id: u.id, banned: !u.banned });
+          toast(u.banned ? 'Пользователь разбанен' : 'Пользователь забанен');
+          loadAdminUsers(); loadAdminStats();
+        }catch(e){ toast(e.message); }
+      }),
+      mk('Сбросить устройство', '', async () => {
+        try{
+          await adminApi('device-reset', { user_id: u.id });
+          toast('Привязка к устройству снята');
+          loadAdminUsers();
+        }catch(e){ toast(e.message); }
+      })
+    );
 
-      acts.append(ver, own, vip, ban, reset);
-      row.append(av, body, acts);
-      box.append(row);
-    });
-  }
+    row.append(av, body, acts);
+    box.append(row);
+  });
 }
 
-async function loadAdminChats(){
-  const box = document.querySelector('#admin-chats');
-  box.innerHTML = '<div class="muted" style="padding:12px">Загрузка…</div>';
-  try{
-    const d = await adminApi('chats');
-    box.innerHTML = '';
-    (d.chats || []).forEach(c => {
-      const row = document.createElement('div');
-      row.className = 'user-item';
-      const av = document.createElement('div');
-      av.className = 'avatar';
-      av.textContent = (c.title || 'Ч').slice(0, 1).toUpperCase();
-      const body = document.createElement('div');
-      body.className = 'chat-body';
-      body.innerHTML = '<div class="un"></div><div class="uh"></div>';
-      body.querySelector('.un').textContent = c.title;
-      body.querySelector('.uh').textContent = c.members + ' участников · ' + c.msgs + ' сообщений';
-      row.append(av, body);
-      row.onclick = () => openAdminChat(c.id, c.title);
-      box.append(row);
-    });
-  }catch(e){
-    box.innerHTML = '<div class="muted" style="padding:12px">' + e.message + '</div>';
+function loadAdminChats(){
+  const box = admEl('#admin-chats-list');
+  if(box && adminState.tab === 'chats') box.innerHTML = '<div class="adm-row-sub">Загрузка…</div>';
+  adminApi('chats').then(d => {
+    adminState.chats = d.chats || [];
+    const cnt = admEl('#adm-count-chats');
+    if(cnt) cnt.textContent = String(adminState.chats.length);
+    renderAdminChats();
+  }).catch(e => {
+    if(box) box.innerHTML = '<div class="adm-row-sub">' + e.message + '</div>';
+  });
+}
+
+function renderAdminChats(){
+  const box = admEl('#admin-chats-list');
+  if(!box) return;
+  const view = admEl('#admin-chat-view');
+  if(adminState.chatId){
+    box.classList.add('hidden');
+    if(view) view.classList.remove('hidden');
+    return;
   }
+  box.classList.remove('hidden');
+  if(view) view.classList.add('hidden');
+  const q = (adminState.q || '').toLowerCase();
+  const list = adminState.chats.filter(c => !q || String(c.title || '').toLowerCase().indexOf(q) >= 0);
+  box.innerHTML = '';
+  if(!list.length){
+    box.innerHTML = '<div class="adm-row-sub">Чатов не найдено</div>';
+    return;
+  }
+  list.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'adm-row clickable';
+    const av = document.createElement('div');
+    av.className = 'avatar';
+    av.textContent = c.type === 'channel' ? '#' : (c.title || 'Ч').slice(0, 1).toUpperCase();
+    const body = document.createElement('div');
+    body.className = 'adm-row-body';
+    const title = document.createElement('div');
+    title.className = 'adm-row-title';
+    title.textContent = c.title;
+    const sub = document.createElement('div');
+    sub.className = 'adm-row-sub';
+    sub.textContent = c.members + ' участников · ' + c.msgs + ' сообщений';
+    body.append(title, sub);
+    const acts = document.createElement('div');
+    acts.className = 'adm-row-actions';
+    acts.textContent = 'Открыть →';
+    acts.style.color = 'var(--muted)';
+    acts.style.fontSize = '12px';
+    row.append(av, body, acts);
+    row.onclick = () => openAdminChat(c.id, c.title);
+    box.append(row);
+  });
 }
 
 async function openAdminChat(id, title){
-  document.querySelector('#admin-chats').classList.add('hidden');
-  document.querySelector('#admin-users').classList.add('hidden');
-  document.querySelector('#admin-chat-view').classList.remove('hidden');
-  const box = document.querySelector('#admin-msgs');
-  box.innerHTML = '<div class="muted" style="padding:12px">Загрузка…</div>';
+  adminState.chatId = id;
+  adminState.chatTitle = title || '';
+  admEl('#admin-chat-title').textContent = title || 'Чат';
+  admEl('#admin-chat-meta').textContent = '';
+  const box = admEl('#admin-msgs');
+  box.innerHTML = '<div class="adm-row-sub">Загрузка…</div>';
+  renderAdminChats();
   try{
     const d = await adminApi('messages', { chat_id: id });
     box.innerHTML = '';
-    if(!d.messages || !d.messages.length){
-      box.innerHTML = '<div class="muted" style="padding:12px">Сообщений нет</div>';
+    const msgs = d.messages || [];
+    if(!msgs.length){
+      box.innerHTML = '<div class="adm-row-sub">Сообщений нет</div>';
       return;
     }
-    d.messages.forEach(m => {
+    admEl('#admin-chat-meta').textContent = msgs.length + ' сообщений';
+    msgs.forEach(m => {
       const el = document.createElement('div');
       el.className = 'admin-msg';
 
+      const head = document.createElement('div');
+      head.className = 'adm-msg-head';
       const who = document.createElement('div');
       who.className = 'who';
       who.textContent = m.author;
@@ -3923,7 +4110,19 @@ async function openAdminChat(id, title){
       when.className = 'when';
       when.textContent = m.ts ? fmtClock(m.ts) : '';
       who.append(when);
-      el.append(who);
+      const del = document.createElement('button');
+      del.className = 'adm-msg-del';
+      del.textContent = 'Удалить';
+      del.onclick = async () => {
+        if(!window.confirm('Удалить сообщение?')) return;
+        try{
+          await adminApi('msg-delete', { message_id: m.id });
+          el.remove();
+          toast('Сообщение удалено');
+        }catch(e){ toast(e.message); }
+      };
+      head.append(who, del);
+      el.append(head);
 
       const media = m.media || '';
       const isVoice = m.kind === 'voice' || (m.kind === 'file' && m.text === 'voice');
@@ -3940,7 +4139,7 @@ async function openAdminChat(id, title){
         img.loading = 'lazy';
         img.onclick = () => openImage(media);
         el.append(img);
-      } else if(media && m.kind === 'video_note'){
+      } else if(media && (m.kind === 'video_note' || m.kind === 'video')){
         const v = document.createElement('video');
         v.src = media;
         v.controls = true;
@@ -3970,10 +4169,97 @@ async function openAdminChat(id, title){
       }
       box.append(el);
     });
-    box.scrollTop = box.scrollHeight;
   }catch(e){
-    box.innerHTML = '<div class="muted" style="padding:12px">' + e.message + '</div>';
+    box.innerHTML = '<div class="adm-row-sub">' + e.message + '</div>';
   }
+}
+
+function loadAdminOrders(){
+  const box = admEl('#admin-orders-list');
+  if(box && adminState.tab === 'orders') box.innerHTML = '<div class="adm-row-sub">Загрузка…</div>';
+  adminApi('orders').then(d => {
+    adminState.orders = d.orders || [];
+    renderAdminOrders();
+  }).catch(e => {
+    if(box) box.innerHTML = '<div class="adm-row-sub">' + e.message + '</div>';
+  });
+}
+
+function adminOrderStatus(status){
+  if(status === 'paid') return ['оплачен', 'paid'];
+  if(status === 'review') return ['проверить', 'review'];
+  if(status === 'cancelled') return ['отменён', 'bad'];
+  return ['ожидает', ''];
+}
+
+function renderAdminOrders(){
+  const box = admEl('#admin-orders-list');
+  if(!box) return;
+  const q = (adminState.q || '').toLowerCase();
+  const f = adminState.orderFilter;
+  const list = adminState.orders.filter(o => {
+    if(f === 'open' && (o.status === 'paid' || o.status === 'cancelled')) return false;
+    if(f === 'paid' && o.status !== 'paid') return false;
+    if(!q) return true;
+    return ('#' + o.id + ' ' + (o.username || '') + ' ' + (o.name || '') + ' ' + (o.plan || '')).toLowerCase().indexOf(q) >= 0;
+  });
+  box.innerHTML = '';
+  if(!list.length){
+    box.innerHTML = '<div class="adm-row-sub">Заказов нет</div>';
+    return;
+  }
+  list.forEach(o => {
+    const row = document.createElement('div');
+    row.className = 'adm-row';
+    const body = document.createElement('div');
+    body.className = 'adm-row-body';
+    const title = document.createElement('div');
+    title.className = 'adm-row-title';
+    const [label, cls] = adminOrderStatus(o.status);
+    title.append(document.createTextNode('#' + o.id + ' · ' + (o.name || o.username || '—')));
+    const tag = document.createElement('span');
+    tag.className = 'adm-tag ' + cls;
+    tag.textContent = label;
+    title.append(tag);
+    const sub = document.createElement('div');
+    sub.className = 'adm-row-sub';
+    const when = o.created_at ? new Date(o.created_at).toLocaleString('ru-RU') : '';
+    sub.textContent = '@' + (o.username || '') + ' · ' + o.plan + ' · ' + o.days + ' дн. · ' + o.amount + ' ₽' +
+      (o.paid_via ? ' · ' + o.paid_via : '') + (when ? ' · ' + when : '');
+    body.append(title, sub);
+
+    const acts = document.createElement('div');
+    acts.className = 'adm-row-actions';
+    if(o.status !== 'paid'){
+      const ok = document.createElement('button');
+      ok.className = 'adm-btn ok';
+      ok.textContent = 'Подтвердить';
+      ok.onclick = async () => {
+        try{
+          await adminApi('order-confirm', { order_id: o.id, paid_amount: o.amount });
+          toast('Оплата подтверждена, премиум выдан');
+          loadAdminOrders(); loadAdminStats(); loadAdminUsers();
+        }catch(e){ toast(e.message); }
+      };
+      acts.append(ok);
+    }
+    if(o.status !== 'cancelled' && o.status !== 'paid'){
+      const cancel = document.createElement('button');
+      cancel.className = 'adm-btn danger';
+      cancel.textContent = 'Отменить';
+      cancel.onclick = async () => {
+        if(!window.confirm('Отменить заказ #' + o.id + '?')) return;
+        try{
+          await adminApi('order-cancel', { order_id: o.id });
+          toast('Заказ отменён');
+          loadAdminOrders(); loadAdminStats();
+        }catch(e){ toast(e.message); }
+      };
+      acts.append(cancel);
+    }
+    row.append(body, acts);
+    box.append(row);
+  });
 }
 
 const ADMIN_LOGIN = 'hunterxxx';
@@ -3994,23 +4280,55 @@ document.querySelector('#admin-pass').addEventListener('keydown', e => {
   if(e.key === 'Enter'){ e.preventDefault(); adminEnter(); }
 });
 document.querySelector('#admin-back').addEventListener('click', () => {
-  document.querySelector('#admin-chat-view').classList.add('hidden');
-  document.querySelector('#admin-chats').classList.remove('hidden');
+  adminState.chatId = null;
+  adminState.chatTitle = '';
+  admEl('#admin-msgs').innerHTML = '';
+  renderAdminChats();
 });
-document.querySelector('#admin-search').addEventListener('input', () => {
-  if(adminUsersCache.length) renderAdminUsers();
+document.querySelector('#admin-reload').addEventListener('click', () => {
+  loadAdminAll();
+  toast('Обновлено');
+});
+document.querySelector('#admin-search').addEventListener('input', e => {
+  adminState.q = (e.target.value || '').trim().toLowerCase();
+  if(adminState.tab === 'users') renderAdminUsers();
+  if(adminState.tab === 'chats') renderAdminChats();
+  if(adminState.tab === 'orders') renderAdminOrders();
 });
 
 document.querySelector('#admin').addEventListener('click', e => {
   const tab = e.target.closest('[data-admin-tab]');
-  if(!tab) return;
-  document.querySelectorAll('[data-admin-tab]').forEach(t => t.classList.toggle('active', t === tab));
-  const users = tab.dataset.adminTab === 'users';
-  document.querySelector('#admin-users').classList.toggle('hidden', !users);
-  document.querySelector('#admin-chats').classList.toggle('hidden', users);
-  document.querySelector('#admin-chat-view').classList.add('hidden');
-  if(users) loadAdminUsers();
-  else loadAdminChats();
+  if(tab){ admSwitchTab(tab.dataset.adminTab); return; }
+
+  const uf = e.target.closest('[data-user-filter]');
+  if(uf){
+    adminState.userFilter = uf.dataset.userFilter;
+    document.querySelectorAll('[data-user-filter]').forEach(b => b.classList.toggle('active', b === uf));
+    renderAdminUsers();
+    return;
+  }
+
+  const of = e.target.closest('[data-order-filter]');
+  if(of){
+    adminState.orderFilter = of.dataset.orderFilter;
+    document.querySelectorAll('[data-order-filter]').forEach(b => b.classList.toggle('active', b === of));
+    renderAdminOrders();
+  }
+});
+
+document.addEventListener('click', e => {
+  if(e.target && e.target.id === 'vip-make'){
+    const days = parseInt((document.querySelector('#vip-days') || {}).value || '', 10);
+    if(!days || days <= 0){ toast('Укажите срок дней'); return; }
+    adminApi('vipcode', { days }).then(d => {
+      const el = document.querySelector('#vip-new-code');
+      if(el) el.textContent = 'Код: ' + (d.code || '');
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        try{ navigator.clipboard.writeText(d.code || ''); }catch(e){}
+      }
+      toast('Код создан и скопирован');
+    }).catch(e => toast(e.message));
+  }
 });
 
 // ---------------- старт ----------------

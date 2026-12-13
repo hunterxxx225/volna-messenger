@@ -598,6 +598,8 @@
       fail(msg);
     }
     if (!up.data.session) {
+      var ids = up.data.user && up.data.user.identities;
+      if (Array.isArray(ids) && !ids.length) fail('Такой логин уже занят');
       fail('В проекте Supabase включено подтверждение email — отключите его в Authentication → Providers → Email');
     }
 
@@ -752,6 +754,39 @@
       };
     });
     return { chats: chats, messages: messages };
+  }
+
+  async function apiMediaSearch(q) {
+    var term = String(q.get('q') || '').trim();
+    var mq = sb.from('messages')
+      .select('id,chat_id,user_id,kind,text,media_url,created_at')
+      .eq('deleted', false)
+      .not('media_url', 'is', null)
+      .in('kind', ['photo', 'video', 'video_note', 'voice', 'file'])
+      .order('id', { ascending: false })
+      .limit(60);
+    if (term) mq = mq.ilike('text', '%' + term + '%');
+    var res = await mq;
+    if (res.error) fail(res.error.message);
+    var rows = res.data || [];
+    await withAuthors(rows);
+    var all = await loadChats();
+    var titleById = {};
+    all.forEach(function (c) { titleById[c.id] = c.title || 'Чат'; });
+    return { media: rows.map(function (m) {
+      var p = m.profiles || {};
+      return {
+        id: m.id,
+        chat_id: m.chat_id,
+        chat_title: titleById[m.chat_id] || 'Чат',
+        author: p.display_name || '',
+        color: p.color || '#5288c1',
+        kind: m.kind,
+        media: m.media_url,
+        text: m.text || '',
+        ts: Date.parse(m.created_at)
+      };
+    }) };
   }
 
   async function apiChannels(q) {
@@ -1788,6 +1823,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/channels') return apiChannels(q);
     if (p === '/api/channel/preview') return apiChannelPreview(q);
     if (p === '/api/search') return apiSearch(q);
+    if (p === '/api/media/search') return apiMediaSearch(q);
     if (p === '/api/chat/members') return apiChatMembers(q, me);
     if (p === '/api/chat/stats') return apiChatStats(q, me);
     if (p === '/api/chat/media') return apiChatMedia(q, me);
