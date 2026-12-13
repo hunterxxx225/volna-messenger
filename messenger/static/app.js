@@ -857,6 +857,14 @@ function daRedirectUri(){
   return location.origin + p;
 }
 
+// ссылка авторизации DonationAlerts
+function daAuthorizeUrl(clientId){
+  return 'https://www.donationalerts.com/oauth/authorize?client_id=' + encodeURIComponent(clientId)
+    + '&redirect_uri=' + encodeURIComponent(daRedirectUri())
+    + '&response_type=code&scope=' + encodeURIComponent('oauth-user-show oauth-donation-index')
+    + '&state=da';
+}
+
 // разбор вставленной ссылки возврата: достаём code и redirect_uri
 function parseDaCode(raw){
   const s = String(raw || '').trim();
@@ -1135,12 +1143,30 @@ function renderPremiumBot(d, note){
           id = (d.da && d.da.client_id) || '';
         }
         if(!id){ toast('Не найден client_id приложения'); return; }
-        const redirect = daRedirectUri();
-        const url = 'https://www.donationalerts.com/oauth/authorize?client_id=' + encodeURIComponent(id)
-          + '&redirect_uri=' + encodeURIComponent(redirect)
-          + '&response_type=code&scope=' + encodeURIComponent('oauth-user-show oauth-donation-index')
-          + '&state=da';
-        location.href = url;
+        location.href = daAuthorizeUrl(id);
+      }catch(e){ toast(e.message); }
+    };
+
+    const daCopy = document.createElement('button');
+    daCopy.type = 'button';
+    daCopy.className = 'ghost-btn bot-pay-btn';
+    daCopy.textContent = 'Скопировать ссылку авторизации';
+    daCopy.onclick = async () => {
+      let id = daId.value.trim();
+      const sec = daSecret.value.trim();
+      const hasApp = !!(d.da && d.da.has_app);
+      try{
+        if(id && sec){
+          await api('/api/bot/premium/settings', { method: 'POST', body: { da_client_id: id, da_client_secret: sec } });
+        } else if(hasApp){
+          id = (d.da && d.da.client_id) || '';
+        }
+        if(!id){ toast('Укажите client_id и client_secret'); return; }
+        const url = daAuthorizeUrl(id);
+        const done = navigator.clipboard && navigator.clipboard.writeText
+          ? await navigator.clipboard.writeText(url).then(() => true).catch(() => false)
+          : false;
+        toast(done ? 'Ссылка скопирована — откройте её в браузере' : 'Скопируйте вручную: ' + url);
       }catch(e){ toast(e.message); }
     };
 
@@ -1185,7 +1211,7 @@ function renderPremiumBot(d, note){
     const daExp = d.da && d.da.expires_at ? new Date(d.da.expires_at).toLocaleString('ru-RU') : '';
     status.textContent = 'Авто-проверка: ЮMoney — ' + (d.tokens && d.tokens.yoomoney ? 'включена' : 'нет токена')
       + '; DonationAlerts — ' + (d.da && d.da.has_token ? ('подключён' + (daExp ? ', токен до ' + daExp : '')) : 'не подключён');
-    wrap.append(wIn, ymTok, dIn, daTok, daId, daSecret, daConnect, daCodeIn, daFinish, save, status);
+    wrap.append(wIn, ymTok, dIn, daTok, daId, daSecret, daConnect, daCopy, daCodeIn, daFinish, save, status);
 
     const h2 = document.createElement('div');
     h2.className = 'bot-section';
