@@ -832,11 +832,18 @@ function renderChatsNow(){
 
 // ---------------- БОТ «ВОЛНА ПРЕМИУМ» ----------------
 
+// адрес возврата OAuth: корень сайта, без index.html и query
+function daRedirectUri(){
+  let p = location.pathname.replace(/index\.html?$/i, '');
+  if(!p.endsWith('/')) p += '/';
+  return location.origin + p;
+}
+
 async function maybeHandleDaCallback(){
   const q = new URLSearchParams(location.search);
   const code = q.get('code');
   if(!code || q.get('state') !== 'da') return;
-  const redirect = location.origin + location.pathname;
+  const redirect = daRedirectUri();
   try{
     await api('/api/bot/premium/da-connect', { method: 'POST', body: { code: code, redirect_uri: redirect } });
     toast('DonationAlerts подключён — оплата будет подтверждаться сама');
@@ -1046,7 +1053,7 @@ function renderPremiumBot(d, note){
       if(!id || !sec){ toast('Укажите client_id и client_secret'); return; }
       try{
         await api('/api/bot/premium/settings', { method: 'POST', body: { da_client_id: id, da_client_secret: sec } });
-        const redirect = location.origin + location.pathname;
+        const redirect = daRedirectUri();
         const url = 'https://www.donationalerts.com/oauth/authorize?client_id=' + encodeURIComponent(id)
           + '&redirect_uri=' + encodeURIComponent(redirect)
           + '&response_type=code&scope=' + encodeURIComponent('oauth-user-show oauth-donation-index')
