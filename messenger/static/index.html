@@ -206,6 +206,7 @@
       <div class="composer">
         <button id="btn-attach" class="round-btn" title="Вложение">📎</button>
         <button id="btn-emoji" class="round-btn" title="Эмодзи">😊</button>
+        <button id="btn-poll" class="round-btn" title="Создать опрос">📊</button>
         <input id="file-input" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" hidden>
         <textarea id="input" rows="1" placeholder="Сообщение"></textarea>
         <button id="btn-voice-msg" class="round-btn" title="Голосовое сообщение">
@@ -546,6 +547,14 @@
       </div>
       <input id="ci-name" class="modal-input" maxlength="60" placeholder="Название">
       <textarea id="ci-desc" class="modal-input" maxlength="200" rows="2" placeholder="Описание"></textarea>
+      <label class="ci-ttl">
+        <span>Автоудаление сообщений</span>
+        <select id="ci-ttl" class="modal-input">
+          <option value="0">Выключено</option>
+          <option value="24">Через 24 часа</option>
+          <option value="168">Через 7 дней</option>
+        </select>
+      </label>
       <button id="ci-save" class="primary" type="button">Сохранить</button>
     </div>
     <div id="ci-stats" class="ci-stats"></div>
@@ -620,6 +629,22 @@
   </div>
 </div>
 
+<!-- ОПРОС -->
+<div id="poll-modal" class="modal hidden">
+  <div class="modal-card poll-card">
+    <div class="modal-head">
+      <b>Новый опрос</b>
+      <button class="ghost-btn" data-close="poll-modal">Закрыть</button>
+    </div>
+    <input id="poll-question" class="modal-input" maxlength="300" placeholder="Вопрос">
+    <div id="poll-options" class="poll-options"></div>
+    <button id="poll-add" class="ghost-btn" type="button">+ Вариант</button>
+    <label class="poll-check"><input type="checkbox" id="poll-multiple"><span>Несколько ответов</span></label>
+    <label class="poll-check"><input type="checkbox" id="poll-anon"><span>Анонимный опрос</span></label>
+    <button id="poll-create" class="primary" type="button">Создать опрос</button>
+  </div>
+</div>
+
 <!-- АДМИНКА -->
 <div id="admin" class="adm hidden">
   <div class="adm-shell">
@@ -630,6 +655,7 @@
         <button class="adm-nav-item" data-admin-tab="users"><span>Пользователи</span><em id="adm-count-users"></em></button>
         <button class="adm-nav-item" data-admin-tab="chats"><span>Чаты</span><em id="adm-count-chats"></em></button>
         <button class="adm-nav-item" data-admin-tab="orders"><span>Заказы</span><em id="adm-count-orders" class="adm-badge-num"></em></button>
+        <button class="adm-nav-item" data-admin-tab="reports"><span>Жалобы</span><em id="adm-count-reports" class="adm-badge-num"></em></button>
       </nav>
       <div class="adm-side-foot">
         <div id="adm-da-state" class="adm-da muted">DonationAlerts: проверяю…</div>
@@ -718,6 +744,14 @@
             <button class="adm-chip" data-order-filter="paid">Оплаченные</button>
           </div>
           <div id="admin-orders-list" class="adm-list"></div>
+        </section>
+
+        <section id="admin-reports" class="adm-pane hidden">
+          <div class="adm-filters">
+            <button class="adm-chip active" data-report-filter="new">Новые</button>
+            <button class="adm-chip" data-report-filter="all">Все</button>
+          </div>
+          <div id="admin-reports-list" class="adm-list"></div>
         </section>
       </div>
     </main>

@@ -720,29 +720,45 @@ function renderFolderBar(){
   const bar = $('#folder-bar');
   if(!bar || !me) return;
   const f = loadFolders();
-  bar.classList.toggle('hidden', !f.length && activeFolder === 'all');
+  bar.classList.remove('hidden');
   bar.innerHTML = '';
-  const mk = (name, active) => {
+
+  const mk = (name, label, active) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'folder-chip' + (active ? ' active' : '');
-    b.textContent = name;
+    b.textContent = label;
     b.addEventListener('click', () => {
       activeFolder = name;
+      if(name !== '__arch') setArchiveView(false);
       renderFolderBar();
       renderChats();
     });
     return b;
   };
-  bar.append(mk('Все', activeFolder === 'all'));
-  f.forEach(x => bar.append(mk(x.name, activeFolder === x.name)));
+
+  bar.append(
+    mk('all', 'Все', activeFolder === 'all' && !archiveViewOn()),
+    mk('dm', 'Личные', activeFolder === 'dm'),
+    mk('group', 'Группы', activeFolder === 'group'),
+    mk('channel', 'Каналы', activeFolder === 'channel'),
+    mk('__arch', 'Архив', archiveViewOn())
+  );
+
+  f.forEach(x => bar.append(mk(x.name, x.name, activeFolder === x.name)));
+
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'folder-chip folder-add';
   add.textContent = '+';
+  add.title = 'Своя папка';
   add.addEventListener('click', () => {
     const name = (window.prompt('Название папки') || '').trim();
     if(!name) return;
+    if(['all', 'dm', 'group', 'channel', '__arch'].indexOf(name) >= 0){
+      toast('Такая папка уже есть');
+      return;
+    }
     const list = loadFolders();
     if(!list.some(x => x.name === name)) list.push({ name, chats: [] });
     saveFolders(list);
@@ -762,14 +778,17 @@ function renderChatsNow(){
   list.innerHTML = '';
   chatSig = chatsSignature(chats);
   const folderChats = new Set();
-  if(activeFolder !== 'all'){
+  const typeFolder = ['dm', 'group', 'channel'].indexOf(activeFolder) >= 0 ? activeFolder : null;
+  const showAll = activeFolder === 'all' || activeFolder === '__arch';
+  if(!showAll && !typeFolder){
     const f = loadFolders().find(x => x.name === activeFolder);
     (f ? f.chats || [] : []).forEach(id => folderChats.add(String(id)));
   }
   const items = chats.filter(c => {
       const arch = isArchived(c.id);
       if(archivedMode !== arch) return false;
-      if(activeFolder !== 'all' && !folderChats.has(String(c.id))) return false;
+      if(typeFolder && c.type !== typeFolder) return false;
+      if(!showAll && !typeFolder && !folderChats.has(String(c.id))) return false;
       return !q || (c.title || '').toLowerCase().includes(q);
     })
     .sort((a, b) => {
@@ -1410,6 +1429,10 @@ function updateHeader(){
   if((current.type === 'group' || current.type === 'channel') && roleLabel(current.role)){
     sub += ' · ' + roleLabel(current.role);
   }
+  if(current.ttl_hours > 0){
+    sub += (sub ? ' · ' : '') + '⏱ сообщения исчезают через ' +
+      (current.ttl_hours >= 168 ? Math.round(current.ttl_hours / 24) + ' дн.' : current.ttl_hours + ' ч');
+  }
   const el = $('#chat-sub');
   el.textContent = sub;
   el.classList.toggle('online', current.type === 'dm' && !!current.peer_online);
@@ -1504,6 +1527,11 @@ function buildMessage(m, prevMsg){
     st.textContent = m.text || '⭐';
     st.title = 'Стикер';
     bubble.append(st);
+    bubble.append(stamp(m, own));
+  } else if(m.kind === 'poll'){
+    bubble.className = 'bubble poll-bubble';
+    if(fwd) bubble.append(fwd);
+    pollBubble(m, bubble);
     bubble.append(stamp(m, own));
   } else if(m.kind === 'text'){
     bubble.className = 'bubble';
@@ -1648,8 +1676,55 @@ function buildMessage(m, prevMsg){
   return row;
 }
 
-function stamp(m, own){
-  const s = document.createElement('span');
+function pollBubble(m, bubble){
+  const p = m.poll || { options: [], total: 0, voted: false };
+  const q = document.createElement('div');
+  q.className = 'poll-q';
+  q.textContent = p.question || m.text || 'Опрос';
+  bubble.append(q);
+
+  const total = Math.max(1, p.total || 0);
+  (p.options || []).forEach(o => {
+    const el = document.createElement('div');
+    el.className = 'poll-opt' + (o.mine ? ' mine' : '');
+    const fill = document.createElement('div');
+    fill.className = 'fill';
+    fill.style.width = Math.round((o.votes || 0) / total * 100) + '%';
+    const txt = document.createElement('span');
+    txt.className = 'pt';
+    txt.textContent = o.text;
+    const val = document.createElement('span');
+    val.className = 'pv';
+    val.textContent = o.votes
+      ? o.votes + ' · ' + Math.round(o.votes / total * 100) + '%'
+      : '0';
+    el.append(fill, txt, val);
+    el.addEventListener('click', e => {
+      e.stopPropagation();
+      votePoll(m, o.id);
+    });
+    bubble.append(el);
+  });
+
+  const foot = document.createElement('div');
+  foot.className = 'poll-total';
+  const voted = p.voted ? '✓ голос учтён · ' : '';
+  foot.textContent = voted + (p.total || 0) + ' ' + plural(p.total || 0, ['голос', 'голоса', 'голосов']) +
+    (p.multiple ? ' · можно выбрать несколько' : '');
+  bubble.append(foot);
+}
+
+async function votePoll(m, optionId){
+  if(!m || !optionId) return;
+  try{
+    await api('/api/poll/vote', { method: 'POST', body: { message_id: m.id, option_id: optionId } });
+    const st = await api('/api/poll/state?chat_id=' + encodeURIComponent(m.chat_id) + '&message_id=' + encodeURIComponent(m.id));
+    m.poll = st.poll;
+    renderPreserve();
+  }catch(e){ toast(e.message); }
+}
+
+function stamp(m, own){  const s = document.createElement('span');
   s.className = 'stamp';
   s.textContent = fmtClock(m.ts);
   if(m.pending){
@@ -2383,6 +2458,78 @@ async function sendText(){
     }
   }
 }
+
+function pollOptionRow(value){
+  const row = document.createElement('div');
+  row.className = 'poll-opt-row';
+  const inp = document.createElement('input');
+  inp.className = 'modal-input';
+  inp.placeholder = 'Вариант ответа';
+  inp.maxLength = 120;
+  inp.value = value || '';
+  const del = document.createElement('button');
+  del.type = 'button';
+  del.className = 'ghost-btn';
+  del.textContent = '✕';
+  del.title = 'Убрать вариант';
+  del.onclick = () => {
+    if(document.querySelectorAll('#poll-options .poll-opt-row').length > 2) row.remove();
+  };
+  row.append(inp, del);
+  return row;
+}
+
+function openPollModal(){
+  if(!current || !canPostHere()) return;
+  const box = $('#poll-options');
+  box.innerHTML = '';
+  box.append(pollOptionRow(''), pollOptionRow(''));
+  $('#poll-question').value = '';
+  $('#poll-multiple').checked = false;
+  $('#poll-anon').checked = false;
+  $('#poll-modal').classList.remove('hidden');
+  setTimeout(() => { try{ $('#poll-question').focus(); }catch(e){} }, 80);
+}
+
+async function createPoll(){
+  if(!current) return;
+  const q = ($('#poll-question').value || '').trim();
+  const opts = [...document.querySelectorAll('#poll-options input')]
+    .map(i => i.value.trim()).filter(Boolean);
+  if(!q){ toast('Напишите вопрос'); return; }
+  if(opts.length < 2){ toast('Добавьте хотя бы два варианта'); return; }
+  if(new Set(opts).size !== opts.length){ toast('Варианты не должны повторяться'); return; }
+  if(!canPostHere()){ toast('В канале пишут только администраторы'); return; }
+  const btn = $('#poll-create');
+  if(btn) btn.disabled = true;
+  try{
+    const r = await api('/api/poll', { method: 'POST', body: {
+      chat_id: current.id,
+      text: q,
+      options: opts,
+      multiple: $('#poll-multiple').checked,
+      anonymous: $('#poll-anon').checked
+    } });
+    $('#poll-modal').classList.add('hidden');
+    (messages[current.id] = messages[current.id] || []).push(r.message);
+    renderPreserve();
+    scrollBottom();
+  }catch(e){
+    toast(e.message);
+  }finally{
+    if(btn) btn.disabled = false;
+  }
+}
+
+$('#btn-poll').addEventListener('click', openPollModal);
+$('#poll-add').addEventListener('click', () => {
+  const box = $('#poll-options');
+  if(box.querySelectorAll('.poll-opt-row').length >= 10){ toast('Не больше 10 вариантов'); return; }
+  const row = pollOptionRow('');
+  box.append(row);
+  try{ row.querySelector('input').focus(); }catch(e){}
+});
+$('#poll-create').addEventListener('click', createPoll);
 
 async function sendSticker(sticker){
   if(!current){ return; }
@@ -3537,6 +3684,16 @@ function openMsgMenu(m, anchor){
       ? 'Открепить сообщение' : 'Закрепить сообщение';
   }
 
+  let repAct = menu.querySelector('[data-act="report"]');
+  if(!repAct){
+    repAct = document.createElement('button');
+    repAct.className = 'menu-item';
+    repAct.dataset.act = 'report';
+    repAct.textContent = 'Пожаловаться';
+    menu.append(repAct);
+  }
+  repAct.classList.toggle('hidden', own || !!m.deleted);
+
   menu.classList.remove('hidden');
   if(window.innerWidth > 780){
     const r = anchor.getBoundingClientRect();
@@ -3561,7 +3718,18 @@ $('#msg-menu').addEventListener('click', e => {
   if(a === 'forward') openForward(m);
   if(a === 'pin') togglePinnedMessage(m);
   if(a === 'reply') setReply(m);
+  if(a === 'report') reportMessage(m);
 });
+
+async function reportMessage(m){
+  if(!m || m.deleted) return;
+  const reason = (window.prompt('На что жалуетесь?', 'Спам или реклама') || '').trim();
+  if(!reason) return;
+  try{
+    await api('/api/report', { method: 'POST', body: { message_id: m.id, reason } });
+    toast('Жалоба отправлена — спасибо');
+  }catch(e){ toast(e.message); }
+}
 
 document.addEventListener('click', e => {
   const menu = $('#msg-menu');
@@ -3605,7 +3773,8 @@ async function refreshCurrentChat(){
   try{
     const data = await api('/api/messages?chat_id=' + current.id);
     const fresh = data.messages || [];
-    const sig = list => JSON.stringify(list.map(x => [x.id, x.text, x.edited, x.deleted, x.reactions]));
+    const sig = list => JSON.stringify(list.map(x => [x.id, x.text, x.edited, x.deleted, x.reactions,
+      x.poll ? x.poll.total + ':' + x.poll.voted : '']));
     if(sig(messages[current.id] || []) === sig(fresh)) return;
     messages[current.id] = fresh;
     fresh.forEach(m => seen.add(m.id));
@@ -3795,9 +3964,11 @@ const adminState = {
   users: [],
   chats: [],
   orders: [],
+  reports: [],
   stats: null,
   userFilter: 'all',
   orderFilter: 'open',
+  reportFilter: 'new',
   chatId: null,
   chatTitle: ''
 };
@@ -3818,13 +3989,14 @@ function admTitleFor(tab){
   if(tab === 'users') return ['Пользователи', 'Управление аккаунтами'];
   if(tab === 'chats') return ['Чаты', 'Переписки и сообщения'];
   if(tab === 'orders') return ['Заказы', 'Подписка «Волна Премиум»'];
+  if(tab === 'reports') return ['Жалобы', 'Модерация сообщений'];
   return ['Обзор', 'Сводка по мессенджеру'];
 }
 
 function admSwitchTab(tab){
   adminState.tab = tab;
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.toggle('active', b.dataset.adminTab === tab));
-  ['overview', 'users', 'chats', 'orders'].forEach(name => {
+  ['overview', 'users', 'chats', 'orders', 'reports'].forEach(name => {
     const pane = admEl('#admin-' + name);
     if(pane) pane.classList.toggle('hidden', name !== tab);
   });
@@ -3838,6 +4010,7 @@ function admSwitchTab(tab){
   if(tab === 'users') renderAdminUsers();
   if(tab === 'chats') renderAdminChats();
   if(tab === 'orders') renderAdminOrders();
+  if(tab === 'reports') renderAdminReports();
 }
 
 async function openAdmin(){
@@ -3884,6 +4057,7 @@ function loadAdminAll(){
   loadAdminUsers();
   loadAdminChats();
   loadAdminOrders();
+  loadAdminReports();
 }
 
 async function loadAdminStats(){
@@ -4362,6 +4536,102 @@ function renderAdminOrders(){
   });
 }
 
+function loadAdminReports(){
+  const box = admEl('#admin-reports-list');
+  if(box && adminState.tab === 'reports') box.innerHTML = '<div class="adm-row-sub">Загрузка…</div>';
+  adminApi('reports').then(d => {
+    adminState.reports = d.reports || [];
+    const open = adminState.reports.filter(r => r.status === 'new').length;
+    const cnt = admEl('#adm-count-reports');
+    if(cnt) cnt.textContent = open ? String(open) : '';
+    renderAdminReports();
+  }).catch(e => {
+    if(box) box.innerHTML = '<div class="adm-row-sub">' + e.message + '</div>';
+  });
+}
+
+function renderAdminReports(){
+  const box = admEl('#admin-reports-list');
+  if(!box) return;
+  const q = (adminState.q || '').toLowerCase();
+  const f = adminState.reportFilter;
+  const list = adminState.reports.filter(r => {
+    if(f === 'new' && r.status !== 'new') return false;
+    if(!q) return true;
+    return (r.text + ' ' + r.author + ' ' + r.reporter + ' ' + r.reason).toLowerCase().indexOf(q) >= 0;
+  });
+  box.innerHTML = '';
+  if(!list.length){
+    box.innerHTML = '<div class="adm-row-sub">Жалоб нет</div>';
+    return;
+  }
+  list.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'adm-row';
+    const body = document.createElement('div');
+    body.className = 'adm-row-body';
+    const title = document.createElement('div');
+    title.className = 'adm-row-title';
+    title.append(document.createTextNode('#' + r.id + ' · ' + (r.author || 'автор неизвестен')));
+    const tag = document.createElement('span');
+    tag.className = 'adm-tag ' + (r.status === 'new' ? 'bad' : 'on');
+    tag.textContent = r.status === 'new' ? 'новая' : (r.status === 'done' ? 'обработана' : 'отклонена');
+    title.append(tag);
+    if(r.deleted){ const d = document.createElement('span'); d.className = 'adm-tag'; d.textContent = 'сообщение удалено'; title.append(d); }
+    const sub = document.createElement('div');
+    sub.className = 'adm-row-sub';
+    const when = r.created_at ? new Date(r.created_at).toLocaleString('ru-RU') : '';
+    sub.textContent = (r.chat_title ? r.chat_title + ' · ' : '') + 'жалоба от ' + (r.reporter || '—') +
+      ' · ' + r.reason + (when ? ' · ' + when : '');
+    const text = document.createElement('div');
+    text.className = 'adm-row-sub';
+    text.style.color = 'var(--text)';
+    text.textContent = r.deleted ? '(сообщение удалено)' : (r.text || '(без текста)').slice(0, 160);
+    body.append(title, sub, text);
+
+    const acts = document.createElement('div');
+    acts.className = 'adm-row-actions';
+    const mk = (label, cls, fn) => {
+      const b = document.createElement('button');
+      b.className = 'adm-btn ' + (cls || '');
+      b.textContent = label;
+      b.onclick = fn;
+      return b;
+    };
+    if(!r.deleted && r.message_id){
+      acts.append(mk('Удалить сообщение', 'danger', async () => {
+        try{
+          await adminApi('msg-delete', { message_id: r.message_id });
+          await adminApi('report-resolve', { report_id: r.id, status: 'done' });
+          toast('Сообщение удалено');
+          loadAdminReports();
+        }catch(e){ toast(e.message); }
+      }));
+    }
+    if(r.author_id && r.status === 'new'){
+      acts.append(mk('Забанить автора', 'danger', async () => {
+        try{
+          await adminApi('ban', { user_id: r.author_id, banned: true });
+          await adminApi('report-resolve', { report_id: r.id, status: 'done' });
+          toast('Автор забанен');
+          loadAdminReports(); loadAdminUsers(); loadAdminStats();
+        }catch(e){ toast(e.message); }
+      }));
+    }
+    if(r.status === 'new'){
+      acts.append(mk('Отклонить', '', async () => {
+        try{
+          await adminApi('report-resolve', { report_id: r.id, status: 'rejected' });
+          toast('Жалоба отклонена');
+          loadAdminReports();
+        }catch(e){ toast(e.message); }
+      }));
+    }
+    row.append(body, acts);
+    box.append(row);
+  });
+}
+
 const ADMIN_LOGIN = 'hunterxxx';
 
 function syncAdminVisibility(){
@@ -4394,6 +4664,7 @@ document.querySelector('#admin-search').addEventListener('input', e => {
   if(adminState.tab === 'users') renderAdminUsers();
   if(adminState.tab === 'chats') renderAdminChats();
   if(adminState.tab === 'orders') renderAdminOrders();
+  if(adminState.tab === 'reports') renderAdminReports();
 });
 
 document.querySelector('#admin').addEventListener('click', e => {
@@ -4413,6 +4684,14 @@ document.querySelector('#admin').addEventListener('click', e => {
     adminState.orderFilter = of.dataset.orderFilter;
     document.querySelectorAll('[data-order-filter]').forEach(b => b.classList.toggle('active', b === of));
     renderAdminOrders();
+    return;
+  }
+
+  const rf = e.target.closest('[data-report-filter]');
+  if(rf){
+    adminState.reportFilter = rf.dataset.reportFilter;
+    document.querySelectorAll('[data-report-filter]').forEach(b => b.classList.toggle('active', b === rf));
+    renderAdminReports();
   }
 });
 
@@ -4742,6 +5021,8 @@ async function openChatInfo(){
     if(canEdit){
       $('#ci-name').value = current.title || '';
       $('#ci-desc').value = current.about || '';
+      const ttlSel = $('#ci-ttl');
+      if(ttlSel) ttlSel.value = String(current.ttl_hours || 0);
       setAvatar($('#ci-avatar'), current.color, current.title, current.avatar, current.avatar_url);
     }
   }
@@ -5097,14 +5378,16 @@ async function saveChatInfo(){
   if(!ciChat) return;
   const title = ($('#ci-name').value || '').trim();
   const about = ($('#ci-desc').value || '').trim();
+  const ttlSel = $('#ci-ttl');
+  const ttl = ttlSel ? Number(ttlSel.value) || 0 : 0;
   if(!title){ toast('Название не может быть пустым'); return; }
   try{
     const r = await api('/api/chat/update', {
       method: 'POST',
-      body: { chat_id: ciChat.id, title, about }
+      body: { chat_id: ciChat.id, title, about, ttl_hours: ttl }
     });
     applyChatUpdate(r.chat);
-    toast('Сохранено');
+    toast(ttl > 0 ? 'Сохранено · сообщения удаляются автоматически' : 'Сохранено');
   }catch(e){ toast(e.message); }
 }
 

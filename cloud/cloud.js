@@ -85,6 +85,25 @@
     throw e;
   }
 
+  var ERR_RU = {
+    E_NO_ACCESS: 'Нет доступа к чату',
+    E_HOURS_RANGE: 'Срок: от 0 до 720 часов',
+    E_OWNER_ONLY: 'Настраивать может только владелец или админ чата',
+    E_QUESTION_LEN: 'Вопрос: от 1 до 300 символов',
+    E_NEED_TWO_OPTIONS: 'Нужно минимум два варианта',
+    E_MAX_OPTIONS: 'Не больше 10 вариантов',
+    E_POLL_NOT_FOUND: 'Опрос не найден',
+    E_OPTION_NOT_FOUND: 'Вариант не найден'
+  };
+
+  function ruErr(msg) {
+    var s = String(msg || '');
+    for (var k in ERR_RU) {
+      if (s.indexOf(k) >= 0) return ERR_RU[k];
+    }
+    return s;
+  }
+
   function colorFor(username) {
     var h = 0;
     for (var i = 0; i < username.length; i++) h = (h * 31 + username.charCodeAt(i)) % 100000;
@@ -157,6 +176,7 @@
       bio: p.bio || '',
       avatar: p.avatar || '',
       avatar_url: p.avatar_url || '',
+      avatar_video: p.avatar_video || '',
       badges: p.badges || '',
       music_url: p.music_url || '',
       music_title: p.music_title || '',
@@ -451,7 +471,8 @@
     chat = Object.assign({}, chat);
     chat.pinned = null;
     try {
-      var pr = await sb.from('chats').select('pinned_id').eq('id', cid).maybeSingle();
+      var pr = await sb.from('chats').select('pinned_id,ttl_hours').eq('id', cid).maybeSingle();
+      chat.ttl_hours = pr.data && pr.data.ttl_hours ? Number(pr.data.ttl_hours) : 0;
       var pid = pr.data && pr.data.pinned_id;
       if (pid) {
         var pm = await sb.from('messages').select(MSG).eq('id', pid).maybeSingle();
@@ -945,14 +966,22 @@
   }
 
   async function apiChatUpdate(body) {
-    var res = await sb.rpc('update_chat_info', {
-      cid: body.chat_id,
-      ctitle: body.title === undefined ? null : String(body.title || ''),
-      cabout: body.about === undefined ? null : String(body.about || ''),
-      cavatar: body.avatar === undefined ? null : String(body.avatar || ''),
-      cavatar_url: body.remove_avatar ? '' : null
-    });
-    if (res.error) fail(res.error.message);
+    var needInfo = body.title !== undefined || body.about !== undefined ||
+      body.avatar !== undefined || !!body.remove_avatar;
+    if (needInfo) {
+      var res = await sb.rpc('update_chat_info', {
+        cid: body.chat_id,
+        ctitle: body.title === undefined ? null : String(body.title || ''),
+        cabout: body.about === undefined ? null : String(body.about || ''),
+        cavatar: body.avatar === undefined ? null : String(body.avatar || ''),
+        cavatar_url: body.remove_avatar ? '' : null
+      });
+      if (res.error) fail(res.error.message);
+    }
+    if (body.ttl_hours !== undefined) {
+      var ttl = await sb.rpc('set_chat_ttl', { p_chat: body.chat_id, p_hours: Number(body.ttl_hours) || 0 });
+      if (ttl.error) fail(ruErr(ttl.error.message));
+    }
     chatsCache = null;
     var chat = await chatJsonById(body.chat_id);
     return { chat: chat };
@@ -992,7 +1021,9 @@
   async function apiMessages(q, me) {
     var cid = q.get('chat_id');
     var before = q.get('before_id');
-    var query = sb.from('messages').select(MSG).eq('chat_id', cid).order('id', { ascending: false }).limit(60);
+    var query = sb.from('messages').select(MSG).eq('chat_id', cid)
+      .or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
+      .order('id', { ascending: false }).limit(60);
     if (before) query = query.lt('id', Number(before));
     var res = await query;
     if (res.error) fail(res.error.message);
@@ -1000,13 +1031,113 @@
     await withAuthors(res.data);
     var list = (res.data || []).slice().reverse().map(msgJson);
     await attachReactions(list, me.id);
+    await attachPolls(list, cid);
     return { messages: list, chat: await chatP };
+  }
+
+  async function attachPolls(list, chatId) {
+    if (!list || !list.length) return list;
+    var ids = list.filter(function (m) { return m.kind === 'poll'; }).map(function (m) { return m.id; });
+    if (!ids.length) return list;
+
+    var incoming = new Set(ids);
+    list.forEach(function (m) {
+      if (!incoming.has(m.id)) return;
+      m.poll = { question: m.text || '', options: [], multiple: false, anonymous: false, total: 0, voted: false };
+    });
+
+    var res = await sb.rpc('poll_data', { p_chat: chatId, p_ids: ids });
+    if (res.error) return list;
+    var byMsg = {};
+    (res.data || []).forEach(function (r) {
+      var p = byMsg[r.message_id] || { question: r.question, multiple: r.multiple, anonymous: r.anonymous, options: [], total: 0, voted: false };
+      p.options.push({ id: r.option_id, text: r.option_text, votes: r.votes, mine: r.mine });
+      p.total += r.votes;
+      if (r.mine) p.voted = true;
+      byMsg[r.message_id] = p;
+    });
+    list.forEach(function (m) {
+      if (byMsg[m.id]) m.poll = byMsg[m.id];
+    });
+    return list;
+  }
+
+  async function apiCreatePoll(body, me) {
+    var text = String(body.text || '').trim();
+    var opts = (body.options || []).map(function (x) { return String(x || '').trim(); }).filter(Boolean);
+    if (!text) fail('Напишите вопрос');
+    if (opts.length < 2) fail('Добавьте хотя бы два варианта');
+    if (opts.length > 10) fail('Не больше 10 вариантов');
+    await ensureCanPost(body.chat_id, me);
+    var res = await sb.rpc('create_poll', {
+      p_chat: body.chat_id,
+      p_question: text,
+      p_options: opts,
+      p_multiple: !!body.multiple,
+      p_anonymous: !!body.anonymous
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    var mid = Number(res.data);
+    var m = await sb.from('messages').select(MSG).eq('id', mid).maybeSingle();
+    if (m.error || !m.data) fail('Опрос создан, но сообщение не найдено');
+    await withAuthors(m.data, true);
+    var list = [msgJson(m.data)];
+    await attachPolls(list, body.chat_id);
+    return { message: list[0] };
+  }
+
+  async function apiPollVote(body) {
+    var mid = Number(body.message_id || 0);
+    var opt = Number(body.option_id || 0);
+    if (!mid || !opt) fail('Не выбран вариант');
+    var res = await sb.rpc('poll_vote', { p_message: mid, p_option: opt });
+    if (res.error) fail(ruErr(res.error.message));
+    return { ok: true };
+  }
+
+  async function apiPollState(q) {
+    var cid = q.get('chat_id');
+    var mid = Number(q.get('message_id') || 0);
+    if (!cid || !mid) fail('Не указан опрос');
+    var res = await sb.rpc('poll_data', { p_chat: cid, p_ids: [mid] });
+    if (res.error) fail(res.error.message);
+    var rows = res.data || [];
+    if (!rows.length) fail('Опрос не найден');
+    var poll = {
+      question: rows[0].question,
+      multiple: !!rows[0].multiple,
+      anonymous: !!rows[0].anonymous,
+      options: [],
+      total: 0,
+      voted: false
+    };
+    rows.forEach(function (r) {
+      poll.options.push({ id: r.option_id, text: r.option_text, votes: r.votes, mine: r.mine });
+      poll.total += r.votes;
+      if (r.mine) poll.voted = true;
+    });
+    return { poll: poll };
   }
 
   async function apiSend(body, me) {
     var text = String(body.text || '').trim();
     if (!text) fail('Пустое сообщение');
     await ensureCanPost(body.chat_id, me);
+
+    // антиспам: не больше 15 сообщений за 10 секунд
+    var since = new Date(Date.now() - 10000).toISOString();
+    var flood = await sb.from('messages').select('id', { count: 'exact', head: true })
+      .eq('user_id', me.id).gte('created_at', since);
+    if (!flood.error && (flood.count || 0) >= 15) {
+      fail('Слишком часто — подождите пару секунд');
+    }
+
+    // срок жизни сообщения в чате с автоудалением
+    var expiresAt = null;
+    var cht = await sb.from('chats').select('ttl_hours').eq('id', body.chat_id).maybeSingle();
+    var ttl = cht.data ? Number(cht.data.ttl_hours || 0) : 0;
+    if (ttl > 0) expiresAt = new Date(Date.now() + ttl * 3600000).toISOString();
+
     var replyId = Number(body.reply_to || 0) || null;
     if (replyId) {
       var chk = await sb.from('messages').select('chat_id,deleted').eq('id', replyId).maybeSingle();
@@ -1017,7 +1148,8 @@
       user_id: me.id,
       kind: 'text',
       text: text,
-      reply_id: replyId
+      reply_id: replyId,
+      expires_at: expiresAt
     });
     return { message: msg };
   }
@@ -1574,8 +1706,9 @@ var counts = {}, seen = {}, cmts = {};
     if (up.error) fail('Не удалось загрузить: ' + up.error.message);
 
     var url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    var isVideo = ext === '.webm' || ext === '.mp4';
     var upd = await sb.from('profiles')
-      .update({ avatar_url: url })
+      .update(isVideo ? { avatar_url: url, avatar_video: url } : { avatar_url: url, avatar_video: null })
       .eq('id', me.id)
       .select('*')
       .single();
@@ -1600,6 +1733,21 @@ var counts = {}, seen = {}, cmts = {};
     meCache = upd.data;
     peerCache = {};
     return { user: selfJson(meCache) };
+  }
+
+  async function apiReport(body, me) {
+    var mid = Number(body.message_id || 0);
+    if (!mid) fail('Не указано сообщение');
+    var m = await sb.from('messages').select('id,chat_id').eq('id', mid).maybeSingle();
+    if (!m.data) fail('Сообщение не найдено');
+    var ins = await sb.from('reports').insert({
+      message_id: mid,
+      chat_id: m.data.chat_id,
+      reporter_id: me.id,
+      reason: String(body.reason || '').slice(0, 300)
+    });
+    if (ins.error) fail(ins.error.message);
+    return { ok: true };
   }
 
   async function messageById(id, me) {
@@ -1714,11 +1862,21 @@ var counts = {}, seen = {}, cmts = {};
   }
 
   async function loadNew(after, meId) {
-    var res = await sb.from('messages').select(MSG).gt('id', after).order('id', { ascending: true }).limit(200);
+    var res = await sb.from('messages').select(MSG).gt('id', after)
+      .or('expires_at.is.null,expires_at.gt.' + new Date().toISOString())
+      .order('id', { ascending: true }).limit(200);
     if (res.error) fail(res.error.message);
     await withAuthors(res.data);
     var list = (res.data || []).map(msgJson);
     await attachReactions(list, meId);
+    var byChat = {};
+    (res.data || []).forEach(function (m) {
+      if (m.kind === 'poll') (byChat[m.chat_id] = byChat[m.chat_id] || []).push(m.id);
+    });
+    for (var cid in byChat) {
+      var subset = list.filter(function (m) { return m.chat_id === cid; });
+      await attachPolls(subset, cid);
+    }
     return list;
   }
 
@@ -1844,6 +2002,10 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/chats/group' && method === 'POST') return apiGroup(json || {});
     if (p === '/api/messages' && method === 'GET') return apiMessages(q, me);
     if (p === '/api/messages' && method === 'POST') return apiSend(json || {}, me);
+    if (p === '/api/poll' && method === 'POST') return apiCreatePoll(json || {}, me);
+    if (p === '/api/poll/vote' && method === 'POST') return apiPollVote(json || {});
+    if (p === '/api/poll/state') return apiPollState(q);
+    if (p === '/api/report' && method === 'POST') return apiReport(json || {}, me);
     if (p === '/api/stories' && method === 'GET') return apiStories(me);
     if (p === '/api/story/upload' && method === 'POST') return apiStoryUpload(q, rawBody, me);
     if (p === '/api/story/create' && method === 'POST') return apiStoryCreate(json || {}, me);

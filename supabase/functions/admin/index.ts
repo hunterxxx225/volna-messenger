@@ -120,6 +120,54 @@ Deno.serve(async (req) => {
     return json({ events: rows || [] });
   }
 
+  if (action === 'reports') {
+    const rows = await rest('reports?select=*&order=created_at.desc&limit=100');
+    const list = Array.isArray(rows) ? rows as Record<string, unknown>[] : [];
+    const mids = list.map(r => Number(r.message_id || 0)).filter(Boolean);
+    const msgs = mids.length ? await rest('messages?select=id,text,user_id,chat_id,deleted&id=in.(' + mids.join(',') + ')') : [];
+    const mById = new Map<number, Record<string, unknown>>();
+    (Array.isArray(msgs) ? msgs : []).forEach((m: Record<string, unknown>) => mById.set(Number(m.id), m));
+    const profs = await rest('profiles?select=id,username,display_name,banned');
+    const pById = new Map<string, Record<string, unknown>>();
+    (Array.isArray(profs) ? profs : []).forEach((p: Record<string, unknown>) => pById.set(String(p.id), p));
+    const chats = await rest('chats?select=id,title,type');
+    const cById = new Map<string, Record<string, unknown>>();
+    (Array.isArray(chats) ? chats : []).forEach((c: Record<string, unknown>) => cById.set(String(c.id), c));
+
+    return json({ reports: list.map((r: Record<string, unknown>) => {
+      const mid = Number(r.message_id || 0);
+      const m = mById.get(mid) || {};
+      const author = pById.get(String(m.user_id || ''));
+      const reporter = pById.get(String(r.reporter_id || ''));
+      const chat = cById.get(String(r.chat_id || m.chat_id || ''));
+      return {
+        id: Number(r.id),
+        message_id: mid,
+        status: r.status,
+        reason: r.reason,
+        created_at: r.created_at ? Date.parse(String(r.created_at)) : null,
+        text: String(m.text || ''),
+        deleted: !!m.deleted,
+        author_id: m.user_id || null,
+        author: author ? (author.display_name || author.username) : '',
+        reporter: reporter ? (reporter.display_name || reporter.username) : '',
+        chat_title: chat ? (chat.title || chat.type) : ''
+      };
+    }) });
+  }
+
+  if (action === 'report-resolve') {
+    const rid = Number(body.report_id || 0);
+    if (!rid) return json({ error: 'Не указана жалоба' }, 400);
+    const status = String(body.status || 'done');
+    if (['done', 'rejected', 'new'].indexOf(status) < 0) return json({ error: 'Неверный статус' }, 400);
+    await rest('reports?id=eq.' + rid, {
+      method: 'PATCH',
+      body: JSON.stringify({ status })
+    });
+    return json({ ok: true });
+  }
+
   if (action === 'orders') {
     const rows = await rest('premium_orders?select=*&order=created_at.desc&limit=200');
     const profs = await rest('profiles?select=id,username,display_name');
