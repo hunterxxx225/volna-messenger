@@ -4,6 +4,7 @@ const $ = s => document.querySelector(s);
 let me = null;
 let chats = [];
 let current = null;
+let botMode = false;
 let messages = {};      // chat_id -> [msg]
 let after = 0;
 const seen = new Set();
@@ -761,8 +762,10 @@ function renderChatsNow(){
   if(!items.length){
     list.innerHTML = '<div class="muted" style="padding:20px;text-align:center">' +
       (archivedMode ? 'Архив пуст.' : 'Пока нет чатов.<br>Нажмите ＋, чтобы написать другу.</div>');
+    if(botEntryVisible(q)) list.append(botListItem());
     return;
   }
+  if(botEntryVisible(q)) list.prepend(botListItem());
   const hasPinned = !archivedMode && items.some(c => isPinned(c.id));
   let pinnedDone = false, restDone = false;
   for(const c of items){
@@ -826,10 +829,195 @@ function renderChatsNow(){
   list.scrollTop = scroll;
 }
 
+// ---------------- БОТ «ВОЛНА ПРЕМИУМ» ----------------
+
+function botEntryVisible(q){
+  if(archiveViewOn()) return false;
+  if(!q) return true;
+  return 'волна премиум бот подписка vip'.indexOf(q) >= 0;
+}
+
+function botListItem(){
+  const it = document.createElement('div');
+  it.className = 'chat-item bot-item' + (botMode ? ' active' : '');
+  it.dataset.bot = 'premium';
+  const av = document.createElement('div');
+  av.className = 'avatar bot-avatar';
+  av.textContent = '★';
+  const body = document.createElement('div'); body.className = 'chat-body';
+  const top = document.createElement('div'); top.className = 'chat-top';
+  const nameWrap = document.createElement('div'); nameWrap.className = 'chat-name-wrap';
+  const name = document.createElement('div'); name.className = 'chat-name'; name.textContent = 'Волна Премиум';
+  nameWrap.append(name);
+  const oc = document.createElement('span'); oc.className = 'official-ic';
+  oc.title = 'Официальный бот';
+  oc.innerHTML = officialHTML(13);
+  nameWrap.append(oc);
+  const time = document.createElement('div'); time.className = 'chat-time'; time.textContent = 'бот';
+  top.append(nameWrap, time);
+  const bot = document.createElement('div'); bot.className = 'chat-bottom';
+  const prev = document.createElement('div'); prev.className = 'chat-preview';
+  prev.textContent = 'Подписка и оплата премиума';
+  bot.append(prev);
+  body.append(top, bot);
+  it.append(av, body);
+  return it;
+}
+
+function botBubble(text, own){
+  const row = document.createElement('div');
+  row.className = 'msg-row bot-msg' + (own ? ' own' : '');
+  const col = document.createElement('div');
+  col.className = 'msg-col';
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  const t = document.createElement('span');
+  t.className = 'bubble-text';
+  t.textContent = text;
+  b.append(t);
+  col.append(b);
+  row.append(col);
+  return row;
+}
+
+function isAdminMe(){
+  const b = String((me && me.badges) || '');
+  return b.indexOf('owner') >= 0 || b.indexOf('verified') >= 0;
+}
+
+async function openPremiumBot(){
+  botMode = true;
+  current = { id: 'premium-bot', title: 'Волна Премиум', type: 'bot', color: '#2293ec', about: 'оплата премиума' };
+  closeMsgMenu();
+  toggleChatUI(true);
+  updateHeader();
+  const composer = document.querySelector('.composer');
+  if(composer) composer.classList.add('hidden');
+  const lock = $('#composer-lock');
+  if(lock) lock.classList.add('hidden');
+  renderPremiumBot(null, 'Загружаю тарифы…');
+  try{
+    const d = await api('/api/bot/premium');
+    renderPremiumBot(d);
+  }catch(e){
+    renderPremiumBot(null, 'Бот доступен в облачной версии. ' + e.message);
+  }
+  renderChats();
+}
+
+function renderPremiumBot(d, note){
+  const box = $('#messages');
+  if(!box) return;
+  box.innerHTML = '';
+  box.classList.add('bot-screen');
+
+  box.append(botBubble('Привет! Это официальный бот «Волны». Здесь можно оформить премиум: большие файлы, без лимита на истории, значок VIP.'));
+  if(d && d.premium){
+    const until = d.premium_until ? new Date(d.premium_until).toLocaleDateString('ru-RU') : '';
+    box.append(botBubble('Ваш премиум активен' + (until ? ' до ' + until : '') + '. Спасибо за поддержку!'));
+  }
+  if(note) box.append(botBubble(note));
+  if(!d) return;
+
+  const plans = document.createElement('div');
+  plans.className = 'bot-plans';
+  d.plans.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bot-plan';
+    b.innerHTML = '<b></b><span></span>';
+    b.querySelector('b').textContent = p.title;
+    b.querySelector('span').textContent = p.amount + ' ₽';
+    b.onclick = () => createPremiumOrder(p);
+    plans.append(b);
+  });
+  box.append(plans);
+
+  if(d.orders && d.orders.length){
+    const title = document.createElement('div');
+    title.className = 'bot-section';
+    title.textContent = 'Мои заявки';
+    box.append(title);
+    d.orders.forEach(o => {
+      const st = o.status === 'paid' ? 'оплачен' : (o.status === 'review' ? 'проверяется' : 'ожидает оплаты');
+      box.append(botBubble('Заказ #' + o.id + ' · ' + o.amount + ' ₽ · ' + st));
+      if(o.status === 'pending'){
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'primary bot-paid';
+        btn.textContent = 'Я оплатил заказ #' + o.id;
+        btn.onclick = () => markPremiumPaid(o.id);
+        box.append(btn);
+      }
+    });
+  }
+
+  if(isAdminMe()){
+    const wrap = document.createElement('div');
+    wrap.className = 'bot-admin';
+    const h = document.createElement('div');
+    h.className = 'bot-section';
+    h.textContent = 'Заявки пользователей (админ)';
+    wrap.append(h);
+    const list = document.createElement('div');
+    wrap.append(list);
+    box.append(wrap);
+    api('/api/bot/premium/admin/orders').then(r => {
+      list.innerHTML = '';
+      if(!r.orders || !r.orders.length){ list.append(botBubble('Заявок пока нет.')); return; }
+      r.orders.forEach(o => {
+        const row = document.createElement('div');
+        row.className = 'bot-order-row';
+        const info = document.createElement('div');
+        info.className = 'bot-order-info';
+        info.textContent = '#' + o.id + ' · @' + (o.username || '') + ' · ' + o.amount + ' ₽ · ' + o.status;
+        row.append(info);
+        if(o.status !== 'paid'){
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'primary bot-confirm';
+          b.textContent = 'Подтвердить';
+          b.onclick = () => confirmPremiumOrder(o.id);
+          row.append(b);
+        }
+        list.append(row);
+      });
+    }).catch(() => {});
+  }
+}
+
+async function createPremiumOrder(plan){
+  try{
+    const r = await api('/api/bot/premium/order', { method: 'POST', body: { plan: plan.code } });
+    const o = r.order;
+    renderPremiumBot(null, 'Заказ #' + o.id + ' на ' + o.amount + ' ₽ создан. Переведите сумму администратору и нажмите «Я оплатил».');
+    openPremiumBot();
+    toast('Заказ #' + o.id + ' создан');
+  }catch(e){ toast(e.message); }
+}
+
+async function markPremiumPaid(orderId){
+  try{
+    await api('/api/bot/premium/paid', { method: 'POST', body: { order_id: orderId } });
+    toast('Заявка отправлена админу');
+    openPremiumBot();
+  }catch(e){ toast(e.message); }
+}
+
+async function confirmPremiumOrder(orderId){
+  try{
+    const r = await api('/api/bot/premium/admin/confirm', { method: 'POST', body: { order_id: orderId } });
+    toast('Премиум выдан' + (r.until ? ' до ' + new Date(r.until).toLocaleDateString('ru-RU') : ''));
+    openPremiumBot();
+  }catch(e){ toast(e.message); }
+}
+
 // один обработчик на весь список: перерисовка больше не «съедает» клики
 $('#chat-list').addEventListener('click', e => {
   const it = e.target.closest('.chat-item');
-  if(!it || !it.dataset.chat) return;
+  if(!it) return;
+  if(it.dataset.bot){ openPremiumBot(); return; }
+  if(!it.dataset.chat) return;
   const c = chats.find(x => String(x.id) === String(it.dataset.chat));
   if(c) openChat(c.id);
 });
@@ -838,7 +1026,9 @@ $('#chat-list').addEventListener('pointerdown', e => {
   if(e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
   if(e.target.closest('[data-cm]')) return;
   const it = e.target.closest('.chat-item');
-  if(!it || !it.dataset.chat) return;
+  if(!it) return;
+  if(it.dataset.bot){ e.preventDefault(); openPremiumBot(); return; }
+  if(!it.dataset.chat) return;
   const c = chats.find(x => String(x.id) === String(it.dataset.chat));
   if(!c) return;
   e.preventDefault();
@@ -914,6 +1104,8 @@ function updateHeader(){
     else sub = fmtLastSeen(current.peer_last_seen) || '';
   } else if(current.type === 'channel'){
     sub = current.members + ' ' + plural(current.members, ['подписчик', 'подписчика', 'подписчиков']) + (current.about ? ' · ' + current.about : '');
+  } else if(current.type === 'bot'){
+    sub = 'официальный бот · оплата премиума';
   } else {
     sub = current.members + ' ' + plural(current.members, ['участник', 'участника', 'участников']);
   }
@@ -1625,6 +1817,12 @@ async function openChat(id){
   closeMsgMenu();
   try{ if(window.__volnaNotify && window.__volnaNotify.clearChat) window.__volnaNotify.clearChat(String(id)); }catch(e){}
   cancelEdit();
+
+  botMode = false;
+  const composerEl = document.querySelector('.composer');
+  if(composerEl) composerEl.classList.remove('hidden');
+  const msgBoxEl = $('#messages');
+  if(msgBoxEl) msgBoxEl.classList.remove('bot-screen');
 
   const inChat = chats.find(c => String(c.id) === String(id));
   current = inChat
@@ -2997,6 +3195,11 @@ $('#settings-server').addEventListener('click', () => {
   if(window.__volnaSetup) window.__volnaSetup('');
 });
 
+$('#open-premium-bot').addEventListener('click', () => {
+  closeModal('settings');
+  openPremiumBot();
+});
+
 // ---------------- действия с сообщениями ----------------
 
 const MENU_EMOJI = ['❤️', '😂', '👍', '🔥', '😮', '😢'];
@@ -3099,7 +3302,7 @@ function renderPreserve(){
 }
 
 async function refreshCurrentChat(){
-  if(!current) return;
+  if(!current || botMode) return;
   try{
     const data = await api('/api/messages?chat_id=' + current.id);
     const fresh = data.messages || [];

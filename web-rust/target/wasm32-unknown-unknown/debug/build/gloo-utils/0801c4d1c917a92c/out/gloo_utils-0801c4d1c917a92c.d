@@ -1,0 +1,10 @@
+C:\Users\sergey\Documents\MultiTool\HomeChats\Chat-13\web-rust\target\wasm32-unknown-unknown\debug\build\gloo-utils/0801c4d1c917a92c\out\gloo_utils-0801c4d1c917a92c.d: C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\lib.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\errors.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\iter.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\format\json.rs
+
+C:\Users\sergey\Documents\MultiTool\HomeChats\Chat-13\web-rust\target\wasm32-unknown-unknown\debug\build\gloo-utils/0801c4d1c917a92c\out\libgloo_utils-0801c4d1c917a92c.rlib: C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\lib.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\errors.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\iter.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\format\json.rs
+
+C:\Users\sergey\Documents\MultiTool\HomeChats\Chat-13\web-rust\target\wasm32-unknown-unknown\debug\build\gloo-utils/0801c4d1c917a92c\out\libgloo_utils-0801c4d1c917a92c.rmeta: C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\lib.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\errors.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\iter.rs C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\format\json.rs
+
+C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\lib.rs:
+C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\errors.rs:
+C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\iter.rs:
+C:\Users\sergey\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\gloo-utils-0.2.0\src\format\json.rs:

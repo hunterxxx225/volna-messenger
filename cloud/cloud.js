@@ -1218,6 +1218,74 @@ var counts = {}, seen = {}, cmts = {};
     return { ok: true, until: res.data.until };
   }
 
+  var PREMIUM_PLANS = [
+    { code: 'month', title: '1 месяц', days: 30, amount: 199 },
+    { code: 'quarter', title: '3 месяца', days: 90, amount: 499 },
+    { code: 'forever', title: 'Навсегда', days: 36500, amount: 1499 }
+  ];
+
+  async function apiBotPremium(me) {
+    var res = await sb.from('premium_orders')
+      .select('id,plan,days,amount,status,created_at')
+      .order('id', { ascending: false })
+      .limit(10);
+    if (res.error) fail(res.error.message);
+    return {
+      plans: PREMIUM_PLANS,
+      premium: !!me.premium,
+      premium_until: me.premium_until || null,
+      orders: (res.data || []).map(function (o) {
+        return {
+          id: o.id,
+          plan: o.plan,
+          days: o.days,
+          amount: o.amount,
+          status: o.status,
+          ts: Date.parse(o.created_at)
+        };
+      })
+    };
+  }
+
+  async function apiBotOrder(body) {
+    var res = await sb.rpc('create_premium_order', { plan_code: String(body.plan || '') });
+    if (res.error) fail(res.error.message);
+    var row = (res.data && res.data[0]) || null;
+    return { order: row ? { id: row.id, plan: row.plan, days: row.days, amount: row.amount, status: row.status } : null };
+  }
+
+  async function apiBotPaid(body) {
+    var res = await sb.rpc('mark_order_review', { oid: Number(body.order_id) || 0 });
+    if (res.error) fail(res.error.message);
+    return { ok: true };
+  }
+
+  async function apiBotAdminOrders() {
+    var res = await sb.rpc('admin_premium_orders');
+    if (res.error) fail(res.error.message);
+    return {
+      orders: (res.data || []).map(function (o) {
+        return {
+          id: o.id,
+          user_id: o.user_id,
+          username: o.username,
+          name: o.display_name,
+          plan: o.plan,
+          days: o.days,
+          amount: o.amount,
+          status: o.status,
+          ts: o.created_at ? Date.parse(o.created_at) : null
+        };
+      })
+    };
+  }
+
+  async function apiBotAdminConfirm(body) {
+    var res = await sb.rpc('admin_confirm_order', { oid: Number(body.order_id) || 0 });
+    if (res.error) fail(res.error.message);
+    return { ok: true, until: res.data || null };
+  }
+
   async function apiUpload(q, file, me) {
     var cid = q.get('chat_id');
     var kind = q.get('kind') || 'photo';
@@ -1659,6 +1727,11 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/story/comment' && method === 'POST') return apiStoryComment(json || {}, me);
     if (p === '/api/upload' && method === 'POST') return apiUpload(q, rawBody, me);
     if (p === '/api/vip/activate' && method === 'POST') return apiVipActivate(json || {});
+    if (p === '/api/bot/premium') return apiBotPremium(me);
+    if (p === '/api/bot/premium/order' && method === 'POST') return apiBotOrder(json || {});
+    if (p === '/api/bot/premium/paid' && method === 'POST') return apiBotPaid(json || {});
+    if (p === '/api/bot/premium/admin/orders') return apiBotAdminOrders();
+    if (p === '/api/bot/premium/admin/confirm' && method === 'POST') return apiBotAdminConfirm(json || {});
     if (p === '/api/read' && method === 'POST') return apiRead(json || {}, me);
     if (p === '/api/typing' && method === 'POST') return apiTyping(json || {}, me);
     if (p === '/api/profile' && method === 'POST') return apiProfile(json || {}, me);
