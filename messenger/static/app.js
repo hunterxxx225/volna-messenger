@@ -1014,6 +1014,18 @@ function renderPremiumBot(d, note){
     h.textContent = 'Реквизиты приёма оплаты';
     wrap.append(h);
 
+    const help = document.createElement('div');
+    help.className = 'bot-hint';
+    help.textContent = 'Ключи DonationAlerts: откройте страницу приложений, создайте приложение. Redirect URI — '
+      + daRedirectUri() + ', scopes — oauth-user-show и oauth-donation-index. Затем вставьте Client ID и Client Secret ниже.';
+    const openApps = document.createElement('a');
+    openApps.className = 'ghost-btn bot-pay-btn';
+    openApps.href = 'https://www.donationalerts.com/application/clients';
+    openApps.target = '_blank';
+    openApps.rel = 'noopener';
+    openApps.textContent = 'Открыть приложения DonationAlerts';
+    wrap.append(help, openApps);
+
     const wIn = document.createElement('input');
     wIn.className = 'modal-input bot-pay-input';
     wIn.placeholder = 'Номер кошелька ЮMoney (41001…)';
