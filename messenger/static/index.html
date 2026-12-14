@@ -250,6 +250,7 @@
         <button id="profile-write" class="primary small hidden">Написать</button>
         <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
         <button id="profile-gift" class="ghost-btn hidden">Подарить</button>
+        <button id="profile-inventory" class="ghost-btn hidden">Мои подарки</button>
         <button id="profile-notif" class="ghost-btn hidden">Включить уведомления</button>
         <button id="profile-report" class="ghost-btn hidden">Пожаловаться</button>
         <button id="profile-admin" class="ghost-btn">Админка</button>
@@ -682,23 +683,30 @@
   </div>
 </div>
 
-<!-- ПОДАРКИ И РЫНОК -->
+<!-- РЫНОК -->
 <div id="shop-modal" class="modal hidden">
-  <div class="modal-card shop-card">
-    <div class="modal-head">
-      <b>Подарки и рынок</b>
-      <button class="ghost-btn" data-close="shop-modal">Закрыть</button>
+  <div class="modal-card market-card">
+    <div class="market-head">
+      <div>
+        <div class="market-title">Рынок «Волны»</div>
+        <div class="market-sub">Подарки, продажи и рамки</div>
+      </div>
+      <button class="close-x" data-close="shop-modal">×</button>
     </div>
-    <div class="shop-top">
-      <div class="shop-balance">👛 <b id="shop-coins">0</b> монет</div>
-      <button class="ghost-btn" id="shop-bonus" type="button">Бонус дня</button>
+    <div class="market-top">
+      <div class="market-balance"><span class="mb-ic">👛</span><b id="shop-coins">0</b><span>монет</span></div>
+      <button class="ghost-btn market-bonus" id="shop-bonus" type="button">Бонус дня</button>
     </div>
-    <div class="tabs small">
-      <button class="tab active" data-shop-tab="gifts">Подарки</button>
-      <button class="tab" data-shop-tab="market">Рынок</button>
+    <div class="market-tabs">
+      <button class="market-tab active" data-shop-tab="market">Витрина</button>
+      <button class="market-tab" data-shop-tab="inventory">Мои подарки</button>
+      <button class="market-tab" data-shop-tab="gifts">Магазин</button>
+      <button class="market-tab" data-shop-tab="frames">Рамки</button>
     </div>
-    <div id="shop-gifts" class="shop-grid"></div>
-    <div id="shop-market" class="shop-grid hidden"></div>
+    <div id="shop-listings" class="market-body"></div>
+    <div id="shop-inventory" class="market-body hidden"></div>
+    <div id="shop-gifts" class="market-body hidden"></div>
+    <div id="shop-market" class="market-body hidden"></div>
   </div>
 </div>
 

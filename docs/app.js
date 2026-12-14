@@ -3238,6 +3238,16 @@ function openProfile(user){
     repBtn.onclick = () => reportUser(user);
   }
 
+  const invBtn = $('#profile-inventory');
+  if(invBtn){
+    invBtn.classList.toggle('hidden', !isMe);
+    invBtn.onclick = () => {
+      closeModal('profile');
+      shopTab = 'inventory';
+      openShop();
+    };
+  }
+
   loadProfileGifts(user.id);
   renderBadgeChips($('#profile-badges'), user.badges);
   appendVipChip($('#profile-badges'), user);
@@ -4252,6 +4262,14 @@ function renderAdminUsers(){
     const hasOwner = (u.badges || '').split(',').indexOf('owner') >= 0;
 
     acts.append(
+      mk('Подарок', '', async () => {
+        const code = (window.prompt('Подарок: rose, heart, star, crown, rocket, diamond', 'rose') || '').trim();
+        if(!code) return;
+        try{
+          await adminApi('gift', { user_id: u.id, gift_code: code });
+          toast('Подарок выдан');
+        }catch(e){ toast(e.message); }
+      }),
       mk('Монеты', '', async () => {
         const v = window.prompt('Сколько монет начислить (можно минус):', '100');
         if(v === null) return;
@@ -4878,8 +4896,9 @@ const FRAME_META = {
   frame_ocean: { n: 'Океан', e: '🌊' }
 };
 
+let marketCache = null;
 let shopCache = null;
-let shopTab = 'gifts';
+let shopTab = 'market';
 let giftTarget = null;
 let giftPick = null;
 let stickerPacks = [];
@@ -4903,7 +4922,7 @@ function applyFrameClass(el, frame) {
 
 function openAppMenu() {
   const adm = $('#am-admin');
-  if (adm) adm.classList.toggle('hidden', !(me && String(me.username || '').toLowerCase() === 'admin') && !(me && String(me.username || '').toLowerCase() === 'hunterxxx'));
+  if (adm) adm.classList.toggle('hidden', !(me && ['admin', 'hunterxxx'].indexOf(String(me.username || '').toLowerCase()) >= 0));
   $('#app-menu').classList.remove('hidden');
 }
 
@@ -4922,88 +4941,251 @@ $('#am-bug').addEventListener('click', () => { closeModal('app-menu'); openBugMo
 $('#am-admin').addEventListener('click', () => { closeModal('app-menu'); openAdmin(); });
 $('#am-logout').addEventListener('click', () => { closeModal('app-menu'); doLogout(); });
 
-// ---------- магазин ----------
+// ---------- рынок ----------
+async function loadMarket(force) {
+  if (marketCache && !force) return marketCache;
+  marketCache = await api('/api/market');
+  return marketCache;
+}
+
 async function loadShop(force) {
   if (shopCache && !force) return shopCache;
   shopCache = await api('/api/shop');
   return shopCache;
 }
 
-function renderShop() {
-  if (!shopCache) return;
-  const coins = $('#shop-coins');
-  if (coins) coins.textContent = shopCache.coins;
-  const bonus = $('#shop-bonus');
-  if (bonus) {
-    bonus.disabled = !shopCache.daily_available;
-    bonus.textContent = shopCache.daily_available
-      ? 'Бонус дня +' + shopCache.daily_amount
-      : 'Бонус получен';
-  }
+function marketCard(item) {
+  const meta = giftMeta(item.code);
+  const el = document.createElement('div');
+  el.className = 'market-item' + (item.vip_only ? ' vip' : '');
+  el.innerHTML = '<div class="market-emoji">' + meta.e + '</div>' +
+    '<div class="market-name">' + meta.n + '</div>' +
+    (item.seller ? '<div class="market-seller">' + item.seller + '</div>' : '') +
+    '<div class="market-price">' + item.price + ' монет</div>';
+  return el;
+}
 
-  const gifts = $('#shop-gifts');
-  if (gifts) {
-    gifts.innerHTML = '';
-    (shopCache.gifts || []).forEach(g => {
-      const meta = giftMeta(g.code);
-      const el = document.createElement('div');
-      el.className = 'shop-item' + (g.vip_only ? ' vip' : '');
-      el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
-        '<div class="shop-name">' + meta.n + (g.vip_only ? ' · VIP' : '') + '</div>' +
-        '<div class="shop-price">' + g.price + ' монет</div>';
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ghost-btn';
-      b.textContent = 'Подарить';
-      b.onclick = () => chooseGiftPerson(g.id);
-      el.append(b);
-      gifts.append(el);
+function shopTabShow() {
+  [['market', 'shop-listings'], ['inventory', 'shop-inventory'], ['gifts', 'shop-gifts'], ['frames', 'shop-market']]
+    .forEach(([key, id]) => {
+      const el = $('#' + id);
+      if (el) el.classList.toggle('hidden', key !== shopTab);
     });
-    if (!(shopCache.gifts || []).length) gifts.innerHTML = '<div class="muted">Пока пусто</div>';
-  }
+  document.querySelectorAll('[data-shop-tab]').forEach(b => b.classList.toggle('active', b.dataset.shopTab === shopTab));
+}
 
-  const market = $('#shop-market');
-  if (market) {
-    market.innerHTML = '';
-    (shopCache.market || []).forEach(it => {
-      const meta = FRAME_META[it.code] || { n: it.code, e: '✨' };
-      const el = document.createElement('div');
-      el.className = 'shop-item' + (it.vip_only ? ' vip' : '') + (it.owned ? ' owned' : '');
-      el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
-        '<div class="shop-name">' + meta.n + (it.vip_only ? ' · VIP' : '') + '</div>' +
-        '<div class="shop-price">' + it.price + ' монет</div>';
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ghost-btn';
-      if (it.owned) { b.textContent = 'Куплено'; b.disabled = true; }
-      else { b.textContent = 'Купить'; b.onclick = () => buyMarketItem(it); }
-      el.append(b);
-      market.append(el);
-    });
-    if (!(shopCache.market || []).length) market.innerHTML = '<div class="muted">Пока пусто</div>';
+function renderMarket() {
+  if (marketCache) {
+    const coins = $('#shop-coins');
+    if (coins) coins.textContent = marketCache.coins;
   }
+  renderListings();
+  renderInventory();
+  renderCatalog();
+  renderFrames();
+  shopTabShow();
+}
+
+function renderListings() {
+  const box = $('#shop-listings');
+  if (!box) return;
+  box.innerHTML = '';
+  const list = (marketCache && marketCache.listings) || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="market-empty">Пока никто не продаёт подарки.<br>Выставьте свой во вкладке «Мои подарки».</div>';
+    return;
+  }
+  const grid = document.createElement('div');
+  grid.className = 'market-grid';
+  list.forEach(l => {
+    const card = marketCard({ code: l.code, price: l.price, seller: l.seller });
+    if (l.mine) {
+      const tag = document.createElement('div');
+      tag.className = 'market-tag mine';
+      tag.textContent = 'мой лот';
+      card.prepend(tag);
+    }
+    const acts = document.createElement('div');
+    acts.className = 'market-actions';
+    const buy = document.createElement('button');
+    buy.className = 'buy';
+    buy.textContent = l.mine ? 'Снять' : 'Купить';
+    buy.onclick = () => l.mine ? cancelListing(l.id) : buyListing(l.id);
+    acts.append(buy);
+    card.append(acts);
+    grid.append(card);
+  });
+  box.append(grid);
+}
+
+function renderInventory() {
+  const box = $('#shop-inventory');
+  if (!box) return;
+  box.innerHTML = '';
+  const list = (marketCache && marketCache.inventory) || [];
+  if (!list.length) {
+    box.innerHTML = '<div class="market-empty">У вас пока нет подарков.<br>Их можно купить в «Магазине».</div>';
+    return;
+  }
+  const grid = document.createElement('div');
+  grid.className = 'market-grid';
+  list.forEach(g => {
+    const card = marketCard({ code: g.code, price: g.listed ? g.price : 0, seller: g.from ? 'от ' + g.from : '' });
+    const priceEl = card.querySelector('.market-price');
+    if (!g.listed) priceEl.textContent = 'не продаётся';
+    if (g.listed) {
+      const tag = document.createElement('div');
+      tag.className = 'market-tag';
+      tag.textContent = 'на продаже';
+      card.prepend(tag);
+    }
+    const acts = document.createElement('div');
+    acts.className = 'market-actions';
+
+    const sell = document.createElement('button');
+    sell.textContent = g.listed ? 'Снять' : 'Продать';
+    sell.onclick = () => g.listed ? cancelListing(g.listing_id) : sellGift(g.id);
+    acts.append(sell);
+
+    const tr = document.createElement('button');
+    tr.textContent = 'Передать';
+    tr.onclick = () => transferGift(g.id);
+    acts.append(tr);
+
+    card.append(acts);
+    grid.append(card);
+  });
+  box.append(grid);
+}
+
+function renderCatalog() {
+  const box = $('#shop-gifts');
+  if (!box) return;
+  box.innerHTML = '';
+  const list = (marketCache && marketCache.catalog) || [];
+  const grid = document.createElement('div');
+  grid.className = 'market-grid';
+  list.forEach(g => {
+    const meta = giftMeta(g.code);
+    const card = marketCard({ code: g.code, price: g.price, vip_only: g.vip_only });
+    const acts = document.createElement('div');
+    acts.className = 'market-actions';
+    const buy = document.createElement('button');
+    buy.className = 'buy';
+    buy.textContent = 'Купить себе';
+    buy.onclick = () => buyGift(g.id);
+    const send = document.createElement('button');
+    send.textContent = 'Подарить';
+    send.onclick = () => chooseGiftPerson(g.id);
+    acts.append(buy, send);
+    card.append(acts);
+    grid.append(card);
+  });
+  box.append(grid);
+}
+
+function renderFrames() {
+  const box = $('#shop-market');
+  if (!box || !shopCache) return;
+  box.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'market-grid';
+  (shopCache.market || []).forEach(it => {
+    const meta = FRAME_META[it.code] || { n: it.code, e: '✨' };
+    const el = document.createElement('div');
+    el.className = 'market-item' + (it.vip_only ? ' vip' : '') + (it.owned ? ' owned' : '');
+    el.innerHTML = '<div class="market-emoji">' + meta.e + '</div>' +
+      '<div class="market-name">' + meta.n + '</div>' +
+      '<div class="market-price">' + it.price + ' монет</div>';
+    const acts = document.createElement('div');
+    acts.className = 'market-actions';
+    const b = document.createElement('button');
+    b.className = 'buy';
+    b.textContent = it.owned ? 'Куплено' : 'Купить';
+    b.disabled = !!it.owned;
+    b.onclick = () => buyMarketItem(it);
+    acts.append(b);
+    el.append(acts);
+    grid.append(el);
+  });
+  box.append(grid);
 }
 
 async function openShop() {
   $('#shop-modal').classList.remove('hidden');
   try {
-    await loadShop(true);
-    renderShop();
+    await Promise.all([loadMarket(true), loadShop(true)]);
+    renderMarket();
   } catch (e) { toast(e.message); }
 }
 
-async function chooseGiftPerson(giftId) {
-  giftPick = giftId;
+function pickPerson(title) {
   const people = [];
   (chats || []).forEach(c => {
     if (c.type === 'dm' && c.peer_id) people.push({ id: c.peer_id, name: c.title });
   });
-  if (!people.length) { toast('Сначала напишите кому-нибудь'); return; }
+  if (!people.length) { toast('Сначала напишите кому-нибудь'); return null; }
   const names = people.map((p, i) => (i + 1) + ') ' + p.name).join('\n');
-  const pick = window.prompt('Кому подарить? Номер:\n' + names, '1');
+  const pick = window.prompt(title + '\n' + names, '1');
   const idx = parseInt(pick, 10) - 1;
-  if (!people[idx]) return;
-  openGiftModal(people[idx], giftId);
+  return people[idx] || null;
+}
+
+async function buyListing(id) {
+  try {
+    const r = await api('/api/market/buy', { method: 'POST', body: { listing_id: id } });
+    toast('Куплено: ' + giftMeta(r.code).n);
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function cancelListing(id) {
+  try {
+    await api('/api/market/cancel', { method: 'POST', body: { listing_id: id } });
+    toast('Лот снят');
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function sellGift(giftSendId) {
+  const v = window.prompt('Цена в монетах:', '100');
+  if (v === null) return;
+  const price = parseInt(v, 10);
+  if (!price || price < 1) { toast('Укажите цену'); return; }
+  try {
+    await api('/api/market/list', { method: 'POST', body: { gift_send_id: giftSendId, price } });
+    toast('Подарок выставлен на продажу');
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function transferGift(giftSendId) {
+  const person = pickPerson('Кому передать подарок? Номер:');
+  if (!person) return;
+  try {
+    await api('/api/gift/transfer', { method: 'POST', body: { gift_send_id: giftSendId, to_user_id: person.id } });
+    toast('Подарок передан');
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function buyGift(giftId) {
+  try {
+    const r = await api('/api/gift/buy', { method: 'POST', body: { gift_id: giftId } });
+    toast('Подарок куплен');
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function chooseGiftPerson(giftId) {
+  const person = pickPerson('Кому подарить? Номер:');
+  if (!person) return;
+  openGiftModal(person, giftId);
 }
 
 async function buyMarketItem(it) {
@@ -5013,7 +5195,7 @@ async function buyMarketItem(it) {
     if (me && r.frame) me.frame = r.frame;
     applyFrameClass($('#me-avatar'), me && me.frame);
     await loadShop(true);
-    renderShop();
+    renderMarket();
   } catch (e) { toast(e.message); }
 }
 
@@ -5022,17 +5204,16 @@ $('#shop-bonus').addEventListener('click', async () => {
     const r = await api('/api/bonus', { method: 'POST', body: {} });
     if (me) me.coins = r.coins;
     toast('+' + r.amount + ' монет');
+    await loadMarket(true);
     await loadShop(true);
-    renderShop();
+    renderMarket();
   } catch (e) { toast(e.message); }
 });
 
 document.querySelectorAll('[data-shop-tab]').forEach(t => {
   t.addEventListener('click', () => {
     shopTab = t.dataset.shopTab;
-    document.querySelectorAll('[data-shop-tab]').forEach(x => x.classList.toggle('active', x === t));
-    $('#shop-gifts').classList.toggle('hidden', shopTab !== 'gifts');
-    $('#shop-market').classList.toggle('hidden', shopTab !== 'market');
+    shopTabShow();
   });
 });
 

@@ -93,7 +93,26 @@
     E_NEED_TWO_OPTIONS: 'Нужно минимум два варианта',
     E_MAX_OPTIONS: 'Не больше 10 вариантов',
     E_POLL_NOT_FOUND: 'Опрос не найден',
-    E_OPTION_NOT_FOUND: 'Вариант не найден'
+    E_OPTION_NOT_FOUND: 'Вариант не найден',
+    E_NO_USER: 'Пользователь не найден',
+    E_PRICE_RANGE: 'Цена: от 1 до 1 000 000 монет',
+    E_NOT_OWNER: 'Это не ваш подарок',
+    E_ALREADY_LISTED: 'Подарок уже выставлен на продажу',
+    E_NOT_LISTING: 'Лот уже продан или снят',
+    E_SELF_BUY: 'Нельзя купить свой лот',
+    E_NO_MONEY: 'Недостаточно монет',
+    E_NO_GIFT: 'Подарок не найден',
+    E_VIP_ONLY: 'Доступно только для VIP',
+    E_SELF_GIFT: 'Нельзя подарить самому себе',
+    E_NO_ITEM: 'Товар не найден',
+    E_OWNED: 'Уже куплено',
+    E_ALREADY_CLAIMED: 'Бонус дня уже получен',
+    E_TITLE_LEN: 'Название: от 1 до 40 символов',
+    E_TOO_MANY_PACKS: 'Слишком много паков',
+    E_NOT_OWNER_PACK: 'Это не ваш пак',
+    E_NO_URL: 'Нет ссылки на стикер',
+    E_PACK_FULL: 'В паке уже 40 стикеров',
+    E_ALREADY: 'Заявка уже отправлена'
   };
 
   function ruErr(msg) {
@@ -1899,6 +1918,117 @@ var counts = {}, seen = {}, cmts = {};
   }
 
 
+
+  async function apiMarket(me) {
+    var prof = await sb.from('profiles').select('coins,frame,premium,premium_until').eq('id', me.id).maybeSingle();
+    var p = prof.data || {};
+    var vip = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
+
+    var gifts = await sb.from('gifts').select('id,code,price,vip_only').eq('active', true).order('price');
+    var codeById = {};
+    (gifts.data || []).forEach(function (g) { codeById[g.id] = g.code; });
+
+    var lst = await sb.from('market_listings')
+      .select('id,seller_id,gift_send_id,price,created_at')
+      .eq('status', 'active').order('id', { ascending: false }).limit(100);
+    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
+      .eq('to_id', me.id).order('id', { ascending: false }).limit(100);
+    var myList = await sb.from('market_listings').select('id,gift_send_id,price,status')
+      .eq('seller_id', me.id).eq('status', 'active');
+
+    // коды подарков для лотов
+    var sendIds = (lst.data || []).map(function (l) { return l.gift_send_id; });
+    var sendMap = {};
+    if (sendIds.length) {
+      var snd = await sb.from('gift_sends').select('id,gift_id').in('id', sendIds);
+      (snd.data || []).forEach(function (x) { sendMap[x.id] = codeById[x.gift_id] || 'gift'; });
+    }
+
+    var userIds = [];
+    (lst.data || []).forEach(function (l) { if (userIds.indexOf(l.seller_id) < 0) userIds.push(l.seller_id); });
+    (mine.data || []).forEach(function (x) { if (x.from_id && userIds.indexOf(x.from_id) < 0) userIds.push(x.from_id); });
+    var names = {};
+    if (userIds.length) {
+      var pr = await sb.from('profiles').select('id,display_name').in('id', userIds);
+      (pr.data || []).forEach(function (x) { names[x.id] = x.display_name; });
+    }
+
+    var listBySend = {};
+    (myList.data || []).forEach(function (l) { listBySend[l.gift_send_id] = l; });
+
+    return {
+      coins: Number(p.coins || 0),
+      frame: p.frame || '',
+      vip: vip,
+      catalog: (gifts.data || []).map(function (g) {
+        return { id: g.id, code: g.code, price: g.price, vip_only: !!g.vip_only };
+      }),
+      listings: (lst.data || []).map(function (l) {
+        return {
+          id: l.id,
+          price: l.price,
+          code: sendMap[l.gift_send_id] || 'gift',
+          seller: names[l.seller_id] || 'Продавец',
+          seller_id: l.seller_id,
+          mine: l.seller_id === me.id,
+          ts: Date.parse(l.created_at)
+        };
+      }),
+      inventory: (mine.data || []).map(function (x) {
+        var ll = listBySend[x.id];
+        return {
+          id: x.id,
+          code: codeById[x.gift_id] || 'gift',
+          from: x.from_id ? (names[x.from_id] || '') : '',
+          note: x.note || '',
+          listed: !!ll,
+          listing_id: ll ? ll.id : null,
+          price: ll ? ll.price : null,
+          ts: Date.parse(x.created_at)
+        };
+      })
+    };
+  }
+
+  async function apiMarketList(me, body) {
+    var res = await sb.rpc('list_gift', {
+      p_gift_send: Number(body.gift_send_id) || 0,
+      p_price: Number(body.price) || 0
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { listing_id: Number(res.data) };
+  }
+
+  async function apiMarketCancel(me, body) {
+    var res = await sb.rpc('cancel_listing', { p_listing: Number(body.listing_id) || 0 });
+    if (res.error) fail(ruErr(res.error.message));
+    return { ok: true };
+  }
+
+  async function apiMarketBuy(me, body) {
+    var res = await sb.rpc('buy_listing', { p_listing: Number(body.listing_id) || 0 });
+    if (res.error) fail(ruErr(res.error.message));
+    var prof = await sb.from('profiles').select('coins').eq('id', me.id).maybeSingle();
+    meCache = Object.assign({}, meCache, { coins: Number((prof.data && prof.data.coins) || 0) });
+    return { code: res.data, coins: Number((prof.data && prof.data.coins) || 0) };
+  }
+
+  async function apiGiftBuy(me, body) {
+    var res = await sb.rpc('buy_gift', { p_gift: Number(body.gift_id) || 0 });
+    if (res.error) fail(ruErr(res.error.message));
+    meCache = Object.assign({}, meCache, { coins: Number(res.data) });
+    return { coins: Number(res.data) };
+  }
+
+  async function apiGiftTransfer(me, body) {
+    var res = await sb.rpc('transfer_gift', {
+      p_gift_send: Number(body.gift_send_id) || 0,
+      p_to: body.to_user_id
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { ok: true };
+  }
+
   async function apiUserGifts(q) {
     var uid = q.get('user_id');
     if (!uid) fail('Не указан пользователь');
@@ -2245,6 +2375,12 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/poll' && method === 'POST') return apiCreatePoll(json || {}, me);
     if (p === '/api/poll/vote' && method === 'POST') return apiPollVote(json || {});
     if (p === '/api/poll/state') return apiPollState(q);
+    if (p === '/api/market') return apiMarket(me);
+    if (p === '/api/market/list' && method === 'POST') return apiMarketList(me, json || {});
+    if (p === '/api/market/cancel' && method === 'POST') return apiMarketCancel(me, json || {});
+    if (p === '/api/market/buy' && method === 'POST') return apiMarketBuy(me, json || {});
+    if (p === '/api/gift/buy' && method === 'POST') return apiGiftBuy(me, json || {});
+    if (p === '/api/gift/transfer' && method === 'POST') return apiGiftTransfer(me, json || {});
     if (p === '/api/shop') return apiShop(me);
     if (p === '/api/gift' && method === 'POST') return apiGift(me, json || {});
     if (p === '/api/shop/buy' && method === 'POST') return apiMarketBuy(me, json || {});

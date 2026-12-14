@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     badge?: string; on?: boolean; days?: number; admin_password?: string;
     order_id?: number; paid_amount?: number | null; message_id?: number;
     revoke?: boolean; report_id?: number; status?: string;
-    amount?: number; request_id?: number; approve?: boolean;
+    amount?: number; request_id?: number; approve?: boolean; gift_code?: string;
   } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
 
@@ -177,6 +177,20 @@ Deno.serve(async (req) => {
     return json({ ok: true });
   }
 
+
+  if (action === 'gift') {
+    const uid = String(body.user_id || '');
+    const code = String(body.gift_code || '').trim().toLowerCase();
+    if (!uid || !code) return json({ error: 'Укажите пользователя и подарок' }, 400);
+    const r = await rest('rpc/admin_grant_gift', {
+      method: 'POST',
+      body: JSON.stringify({ p_uid: uid, p_code: code, p_from: null })
+    });
+    if (r && (r as Record<string, unknown>).message) {
+      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    }
+    return json({ ok: true, gift_id: Array.isArray(r) ? r[0] : r });
+  }
 
   if (action === 'coins') {
     const uid = String(body.user_id || '');
