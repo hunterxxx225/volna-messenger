@@ -1928,3 +1928,137 @@ a.bot-pay-btn.primary{color:#fff}
 .market-tag.mine{background:rgba(143,212,139,.16);color:#8fd48b}
 .market-empty{padding:26px 10px;text-align:center;color:var(--muted);font-size:13px}
 .market-section-title{font-size:13px;color:var(--muted);margin:4px 0 8px}
+
+
+/* ================= ВОЛНА: БРЕНД-СЛОЙ ================= */
+:root{
+  --brand-a:#3f7bff;
+  --brand-b:#22c9e6;
+  --brand-grad:linear-gradient(135deg,var(--brand-a),var(--brand-b));
+  --accent:#4b8dff;
+}
+
+/* логотип и шапка */
+.brand{display:flex;align-items:center;gap:10px;font-weight:700}
+.brand-logo{width:40px;height:40px;flex:0 0 auto;border-radius:12px;box-shadow:0 6px 18px rgba(34,150,230,.35)}
+.brand-logo svg{width:100%;height:100%;display:block;border-radius:12px}
+.brand-text{display:flex;flex-direction:column;line-height:1.1}
+.brand-text b{font-size:18px;letter-spacing:.2px}
+.brand-text small{font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}
+.side-head{height:66px;padding:0 14px}
+.head-actions{gap:4px}
+.round-btn{width:38px;height:38px;border-radius:12px;color:var(--muted)}
+.round-btn.accent{background:var(--brand-grad);color:#fff;box-shadow:0 6px 16px rgba(63,123,255,.35)}
+.round-btn.accent:hover{filter:brightness(1.06);color:#fff}
+
+/* поиск */
+.search-wrap{position:relative;padding:0 12px 10px}
+.search-ic{position:absolute;left:24px;top:50%;transform:translateY(-58%);width:18px;height:18px;color:var(--muted);pointer-events:none}
+#search{height:42px;border-radius:12px;padding:0 14px 0 40px;background:var(--bg);border:1px solid transparent;font-size:13.5px}
+#search:focus{border-color:rgba(75,141,255,.5);box-shadow:0 0 0 3px rgba(75,141,255,.12)}
+
+/* папки над списком */
+.folder-bar{padding:0 12px 8px;gap:6px}
+.folder-chip{border-radius:10px;padding:6px 12px;font-size:12.5px;background:var(--panel2);border:1px solid transparent}
+.folder-chip.active{background:var(--brand-grad);border-color:transparent;color:#fff}
+
+/* список чатов */
+.chat-list{padding:0 8px 10px}
+.chat-item{border-radius:14px;padding:10px}
+.chat-item:hover{background:var(--hover)}
+.chat-item.active{background:linear-gradient(90deg,rgba(63,123,255,.18),rgba(34,201,230,.07))}
+.chat-item .avatar{width:48px;height:48px;border-radius:16px;flex:0 0 auto}
+.chat-name{font-size:14.5px;font-weight:600}
+.chat-preview{font-size:12.5px;color:var(--muted)}
+.chat-time{font-size:11px;color:var(--muted)}
+.badge{background:var(--brand-grad);color:#fff;border-radius:999px;min-width:20px;height:20px;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 6px}
+
+/* карточка профиля внизу */
+.side-foot{margin:0 10px 10px;padding:8px 10px;border-radius:14px;background:var(--panel2);border:1px solid var(--line);gap:10px}
+.side-foot .avatar{width:40px;height:40px;border-radius:12px}
+.me-info{min-width:0}
+#me-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#me-username{font-size:11.5px}
+.me-coins{font-size:11.5px;color:#e3c26a;margin-top:1px}
+
+/* шапка чата */
+.chat-head{min-height:66px;padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--line)}
+.chat-head .avatar{width:42px;height:42px;border-radius:14px}
+.chat-title-row{font-size:15.5px;font-weight:600}
+#chat-sub{font-size:12px;margin-top:1px}
+.chat-actions{gap:2px}
+.chat-actions .round-btn{width:38px;height:38px;border-radius:12px}
+
+/* пустой экран */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:30px;position:relative;overflow:hidden}
+.empty-wave{display:none}
+.empty-wave span{width:10px;height:26px;border-radius:6px;background:var(--brand-grad);animation:waveBar 1.4s ease-in-out infinite}
+.empty-wave span:nth-child(2){height:44px;animation-delay:.18s}
+.empty-wave span:nth-child(3){height:32px;animation-delay:.36s}
+@keyframes waveBar{0%,100%{transform:scaleY(.55)}50%{transform:scaleY(1)}}
+.empty-logo{width:96px;height:96px;margin-bottom:18px;filter:drop-shadow(0 12px 26px rgba(34,150,230,.35))}
+.empty-logo svg{width:100%;height:100%;border-radius:26px}
+.empty-title{font-size:30px;font-weight:700;letter-spacing:.3px}
+.empty-sub{max-width:360px;color:var(--muted);font-size:14px;line-height:1.45;margin-top:8px}
+.empty-actions{display:flex;gap:10px;margin-top:20px;flex-wrap:wrap;justify-content:center}
+.empty-actions .primary,.empty-actions .ghost-btn{padding:11px 20px;border-radius:12px;font-size:14px}
+.empty-hint{margin-top:18px;font-size:12px;color:var(--muted);opacity:.8}
+
+/* композер */
+.composer{padding:10px 12px 14px;gap:8px;background:transparent;border-top:0}
+.composer .round-btn{width:42px;height:42px;border-radius:14px;background:var(--panel)}
+.composer .round-btn:hover{background:var(--hover)}
+#input{min-height:46px;border-radius:16px;padding:12px 16px;background:var(--panel);border:1px solid var(--line);font-size:15px}
+#input:focus{border-color:rgba(75,141,255,.55);box-shadow:0 0 0 3px rgba(75,141,255,.12)}
+.composer .send-btn{width:46px;height:46px;border-radius:16px;background:var(--brand-grad);box-shadow:0 6px 18px rgba(63,123,255,.4)}
+.composer-tools{display:none}
+.attach-menu{position:absolute;left:12px;bottom:80px;z-index:80;display:flex;flex-direction:column;gap:2px;
+  background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:6px;min-width:200px;
+  box-shadow:0 18px 40px rgba(0,0,0,.5);animation:modalPop .16s ease both}
+.attach-menu button{display:flex;align-items:center;gap:10px;border:0;background:transparent;color:var(--text);
+  padding:10px 12px;border-radius:10px;font-size:13.5px;cursor:pointer;text-align:left}
+.attach-menu button:hover{background:var(--hover)}
+.attach-menu button span{width:22px;text-align:center;font-size:16px}
+
+/* профиль */
+.profile-card{overflow:hidden;padding-top:0!important}
+.profile-cover{position:relative;height:112px;margin:0 -20px 0;background:linear-gradient(135deg,#2a5bd7 0%,#3f7bff 45%,#22c9e6 100%);overflow:hidden}
+.profile-cover span{position:absolute;left:-20%;right:-20%;height:60px;border-radius:50%;border:2px solid rgba(255,255,255,.18)}
+.profile-cover span:nth-child(1){top:20px}
+.profile-cover span:nth-child(2){top:44px;border-color:rgba(255,255,255,.12)}
+.profile-cover span:nth-child(3){top:68px;border-color:rgba(255,255,255,.08)}
+.profile-card .avatar.big{width:96px;height:96px;border-radius:28px;margin:-52px auto 10px;border:4px solid var(--panel);position:relative;z-index:2}
+.profile-card .close-x{position:absolute;top:10px;right:10px;z-index:3;background:rgba(0,0,0,.3)}
+
+/* настройки */
+.settings-section{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+.settings-title{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.settings-link, .settings-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:10px 6px;font-size:14px;color:var(--text);border-radius:10px;text-decoration:none;background:transparent;border:0;cursor:pointer;text-align:left}
+.settings-link:hover, .settings-row:hover{background:var(--hover)}
+.settings-link span{color:var(--muted)}
+.settings-section .ghost-btn{width:100%;margin-top:4px}
+.settings-section .modal-input{margin:4px 0}
+
+/* вход */
+.auth-features{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:6px 0 14px}
+.auth-features span{font-size:11.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);
+  padding:5px 10px;border-radius:999px}
+@media (min-width:900px){
+  .auth{background:radial-gradient(circle at 20% 20%,rgba(63,123,255,.18),transparent 55%),radial-gradient(circle at 80% 80%,rgba(34,201,230,.14),transparent 55%),var(--bg)}
+  .auth-card{box-shadow:0 24px 70px rgba(0,0,0,.5);border:1px solid var(--line)}
+}
+
+/* мобильная компактность */
+@media (max-width:780px){
+  .side-head{height:58px;padding:0 10px}
+  .brand-logo{width:36px;height:36px}
+  .brand-text b{font-size:16px}
+  .empty-title{font-size:24px}
+  .empty-logo{width:76px;height:76px}
+  .composer{padding:8px 8px 12px;gap:6px}
+  .composer .round-btn{width:40px;height:40px}
+  .composer .send-btn{width:44px;height:44px}
+  .attach-menu{left:8px;bottom:70px}
+  .profile-card .avatar.big{width:84px;height:84px}
+}

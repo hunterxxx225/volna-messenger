@@ -236,7 +236,11 @@ function applyThemeNow(t){
   document.documentElement.dataset.theme = real;
   try { localStorage.setItem(THEME_KEY, pref); } catch(e){}
   const btn = $('#btn-theme');
-  if(btn) btn.textContent = real === 'light' ? '☀' : '☾';
+  if(btn){
+    const ic = btn.querySelector('span');
+    if(ic) ic.textContent = real === 'light' ? '☀' : '☾';
+    else btn.textContent = real === 'light' ? '☀' : '☾';
+  }
   document.querySelectorAll('#theme-switch button').forEach(b => {
     b.classList.toggle('active', b.dataset.themeSet === pref);
   });
@@ -606,6 +610,8 @@ function applyMe(){
   setAvatar($('#me-avatar'), me.color, me.name, me.avatar, me.avatar_url, me.frame || (me.premium ? 'frame_gold' : ''));
   $('#me-name').textContent = me.name;
   $('#me-username').textContent = '@' + me.username;
+  const mc = $('#me-coins');
+  if(mc) mc.textContent = (me.premium ? '★ VIP · ' : '') + (Number(me.coins) || 0) + ' монет';
 }
 
 function enterApp(){
@@ -2651,7 +2657,27 @@ function removePending(chatId, tmpId){
 
 // ---------------- вложения ----------------
 
-$('#btn-attach').addEventListener('click', () => $('#file-input').click());
+function hideAttachMenu(){ const m = $('#attach-menu'); if(m) m.classList.add('hidden'); }
+$('#btn-attach').addEventListener('click', e => {
+  e.stopPropagation();
+  const m = $('#attach-menu');
+  if(m) m.classList.toggle('hidden');
+});
+document.querySelectorAll('#attach-menu [data-attach]').forEach(b => {
+  b.addEventListener('click', () => {
+    const act = b.dataset.attach;
+    hideAttachMenu();
+    if(act === 'photo') $('#file-input').click();
+    else if(act === 'file') $('#file-any').click();
+    else if(act === 'poll') openPollModal();
+    else if(act === 'sticker') openStickers();
+    else if(act === 'circle') $('#btn-record').click();
+    else if(act === 'voice') $('#btn-voice-msg').click();
+  });
+});
+document.addEventListener('click', e => {
+  if(!e.target.closest('#attach-menu') && !e.target.closest('#btn-attach')) hideAttachMenu();
+});
 $('#file-input').addEventListener('change', async () => {
   const files = [...$('#file-input').files];
   $('#file-input').value = '';
@@ -3539,6 +3565,15 @@ $('#cancel-edit').addEventListener('click', () => {
   else closeModal('profile');
 });
 $('#edit-name').addEventListener('input', updateEditAvatarPreview);
+
+const emptyNew = $('#empty-new');
+if(emptyNew) emptyNew.addEventListener('click', () => $('#btn-new').click());
+const emptyCh = $('#empty-channel');
+if(emptyCh) emptyCh.addEventListener('click', () => {
+  $('#btn-new').click();
+  const tab = document.querySelector('[data-ntab="channel"]');
+  if(tab) tab.click();
+});
 
 document.querySelectorAll('[data-close]').forEach(b => {
   b.addEventListener('click', () => closeModal(b.dataset.close));
