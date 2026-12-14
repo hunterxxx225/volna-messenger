@@ -25,7 +25,14 @@ async function api(path, opts = {}){
   const res = await fetch(path, opts);
   let data = null;
   try{ data = await res.json(); }catch(e){}
-  if(!res.ok) throw new Error((data && data.error) || ('Ошибка ' + res.status));
+  if(!res.ok){
+    const err = new Error((data && data.error) || ('Ошибка ' + res.status));
+    err.status = res.status;
+    err.code = data && data.code;
+    if(err.code === 'BANNED') showGate('banned');
+    else if(err.code === 'BETA_PENDING') showGate('beta');
+    throw err;
+  }
   return data || {};
 }
 
@@ -452,6 +459,53 @@ function deviceId(){
   }catch(e){ return ''; }
 }
 
+function showGate(kind, info){
+  info = info || {};
+  try{ localStorage.removeItem('volna.cache.v1'); }catch(e){}
+  if(kind === 'banned'){
+    forgetCreds();
+  } else {
+    try{ localStorage.removeItem(CREDS_KEY); }catch(e){}
+  }
+  me = null;
+  chats = [];
+  const g = $('#gate');
+  if(!g) return;
+  const appEl = $('#app'), authEl = $('#auth');
+  if(appEl) appEl.classList.add('hidden');
+  if(authEl) authEl.classList.add('hidden');
+  g.dataset.kind = kind;
+  const icon = $('#gate-icon'), title = $('#gate-title'), text = $('#gate-text'), status = $('#gate-status');
+  if(kind === 'banned'){
+    icon.textContent = '🚫';
+    title.textContent = 'Аккаунт забанен';
+    text.textContent = 'Доступ к аккаунту закрыт администрацией. Войти в мессенджер с этого аккаунта нельзя.';
+    status.textContent = '';
+  } else {
+    const st = String(info.status || info.requestStatus || 'new');
+    icon.textContent = '🧪';
+    title.textContent = 'Приложение находится в бете';
+    if(st === 'rejected'){
+      text.textContent = 'Ваша заявка на бету была отклонена. Доступ к мессенджеру пока закрыт — свяжитесь с администрацией или попробуйте позже.';
+      status.textContent = 'Заявка отклонена';
+    } else {
+      text.textContent = 'Ваша заявка на участие в бете принята и отправлена администрации. Вход в мессенджер откроется сразу после одобрения — просто войдите снова.';
+      status.textContent = 'Заявка на рассмотрении';
+    }
+  }
+  g.classList.remove('hidden');
+  hideSplash();
+}
+
+async function gateLogout(){
+  forgetCreds();
+  try{ await fetch('/api/logout', { method: 'POST' }); }catch(e){}
+  location.reload();
+}
+
+const gateLogoutBtn = $('#gate-logout');
+if(gateLogoutBtn) gateLogoutBtn.addEventListener('click', gateLogout);
+
 async function submitForm(form){
   const fd = new FormData(form);
   const data = Object.fromEntries(fd.entries());
@@ -477,6 +531,17 @@ async function submitForm(form){
     if(btn){ btn.disabled = true; btn.dataset.label = btn.textContent; btn.textContent = form.id === 'form-register' ? 'Создаём…' : 'Входим…'; }
     const r = await api(form.id === 'form-register' ? '/api/register' : '/api/login', { method: 'POST', body: data });
 
+    if(r && r.pending){
+      if(form.id === 'form-register'){
+        forgetCreds();
+        try{ localStorage.setItem(USER_KEY, data.username); }catch(e){}
+      } else {
+        try{ localStorage.removeItem(CREDS_KEY); }catch(e){}
+      }
+      showGate('beta', { status: r.requestStatus });
+      return;
+    }
+
     // второй фактор: код на почту
     if(r && r.twofa){
       openOtp(data.username, data.password, $('#remember').checked, r);
@@ -491,6 +556,8 @@ async function submitForm(form){
     }
     enterApp();
   }catch(e){
+    if(e && e.code === 'BANNED'){ showGate('banned'); return; }
+    if(e && e.code === 'BETA_PENDING'){ showGate('beta'); return; }
     errEl.textContent = e.message;
     errEl.classList.remove('hidden');
   }finally{
@@ -562,6 +629,8 @@ async function verifyOtp(){
     if(isCloudMode()){
       await cloudOtpCall('check-otp', { code });
       const r = await api('/api/me');
+      if(r && r.banned){ showGate('banned'); return; }
+      if(r && r.pending){ showGate('beta', { status: r.requestStatus }); return; }
       user = r.user;
     } else {
       const r = await api('/api/login/code', {
@@ -577,6 +646,8 @@ async function verifyOtp(){
     closeOtp();
     enterApp();
   }catch(e){
+    if(e && e.code === 'BANNED'){ closeOtp(); showGate('banned'); return; }
+    if(e && e.code === 'BETA_PENDING'){ closeOtp(); showGate('beta'); return; }
     err.textContent = e.message;
   }finally{
     document.querySelector('#otp-verify').disabled = false;
@@ -622,6 +693,11 @@ function applyMe(){
 }
 
 function enterApp(){
+  if(me && (me.banned || (me.beta_pending && !me.beta))){
+    showGate(me.banned ? 'banned' : 'beta');
+    return;
+  }
+  $('#gate').classList.add('hidden');
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
   applyMe();
@@ -2329,6 +2405,14 @@ async function syncLoop(){
     try{
       const r = await fetch('/api/sync?after=' + after, { credentials: 'same-origin' });
       if(r.status === 401){ location.reload(); return; }
+      if(r.status === 403){
+        let d = null;
+        try{ d = await r.json(); }catch(e){}
+        if(d && d.code === 'BANNED'){ showGate('banned'); return; }
+        if(d && d.code === 'BETA_PENDING'){ showGate('beta'); return; }
+        location.reload();
+        return;
+      }
       const data = await r.json();
       applySync(data, first);
       first = false;
@@ -6352,7 +6436,8 @@ async function boot(){
   setTimeout(hideSplash, 2400);
   // 1) сразу показываем сохранённое — без ожидания сети
   const cache = loadCache();
-  if(cache){
+  const cacheBlocked = !!(cache && cache.me && (cache.me.banned || (cache.me.beta_pending && !cache.me.beta)));
+  if(cache && !cacheBlocked){
     me = cache.me;
     chats = cache.chats || [];
     $('#auth').classList.add('hidden');
@@ -6365,7 +6450,11 @@ async function boot(){
 
   try{
     const r = await api('/api/me');
+    if(r && r.banned){ showGate('banned'); return; }
+    if(r && r.pending){ showGate('beta', { status: r.requestStatus }); return; }
     if(r.user){
+      if(r.user.banned){ showGate('banned'); return; }
+      if(r.user.beta_pending && !r.user.beta){ showGate('beta'); return; }
       me = r.user;
       enterApp();
       setNetBanner(true);
@@ -6378,7 +6467,9 @@ async function boot(){
     $('#app').classList.add('hidden');
     $('#auth').classList.remove('hidden');
   }catch(e){
-    if(isNetworkError(e) && me){
+    if(e && e.code === 'BANNED'){ showGate('banned'); return; }
+    if(e && e.code === 'BETA_PENDING'){ showGate('beta'); return; }
+    if(isNetworkError(e) && me && !cacheBlocked){
       // сети нет, но мы уже вошли ранее — остаёмся в приложении
       enterOffline({ me: me, chats: chats });
       return;
@@ -6406,17 +6497,20 @@ async function boot(){
   $('#form-login').password.value = c.p;
   try{
     const r = await api('/api/login', { method: 'POST', body: { username: c.u, password: c.p } });
+    if(r && r.pending){ showGate('beta', { status: r.requestStatus }); return; }
     me = r.user;
     enterApp();
   }catch(e){
-    if(isNetworkError(e) && cache){
+    if(e && e.code === 'BANNED'){ showGate('banned'); return; }
+    if(e && e.code === 'BETA_PENDING'){ showGate('beta'); return; }
+    if(isNetworkError(e) && cache && !cacheBlocked){
       enterOffline(cache);
       return;
     }
     const el = $('#auth-error');
     el.textContent = isNetworkError(e)
       ? 'Нет интернета — проверьте подключение'
-      : 'Сохранённый пароль не подошёл — войдите заново';
+      : (e && e.message ? e.message : 'Сохранённый пароль не подошёл — войдите заново');
     el.classList.remove('hidden');
   }
 }

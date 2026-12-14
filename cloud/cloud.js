@@ -85,6 +85,48 @@
     throw e;
   }
 
+  function failCode(message, code, status) {
+    var e = new Error(message || 'Ошибка');
+    e.status = status || 403;
+    e.code = code || '';
+    throw e;
+  }
+
+  async function signOutLocal() {
+    try { await sb.auth.signOut(); } catch (e) {}
+    meCache = null;
+    peerCache = {};
+    peerTs = {};
+    extrasCache = {};
+    extrasTs = {};
+    syncCalls = 0;
+    teardownRealtime();
+  }
+
+  async function refreshAccess(me) {
+    if (!me || !me.id) return;
+    try {
+      var r = await sb.from('profiles').select('banned,beta,beta_pending').eq('id', me.id).maybeSingle();
+      if (r.data) {
+        me.banned = !!r.data.banned;
+        me.beta = !!r.data.beta;
+        me.beta_pending = !!(r.data.beta_pending && !r.data.beta);
+      }
+    } catch (e) {}
+  }
+
+  async function betaRequestStatus(uid) {
+    try {
+      var r = await sb.from('beta_requests')
+        .select('status')
+        .eq('user_id', uid)
+        .order('id', { ascending: false })
+        .limit(1);
+      if (r.data && r.data[0] && r.data[0].status) return r.data[0].status;
+    } catch (e) {}
+    return 'new';
+  }
+
   var ERR_RU = {
     E_NO_ACCESS: 'Нет доступа к чату',
     E_HOURS_RANGE: 'Срок: от 0 до 720 часов',
@@ -169,6 +211,8 @@
     u.coins = Number(p.coins || 0);
     u.frame = p.frame || '';
     u.beta = !!p.beta;
+    u.beta_pending = !!(p.beta_pending && !p.beta);
+    u.banned = !!p.banned;
     u.push_enabled = p.push_enabled !== false;
     return u;
   }
@@ -650,11 +694,20 @@
 
   async function apiMe() {
     var p = await ensureMe();
-    if (p) {
-      startHeartbeat();
-      setupRealtime();
+    if (!p) return { user: null };
+    await refreshAccess(p);
+    if (p.banned) {
+      await signOutLocal();
+      return { user: null, banned: true };
     }
-    return { user: p ? selfJson(await enrich(p)) : null };
+    if (p.beta_pending && !p.beta) {
+      var st = await betaRequestStatus(p.id);
+      await signOutLocal();
+      return { user: null, pending: true, requestStatus: st };
+    }
+    startHeartbeat();
+    setupRealtime();
+    return { user: selfJson(await enrich(p)) };
   }
 
   async function apiRegister(body) {
@@ -691,19 +744,18 @@
       id: up.data.user.id,
       username: username,
       display_name: name,
-      color: colorFor(username)
+      color: colorFor(username),
+      beta: false,
+      beta_pending: true
     }).select('*').single();
     if (ins.error) {
       await sb.auth.signOut();
       fail(ins.error.code === '23505' ? 'Такой логин уже занят' : ins.error.message);
     }
-    meCache = ins.data;
-    peerCache = {};
-    syncCalls = 0;
-    startHeartbeat();
-    setupRealtime();
-
-    return { user: selfJson(await enrich(meCache)) };
+    // Новые аккаунты попадают на бету: заявка уже создана триггером в базе,
+    // сессию закрываем и в мессенджер не пускаем до одобрения.
+    await signOutLocal();
+    return { pending: true, beta: true, requestStatus: 'new' };
   }
 
   async function apiLogin(body) {
@@ -715,13 +767,22 @@
     meCache = null;
     peerCache = {};
     syncCalls = 0;
-    startHeartbeat();
-    setupRealtime();
     var p = await ensureMe();
     if (!p) {
-      await sb.auth.signOut();
+      await signOutLocal();
       fail('Аккаунт без профиля — зарегистрируйтесь заново');
     }
+    if (p.banned) {
+      await signOutLocal();
+      failCode('Аккаунт забанен администрацией', 'BANNED', 403);
+    }
+    if (p.beta_pending && !p.beta) {
+      var bst = await betaRequestStatus(p.id);
+      await signOutLocal();
+      return { pending: true, beta: true, requestStatus: bst };
+    }
+    startHeartbeat();
+    setupRealtime();
     var full = await enrich(p);
     if (full.twofa && full.email) {
       var sent = await callFn('send-otp', {});
@@ -2551,7 +2612,14 @@ var counts = {}, seen = {}, cmts = {};
     }
     var chats = chatsCache;
 
+    var lastAccess = Date.now();
     for (;;) {
+      if (Date.now() - lastAccess > 2500) {
+        await refreshAccess(me);
+        lastAccess = Date.now();
+        if (me.banned) { await signOutLocal(); failCode('Аккаунт забанен администрацией', 'BANNED', 403); }
+        if (me.beta_pending && !me.beta) { await signOutLocal(); failCode('Приложение находится в бете — дождитесь одобрения заявки', 'BETA_PENDING', 403); }
+      }
       var msgs = await loadNew(after, me.id);
       if (msgs.length) {
         return { messages: msgs.map(stripRt), chats: chats, now: Date.now() };
@@ -2613,6 +2681,15 @@ var counts = {}, seen = {}, cmts = {};
       var e = new Error('Нужно войти в аккаунт');
       e.status = 401;
       throw e;
+    }
+    await refreshAccess(me);
+    if (me.banned) {
+      await signOutLocal();
+      failCode('Аккаунт забанен администрацией', 'BANNED', 403);
+    }
+    if (me.beta_pending && !me.beta) {
+      await signOutLocal();
+      failCode('Приложение находится в бете — дождитесь одобрения заявки', 'BETA_PENDING', 403);
     }
 
     if (p === '/api/sync') return apiSync(Number(q.get('after')) || 0, me);
@@ -2722,7 +2799,7 @@ var counts = {}, seen = {}, cmts = {};
         headers: { 'Content-Type': 'application/json' }
       });
     }).catch(function (err) {
-      return new Response(JSON.stringify({ error: err.message || 'Ошибка' }), {
+      return new Response(JSON.stringify({ error: err.message || 'Ошибка', code: err.code || undefined }), {
         status: err.status || 400,
         headers: { 'Content-Type': 'application/json' }
       });

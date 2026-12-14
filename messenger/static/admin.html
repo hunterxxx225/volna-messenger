@@ -394,6 +394,7 @@ function renderUsers() {
       (u.banned ? ' <span class="tag bad">забанен</span>' : '') +
       (u.premium ? ' <span class="tag vip">VIP' + (until ? ' до ' + until : '') + '</span>' : '') +
       (u.beta ? ' <span class="tag on">бета</span>' : '') +
+      (u.beta_pending ? ' <span class="tag bad">ждёт бету</span>' : '') +
       '</div><div class="row-sub">@' + esc(u.username || '') + ' · ' + (u.coins || 0) + ' монет' +
       (u.email ? ' · ' + esc(u.email) : '') + '</div>';
     const btns = document.createElement('div');

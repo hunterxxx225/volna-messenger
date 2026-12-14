@@ -2244,6 +2244,24 @@ a.bot-pay-btn.primary{color:#fff}
   0%,100%{box-shadow:0 0 0 3px #ff7a45,0 0 0 6px #ffd166,0 0 18px rgba(255,122,69,.55)}
   50%{box-shadow:0 0 0 3px #ffd166,0 0 0 6px #ff7a45,0 0 28px rgba(255,122,69,.85)}
 }
+
+/* ---------- экран беты / бана ---------- */
+.gate{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;
+  background:radial-gradient(circle at 20% 15%,rgba(63,123,255,.22),transparent 55%),
+    radial-gradient(circle at 85% 85%,rgba(34,201,230,.16),transparent 55%),var(--bg);overflow-y:auto}
+.gate.hidden{display:none}
+.gate-card{width:min(440px,100%);background:var(--panel);border:1px solid var(--line);border-radius:22px;
+  padding:26px 24px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.5)}
+.gate-card .auth-logo{margin:0 auto 10px}
+.gate-icon{font-size:48px;line-height:1;margin-bottom:8px}
+.gate-title{margin:0 0 10px;font-size:22px;line-height:1.2}
+.gate-text{font-size:14px;color:var(--muted);line-height:1.5;margin-bottom:12px}
+.gate-status{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:6px 12px;border-radius:999px;
+  background:rgba(34,201,230,.1);border:1px solid rgba(34,201,230,.3);color:#9fe9f7;margin-bottom:16px}
+.gate-status:empty{display:none}
+.gate[data-kind="banned"] .gate-status{background:rgba(240,120,140,.12);border-color:rgba(240,120,140,.4);color:#ffb3c0}
+.gate-card .primary{width:100%}
+.gate-card .auth-logo svg{width:64px;height:64px}
 .frame-card .frame-preview{margin-bottom:2px}
 @media (prefers-reduced-motion: reduce){
   .avatar.frame_rainbow,.avatar.frame_phoenix{animation:none}

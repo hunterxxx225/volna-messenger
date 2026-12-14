@@ -70,7 +70,7 @@ Deno.serve(async (req) => {
   if (action === 'ping') return json({ ok: true });
 
   if (action === 'users') {
-    const users = await rest('profiles?select=id,username,display_name,color,email,banned,device_id,last_seen,badges,premium,premium_until,created_at,coins,frame,beta&order=created_at.asc');
+    const users = await rest('profiles?select=id,username,display_name,color,email,banned,device_id,last_seen,badges,premium,premium_until,created_at,coins,frame,beta,beta_pending&order=created_at.asc');
     const list = (users || []).map((u: Record<string, unknown>) => ({
       id: u.id,
       username: u.username,
@@ -85,6 +85,7 @@ Deno.serve(async (req) => {
       coins: Number(u.coins || 0),
       frame: u.frame || '',
       beta: !!u.beta,
+      beta_pending: !!u.beta_pending && !u.beta,
       device: u.device_id ? String(u.device_id).slice(0, 10) : '',
       online: u.last_seen ? (Date.now() - new Date(String(u.last_seen)).getTime() < 60000) : false
     }));
@@ -288,10 +289,10 @@ Deno.serve(async (req) => {
       method: 'PATCH',
       body: JSON.stringify({ status: approve ? 'approved' : 'rejected' })
     });
-    if (approve && row.user_id) {
+    if (row.user_id) {
       await rest('profiles?id=eq.' + row.user_id, {
         method: 'PATCH',
-        body: JSON.stringify({ beta: true })
+        body: JSON.stringify(approve ? { beta: true, beta_pending: false } : { beta: false, beta_pending: true })
       });
     }
     return json({ ok: true });
