@@ -5303,41 +5303,36 @@ function renderCatalog() {
   const box = $('#shop-gifts');
   if (!box) return;
   box.innerHTML = '';
+  const note = document.createElement('div');
+  note.className = 'market-note';
+  note.textContent = 'В магазине продаётся только классический стиль. Неон, Золото, Лёд и Легенду можно получить на колесе улучшений или купить на рынке.';
+  box.append(note);
   const list = (marketCache && marketCache.catalog) || [];
   const grid = document.createElement('div');
-  grid.className = 'market-grid';
+  grid.className = 'market-grid catalog-grid';
   list.forEach(g => {
-    const sel = catalogStyle[g.code] || 'classic';
-    const stm = styleMeta(sel);
-    const price = giftStylePrice(g.price, sel);
-    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, vip_only: g.vip_only, price, style: sel });
+    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, vip_only: g.vip_only, price: g.price, style: 'classic' });
     if (g.description) {
       const desc = document.createElement('div');
       desc.className = 'market-desc';
       desc.textContent = g.description;
       card.insertBefore(desc, card.querySelector('.market-price'));
     }
-    const picker = document.createElement('div');
-    picker.className = 'style-picker';
-    styleOrder().forEach(s => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'style-chip style-chip-' + s.code + (sel === s.code ? ' active' : '');
-      b.textContent = s.name;
-      b.title = s.name + ' · редкость: ' + s.rarity_name + ' · ' + giftStylePrice(g.price, s.code) + ' монет';
-      b.onclick = () => { catalogStyle[g.code] = s.code; renderCatalog(); };
-      picker.append(b);
-    });
-    card.append(picker);
+    const locked = document.createElement('div');
+    locked.className = 'style-locked-note';
+    locked.textContent = '🔒 Другие стили — рынок и колесо';
+    locked.title = 'Неон, Золото, Лёд и Легенду нельзя купить напрямую: только колесо улучшений или рынок';
+    card.append(locked);
     const acts = document.createElement('div');
     acts.className = 'market-actions';
     const buy = document.createElement('button');
     buy.className = 'buy';
-    buy.textContent = 'Купить себе';
-    buy.onclick = () => buyGift(g.id, sel);
+    buy.textContent = 'Купить';
+    buy.title = 'Купить себе в классическом стиле';
+    buy.onclick = () => buyGift(g.id, 'classic');
     const send = document.createElement('button');
     send.textContent = 'Подарить';
-    send.onclick = () => chooseGiftPerson(g.id, sel);
+    send.onclick = () => chooseGiftPerson(g.id, 'classic');
     acts.append(buy, send);
     card.append(acts);
     grid.append(card);
@@ -5961,35 +5956,15 @@ function renderGiftGrid(d) {
   grid.innerHTML = '';
   (d.gifts || []).forEach(g => {
     const meta = giftMeta(g.code);
-    const st = giftStyleDraft[g.id] || 'classic';
-    const stm = styleMeta(st);
-    const price = giftStylePrice(g.price, st);
     const el = document.createElement('div');
-    el.className = 'shop-item gift-' + g.code + ' ' + styleClass(st) + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
+    el.className = 'shop-item gift-' + g.code + ' style-classic' + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
     el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
       '<div class="shop-name">' + escHtml(meta.n) + '</div>' +
-      '<div class="style-line">' + escHtml(stm.name) + ' · ' + escHtml(stm.rarity_name) + '</div>' +
-      '<div class="shop-price">' + price + ' монет</div>';
-    const sel = document.createElement('select');
-    sel.className = 'gift-style-select';
-    styleOrder().forEach(s => {
-      const o = document.createElement('option');
-      o.value = s.code;
-      o.textContent = s.name + ' · ' + s.rarity_name + ' (' + giftStylePrice(g.price, s.code) + ')';
-      if (s.code === st) o.selected = true;
-      sel.append(o);
-    });
-    sel.addEventListener('click', ev => ev.stopPropagation());
-    sel.addEventListener('change', ev => {
-      ev.stopPropagation();
-      giftStyleDraft[g.id] = sel.value;
-      if (giftPick === g.id) giftPickStyle = sel.value;
-      renderGiftGrid(d);
-    });
-    el.append(sel);
+      '<div class="style-line">Классический · Обычная</div>' +
+      '<div class="shop-price">' + g.price + ' монет</div>';
     el.onclick = () => {
       giftPick = g.id;
-      giftPickStyle = giftStyleDraft[g.id] || 'classic';
+      giftPickStyle = 'classic';
       [...grid.children].forEach(x => x.classList.remove('selected'));
       el.classList.add('selected');
     };
@@ -6001,8 +5976,7 @@ async function openGiftModal(user, giftId, stylePreset) {
   giftTarget = user;
   giftPick = giftId || null;
   giftStyleDraft = {};
-  giftPickStyle = stylePreset || 'classic';
-  if (giftId) giftStyleDraft[giftId] = giftPickStyle;
+  giftPickStyle = 'classic';
   $('#gift-to').textContent = 'Кому: ' + (user.name || '') + (user.username ? ' · @' + user.username : '');
   $('#gift-note').value = '';
   $('#gift-grid').innerHTML = '<div class="muted">Загрузка…</div>';
@@ -6016,18 +5990,16 @@ async function openGiftModal(user, giftId, stylePreset) {
 $('#gift-send').addEventListener('click', async () => {
   if (!giftTarget) return;
   if (!giftPick) { toast('Выберите подарок'); return; }
-  const style = giftStyleDraft[giftPick] || giftPickStyle || 'classic';
   try {
     const r = await api('/api/gift', { method: 'POST', body: {
       gift_id: giftPick,
       to_user_id: giftTarget.id,
       note: $('#gift-note').value,
-      style: style
+      style: 'classic'
     } });
     if (me) me.coins = r.coins;
     closeModal('gift-modal');
-    const sm = styleMeta(style);
-    toast('Подарок отправлен · ' + sm.name + ' (' + sm.rarity_name + ')');
+    toast('Подарок отправлен · Классический стиль');
     if (profileTarget && profileTarget.id === giftTarget.id) loadProfileGifts(giftTarget.id);
   } catch (e) { toast(e.message); }
 });

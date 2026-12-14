@@ -2186,5 +2186,34 @@ a.bot-pay-btn.primary{color:#fff}
 .upgrade-section.wheel-hint{font-weight:500;font-size:12px;color:#bfe8ff;background:rgba(34,201,230,.08);border:1px solid rgba(34,201,230,.25);border-radius:10px;padding:8px 10px;line-height:1.4}
 @media (max-width:420px){ .wheel-chances{grid-template-columns:1fr} .wheel-hub{width:44px;height:44px;font-size:22px} }
 
+/* ---------- фиксы вёрстки рынка и магазина ---------- */
+.market-card > .market-head,
+.market-card > .market-top,
+.market-card > .market-tabs,
+.market-card > .market-filters{flex:0 0 auto}
+.market-tabs{min-height:42px;align-items:center;padding-top:2px}
+.market-tab{flex:0 0 auto;line-height:1.2}
+.market-body{flex:1 1 auto;min-height:0;overflow-y:auto}
+.market-grid{align-items:stretch}
+.market-item{min-width:0}
+.market-item .market-actions{flex-wrap:wrap;margin-top:auto}
+.market-item .market-actions button{flex:1 1 calc(50% - 6px);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.market-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:30px}
+.market-actions .market-desc{display:block;-webkit-line-clamp:unset;min-height:0;text-align:left;font-size:10.5px}
+.style-locked-note{width:100%;font-size:10px;line-height:1.3;color:var(--muted);background:rgba(255,255,255,.03);
+  border:1px dashed var(--line);border-radius:8px;padding:4px 6px;text-align:center}
+.catalog-grid .market-item{padding:12px 10px}
+.catalog-grid .market-actions{margin-top:2px}
+.shop-card{max-height:92vh;overflow-y:auto}
+.shop-grid{align-items:stretch}
+.shop-item{min-width:0}
+.shop-item .style-line{margin-top:-2px}
+.gift-style-select{display:none}
+@media (max-width:520px){
+  .market-item .market-actions button{font-size:11px;padding:6px 5px}
+  .market-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+}
+
+
 
 
