@@ -56,6 +56,7 @@ Deno.serve(async (req) => {
     badge?: string; on?: boolean; days?: number; admin_password?: string;
     order_id?: number; paid_amount?: number | null; message_id?: number;
     revoke?: boolean; report_id?: number; status?: string;
+    amount?: number; request_id?: number; approve?: boolean;
   } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
 
@@ -67,7 +68,7 @@ Deno.serve(async (req) => {
   if (action === 'ping') return json({ ok: true });
 
   if (action === 'users') {
-    const users = await rest('profiles?select=id,username,display_name,color,email,banned,device_id,last_seen,badges,premium,premium_until,created_at&order=created_at.asc');
+    const users = await rest('profiles?select=id,username,display_name,color,email,banned,device_id,last_seen,badges,premium,premium_until,created_at,coins,frame,beta&order=created_at.asc');
     const list = (users || []).map((u: Record<string, unknown>) => ({
       id: u.id,
       username: u.username,
@@ -79,6 +80,9 @@ Deno.serve(async (req) => {
       premium: !!u.premium && (!u.premium_until || new Date(String(u.premium_until)).getTime() > Date.now()),
       premium_until: u.premium_until || null,
       created_at: u.created_at ? Date.parse(String(u.created_at)) : null,
+      coins: Number(u.coins || 0),
+      frame: u.frame || '',
+      beta: !!u.beta,
       device: u.device_id ? String(u.device_id).slice(0, 10) : '',
       online: u.last_seen ? (Date.now() - new Date(String(u.last_seen)).getTime() < 60000) : false
     }));
@@ -145,6 +149,10 @@ Deno.serve(async (req) => {
         id: Number(r.id),
         message_id: mid,
         status: r.status,
+        kind: r.kind || 'message',
+        contact: r.contact || '',
+        target_user: r.target_user || null,
+        meta: r.meta || null,
         reason: r.reason,
         created_at: r.created_at ? Date.parse(String(r.created_at)) : null,
         text: String(m.text || ''),
@@ -166,6 +174,63 @@ Deno.serve(async (req) => {
       method: 'PATCH',
       body: JSON.stringify({ status })
     });
+    return json({ ok: true });
+  }
+
+
+  if (action === 'coins') {
+    const uid = String(body.user_id || '');
+    const amount = Number(body.amount || 0);
+    if (!uid) return json({ error: 'Не указан пользователь' }, 400);
+    const r = await rest('rpc/grant_coins', {
+      method: 'POST',
+      body: JSON.stringify({ p_uid: uid, p_amount: amount })
+    });
+    if (r && (r as Record<string, unknown>).message) {
+      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    }
+    const coins = Array.isArray(r) ? r[0] : r;
+    return json({ ok: true, coins });
+  }
+
+  if (action === 'beta') {
+    const rows = await rest('beta_requests?select=*&order=created_at.desc&limit=200');
+    const profs = await rest('profiles?select=id,username,display_name,beta');
+    const byId = new Map<string, Record<string, unknown>>();
+    (Array.isArray(profs) ? profs : []).forEach((p: Record<string, unknown>) => byId.set(String(p.id), p));
+    return json({ requests: (Array.isArray(rows) ? rows : []).map((r: Record<string, unknown>) => {
+      const p = byId.get(String(r.user_id || '')) || {};
+      return {
+        id: Number(r.id),
+        user_id: r.user_id,
+        username: p.username || '',
+        name: p.display_name || '',
+        contact: r.contact || '',
+        about: r.about || '',
+        status: r.status,
+        beta: !!p.beta,
+        created_at: r.created_at ? Date.parse(String(r.created_at)) : null
+      };
+    }) });
+  }
+
+  if (action === 'beta-decide') {
+    const rid = Number(body.request_id || 0);
+    const approve = !!body.approve;
+    if (!rid) return json({ error: 'Не указана заявка' }, 400);
+    const rows = await rest('beta_requests?id=eq.' + rid + '&select=user_id');
+    const row = Array.isArray(rows) && rows[0] ? rows[0] as Record<string, unknown> : null;
+    if (!row) return json({ error: 'Заявка не найдена' }, 404);
+    await rest('beta_requests?id=eq.' + rid, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: approve ? 'approved' : 'rejected' })
+    });
+    if (approve && row.user_id) {
+      await rest('profiles?id=eq.' + row.user_id, {
+        method: 'PATCH',
+        body: JSON.stringify({ beta: true })
+      });
+    }
     return json({ ok: true });
   }
 

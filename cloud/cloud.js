@@ -134,6 +134,10 @@
     u.twofa = !!p.twofa;
     u.premium = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
     u.premium_until = p.premium_until || null;
+    u.coins = Number(p.coins || 0);
+    u.frame = p.frame || '';
+    u.beta = !!p.beta;
+    u.push_enabled = p.push_enabled !== false;
     return u;
   }
 
@@ -185,7 +189,9 @@
       last_seen: pr.last_seen,
       hide_online: pr.hide_online,
       premium: !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now()),
-      premium_until: p.premium_until || null
+      premium_until: p.premium_until || null,
+      frame: p.frame || '',
+      beta: !!p.beta
     };
   }
 
@@ -1740,17 +1746,246 @@ var counts = {}, seen = {}, cmts = {};
     return { user: selfJson(meCache) };
   }
 
-  async function apiReport(body, me) {
-    var mid = Number(body.message_id || 0);
-    if (!mid) fail('Не указано сообщение');
-    var m = await sb.from('messages').select('id,chat_id').eq('id', mid).maybeSingle();
-    if (!m.data) fail('Сообщение не найдено');
-    var ins = await sb.from('reports').insert({
-      message_id: mid,
-      chat_id: m.data.chat_id,
-      reporter_id: me.id,
-      reason: String(body.reason || '').slice(0, 300)
+
+  async function apiShop(me) {
+    var g = await sb.from('gifts').select('id,code,price,vip_only').eq('active', true).order('price');
+    var m = await sb.from('market_items').select('id,code,kind,price,vip_only').eq('active', true).order('price');
+    var buys = await sb.from('purchases').select('item_id').eq('user_id', me.id);
+    var recv = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
+      .eq('to_id', me.id).order('id', { ascending: false }).limit(30);
+    var prof = await sb.from('profiles').select('coins,frame,last_bonus,premium,premium_until')
+      .eq('id', me.id).maybeSingle();
+
+    var giftById = {};
+    (g.data || []).forEach(function (x) { giftById[x.id] = x.code; });
+    var fromIds = [];
+    (recv.data || []).forEach(function (r) { if (fromIds.indexOf(r.from_id) < 0) fromIds.push(r.from_id); });
+    var names = {};
+    if (fromIds.length) {
+      var pr = await sb.from('profiles').select('id,display_name').in('id', fromIds);
+      (pr.data || []).forEach(function (x) { names[x.id] = x.display_name; });
+    }
+
+    var p = prof.data || {};
+    var last = p.last_bonus ? Date.parse(p.last_bonus) : 0;
+    var vip = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
+
+    meCache = Object.assign({}, meCache, {
+      coins: Number(p.coins || 0),
+      frame: p.frame || '',
+      premium: vip,
+      premium_until: p.premium_until || null
     });
+
+    return {
+      coins: Number(p.coins || 0),
+      frame: p.frame || '',
+      vip: vip,
+      daily_available: !last || (Date.now() - last) > 20 * 3600000,
+      daily_amount: vip ? 100 : 50,
+      gifts: (g.data || []).map(function (x) {
+        return { id: x.id, code: x.code, price: x.price, vip_only: !!x.vip_only };
+      }),
+      market: (m.data || []).map(function (x) {
+        return {
+          id: x.id, code: x.code, kind: x.kind, price: x.price,
+          vip_only: !!x.vip_only,
+          owned: (buys.data || []).some(function (b) { return b.item_id === x.id; })
+        };
+      }),
+      received: (recv.data || []).map(function (r) {
+        return {
+          id: r.id,
+          code: giftById[r.gift_id] || 'gift',
+          from: names[r.from_id] || '',
+          note: r.note || '',
+          ts: Date.parse(r.created_at)
+        };
+      })
+    };
+  }
+
+  async function apiGift(me, body) {
+    var res = await sb.rpc('send_gift', {
+      p_gift: Number(body.gift_id) || 0,
+      p_to: body.to_user_id,
+      p_note: String(body.note || '').slice(0, 200) || null
+    });
+    if (res.error) fail(res.error.message);
+    meCache = Object.assign({}, meCache, { coins: Number(res.data) });
+    return { coins: Number(res.data) };
+  }
+
+  async function apiMarketBuy(me, body) {
+    var res = await sb.rpc('buy_market_item', { p_item: Number(body.item_id) || 0 });
+    if (res.error) fail(res.error.message);
+    var prof = await sb.from('profiles').select('coins,frame').eq('id', me.id).maybeSingle();
+    meCache = Object.assign({}, meCache, {
+      coins: Number((prof.data && prof.data.coins) || 0),
+      frame: (prof.data && prof.data.frame) || ''
+    });
+    return { code: res.data, coins: Number((prof.data && prof.data.coins) || 0), frame: (prof.data && prof.data.frame) || '' };
+  }
+
+  async function apiBonus(me) {
+    var res = await sb.rpc('claim_daily');
+    if (res.error) fail(ruErr(res.error.message));
+    var prof = await sb.from('profiles').select('coins').eq('id', me.id).maybeSingle();
+    var coins = Number((prof.data && prof.data.coins) || 0);
+    meCache = Object.assign({}, meCache, { coins: coins });
+    return { coins: coins, amount: Number(res.data) };
+  }
+
+  async function apiFrame(me, body) {
+    if (body && body.remove) {
+      var r0 = await sb.rpc('remove_frame');
+      if (r0.error) fail(r0.error.message);
+      meCache = Object.assign({}, meCache, { frame: '' });
+      return { frame: '' };
+    }
+    return { frame: (meCache && meCache.frame) || '' };
+  }
+
+  async function apiStickers(me) {
+    var res = await sb.from('sticker_packs').select('id,owner_id,title,cover,is_public,created_at')
+      .order('id', { ascending: false });
+    if (res.error) fail(res.error.message);
+    var packs = res.data || [];
+    var ids = packs.map(function (p) { return p.id; });
+    var st = ids.length
+      ? await sb.from('stickers').select('id,pack_id,url,emoji,pos').in('pack_id', ids)
+      : { data: [] };
+    var byPack = {};
+    (st.data || []).forEach(function (x) {
+      (byPack[x.pack_id] = byPack[x.pack_id] || []).push({ id: x.id, url: x.url, emoji: x.emoji || '' });
+    });
+    return { packs: packs.map(function (p) {
+      return {
+        id: p.id,
+        title: p.title,
+        cover: p.cover || '',
+        is_public: !!p.is_public,
+        mine: p.owner_id === me.id,
+        stickers: byPack[p.id] || []
+      };
+    }) };
+  }
+
+  async function apiStickerCreate(me, body) {
+    var res = await sb.rpc('create_sticker_pack', {
+      p_title: String(body.title || '').trim(),
+      p_public: !!body.public
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { pack_id: Number(res.data) };
+  }
+
+  async function apiStickerUpload(q, file, me) {
+    var pack = Number(q.get('pack_id') || 0);
+    if (!pack) fail('Не указан стикер-пак');
+    if (!file) fail('Пустой файл');
+    var type = (file.type || '').split(';')[0];
+    if (['image/webp', 'image/png', 'image/gif', 'image/jpeg'].indexOf(type) < 0) {
+      fail('Стикер — картинка PNG, WebP или GIF');
+    }
+    var ext = type === 'image/webp' ? '.webp' : (type === 'image/png' ? '.png' : (type === 'image/gif' ? '.gif' : '.jpg'));
+    var path = 'stickers/' + me.id + '/' + Date.now() + '-' + Math.floor(Math.random() * 1000) + ext;
+    var up = await sb.storage.from('media').upload(path, file, { contentType: type, upsert: false });
+    if (up.error) fail('Не удалось загрузить стикер: ' + up.error.message);
+    var url = sb.storage.from('media').getPublicUrl(path).data.publicUrl;
+    var res = await sb.rpc('add_sticker', { p_pack: pack, p_url: url, p_emoji: '' });
+    if (res.error) fail(ruErr(res.error.message));
+    return { id: Number(res.data), url: url };
+  }
+
+
+  async function apiUserGifts(q) {
+    var uid = q.get('user_id');
+    if (!uid) fail('Не указан пользователь');
+    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
+      .eq('to_id', uid).order('id', { ascending: false }).limit(60);
+    if (rows.error) fail(rows.error.message);
+    var gifts = await sb.from('gifts').select('id,code');
+    var codeById = {};
+    (gifts.data || []).forEach(function (g) { codeById[g.id] = g.code; });
+    var fromIds = [];
+    (rows.data || []).forEach(function (r) { if (fromIds.indexOf(r.from_id) < 0) fromIds.push(r.from_id); });
+    var names = {};
+    if (fromIds.length) {
+      var pr = await sb.from('profiles').select('id,display_name').in('id', fromIds);
+      (pr.data || []).forEach(function (x) { names[x.id] = x.display_name; });
+    }
+    return { gifts: (rows.data || []).map(function (r) {
+      return {
+        id: r.id,
+        code: codeById[r.gift_id] || 'gift',
+        from: names[r.from_id] || '',
+        note: r.note || '',
+        ts: Date.parse(r.created_at)
+      };
+    }) };
+  }
+
+  async function apiStickerSend(body, me) {
+    await ensureCanPost(body.chat_id, me);
+    var url = String(body.url || '');
+    if (!url) fail('Нет стикера');
+    var m = await insertAndReturn(body.chat_id, {
+      chat_id: body.chat_id,
+      user_id: me.id,
+      kind: 'sticker',
+      media_url: url
+    });
+    return { message: m };
+  }
+
+  async function apiBeta(me) {
+    var res = await sb.from('beta_requests').select('id,status,created_at,contact,about')
+      .eq('user_id', me.id).order('id', { ascending: false }).limit(1);
+    if (res.error) fail(res.error.message);
+    var row = (res.data && res.data[0]) || null;
+    return { request: row ? { id: row.id, status: row.status, ts: Date.parse(row.created_at), contact: row.contact, about: row.about } : null, beta: !!(me && me.beta) };
+  }
+
+  async function apiBetaApply(me, body) {
+    var res = await sb.rpc('apply_beta', {
+      p_contact: String(body.contact || '').trim(),
+      p_about: String(body.about || '').trim()
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { ok: true };
+  }
+
+  async function apiPush(me, body) {
+    var r = await callFn('push', body || {});
+    if (!r.ok) fail((r.data && r.data.error) || 'Не удалось настроить уведомления');
+    return r.data;
+  }
+
+  async function apiReport(body, me) {
+    var kind = ['message', 'user', 'bug', 'other'].indexOf(String(body.kind)) >= 0 ? String(body.kind) : 'message';
+    var row = {
+      reporter_id: me.id,
+      kind: kind,
+      reason: String(body.reason || '').slice(0, 300)
+    };
+
+    if (kind === 'message') {
+      var mid = Number(body.message_id || 0);
+      if (!mid) fail('Не указано сообщение');
+      var m = await sb.from('messages').select('id,chat_id').eq('id', mid).maybeSingle();
+      if (!m.data) fail('Сообщение не найдено');
+      row.message_id = mid;
+      row.chat_id = m.data.chat_id;
+    } else if (kind === 'user') {
+      if (!body.target_user) fail('Не указан пользователь');
+      row.target_user = body.target_user;
+    } else if (kind === 'bug') {
+      row.contact = String(body.contact || '').slice(0, 120);
+      row.meta = body.meta || null;
+    }
+
+    var ins = await sb.from('reports').insert(row);
     if (ins.error) fail(ins.error.message);
     return { ok: true };
   }
@@ -2010,6 +2245,19 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/poll' && method === 'POST') return apiCreatePoll(json || {}, me);
     if (p === '/api/poll/vote' && method === 'POST') return apiPollVote(json || {});
     if (p === '/api/poll/state') return apiPollState(q);
+    if (p === '/api/shop') return apiShop(me);
+    if (p === '/api/gift' && method === 'POST') return apiGift(me, json || {});
+    if (p === '/api/shop/buy' && method === 'POST') return apiMarketBuy(me, json || {});
+    if (p === '/api/bonus' && method === 'POST') return apiBonus(me);
+    if (p === '/api/frame' && method === 'POST') return apiFrame(me, json || {});
+    if (p === '/api/stickers') return apiStickers(me);
+    if (p === '/api/stickers/pack' && method === 'POST') return apiStickerCreate(me, json || {});
+    if (p === '/api/stickers/upload' && method === 'POST') return apiStickerUpload(q, rawBody, me);
+    if (p === '/api/user/gifts') return apiUserGifts(q);
+    if (p === '/api/sticker/send' && method === 'POST') return apiStickerSend(json || {}, me);
+    if (p === '/api/beta') return apiBeta(me);
+    if (p === '/api/beta/apply' && method === 'POST') return apiBetaApply(me, json || {});
+    if (p === '/api/push' && method === 'POST') return apiPush(me, json || {});
     if (p === '/api/report' && method === 'POST') return apiReport(json || {}, me);
     if (p === '/api/stories' && method === 'GET') return apiStories(me);
     if (p === '/api/story/upload' && method === 'POST') return apiStoryUpload(q, rawBody, me);

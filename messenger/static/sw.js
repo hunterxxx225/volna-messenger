@@ -1,5 +1,5 @@
 const BASE = self.registration.scope;
-const CACHE = 'volna-v6';
+const CACHE = 'volna-v7';
 const SHELL = [
   BASE,
   BASE + 'style.css',
@@ -48,5 +48,39 @@ self.addEventListener('fetch', event => {
       caches.open(CACHE).then(c => c.put(req, copy));
       return res;
     }).catch(() => caches.match(req))
+  );
+});
+
+
+// ---------- push-уведомления ----------
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data.json(); } catch (e) { data = { body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'Волна';
+  const body = data.body || 'Новое сообщение';
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    tag: data.tag || 'volna',
+    icon: BASE + 'icon-192.png',
+    badge: BASE + 'icon-192.png',
+    data: { chatId: data.chatId || null }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  const chatId = event.notification.data && event.notification.data.chatId;
+  const url = BASE + (chatId ? '#chat=' + chatId : '');
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+      for (const c of list) {
+        if ('focus' in c) {
+          c.focus();
+          if (chatId && c.postMessage) c.postMessage({ type: 'open-chat', chatId });
+          return;
+        }
+      }
+      return self.clients.openWindow(url);
+    })
   );
 });

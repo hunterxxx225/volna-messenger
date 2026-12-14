@@ -1084,6 +1084,7 @@ img,video{max-width:100%}
 .badge-chip.vip{background:linear-gradient(135deg,rgba(227,194,106,.18),rgba(227,194,106,.08));border-color:rgba(227,194,106,.55)}
 .badge-chip.vip .badge-ic{color:#e3c26a}
 .badge-chip.vip .badge-chip-label{color:#e3c26a;font-weight:600}
+.badge-chip.beta{background:rgba(143,212,139,.14);border-color:rgba(143,212,139,.45);color:#8fd48b;font-size:12px}
 .badge-chip .badge-ic{pointer-events:none}
 .badge-chip-label{white-space:nowrap}
 .badge-ic{cursor:pointer}
@@ -1838,3 +1839,53 @@ img,video{max-width:100%}
 a.bot-pay-btn.primary{color:#fff}
 .bot-hint{font-size:12px;color:var(--muted);line-height:1.4}
 .bot-pay-input{margin-bottom:8px}
+
+
+/* ---------- МЕНЮ ПРИЛОЖЕНИЯ ---------- */
+.app-menu-card{width:min(360px,100%)}
+.menu-link{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;
+  color:var(--text);padding:12px 10px;border-radius:10px;font-size:14px;cursor:pointer;text-align:left}
+.menu-link:hover{background:var(--hover)}
+.menu-link span{width:22px;text-align:center;font-size:15px}
+.menu-link.danger{color:#f0a58f}
+
+/* ---------- МОНЕТЫ И ПОДАРКИ ---------- */
+.profile-coins{margin:6px 0 2px;font-size:13px;color:#e3c26a}
+.profile-gifts{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.gift-chip{display:inline-flex;align-items:center;gap:4px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:999px;padding:4px 9px;font-size:12px}
+.shop-card{width:min(460px,100%)}
+.shop-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0 10px}
+.shop-balance{font-size:14px}
+.shop-balance b{color:#e3c26a}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;
+  max-height:52vh;overflow-y:auto;padding:2px}
+.shop-item{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;
+  display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.shop-emoji{font-size:26px;line-height:1}
+.shop-name{font-size:12.5px}
+.shop-price{font-size:12px;color:#e3c26a}
+.shop-item button{width:100%}
+.shop-item.owned{opacity:.65}
+.shop-item.vip{border-color:rgba(227,194,106,.45)}
+.pack-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.pack-list{display:flex;flex-direction:column;gap:8px;max-height:44vh;overflow-y:auto}
+.pack-row{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px}
+.pack-head{display:flex;align-items:center;justify-content:space-between;font-size:13px;margin-bottom:6px}
+.pack-stickers{display:flex;flex-wrap:wrap;gap:4px}
+.pack-stickers img{width:44px;height:44px;object-fit:contain;background:var(--panel);border-radius:8px;padding:2px}
+.beta-state{padding:8px 10px;border-radius:10px;background:var(--panel2);font-size:13px;margin-bottom:8px}
+
+.shop-item.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.packs-grid{display:block!important;max-height:none;overflow:visible;padding:6px}
+.packs-grid .pack-row{margin-bottom:8px}
+
+/* стикеры-картинки в сообщениях */
+.bubble.sticker-bubble img.sticker-img{width:120px;height:120px;object-fit:contain;display:block}
+.bubble.sticker-bubble{background:transparent!important;padding:0}
+
+/* ---------- РАМКИ ПРОФИЛЯ ---------- */
+.avatar.frame_gold{box-shadow:0 0 0 3px #e3c26a, 0 0 14px rgba(227,194,106,.55)}
+.avatar.frame_neon{box-shadow:0 0 0 3px #6ef2ff, 0 0 16px rgba(110,242,255,.6)}
+.avatar.frame_fire{box-shadow:0 0 0 3px #ff7a45, 0 0 16px rgba(255,122,69,.6)}
+.avatar.frame_ocean{box-shadow:0 0 0 3px #4fa3ff, 0 0 14px rgba(79,163,255,.55)}

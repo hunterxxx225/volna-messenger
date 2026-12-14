@@ -36,6 +36,16 @@ def main():
         shutil.rmtree(DOCS)
     shutil.copytree(STATIC, DOCS)
 
+    # установочные файлы отдаём с самого сайта
+    dl = os.path.join(DOCS, "downloads")
+    os.makedirs(dl, exist_ok=True)
+    apk_src = os.path.join(ROOT, "Volna-cloud.apk")
+    if os.path.isfile(apk_src):
+        shutil.copy2(apk_src, os.path.join(dl, "Volna.apk"))
+    pc_src = os.path.join(ROOT, "desktop", "Volna-PC.zip")
+    if os.path.isfile(pc_src):
+        shutil.copy2(pc_src, os.path.join(dl, "Volna-PC.zip"))
+
     for name in CLOUD_FILES:
         src = os.path.join(CLOUD, name)
         if not os.path.isfile(src):
@@ -94,7 +104,7 @@ def main():
         _json.dump({
             "v": ver,
             "built": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
-            "apk": "https://github.com/hunterxxx225/volna-messenger/releases/latest/download/Volna-cloud.apk"
+            "apk": "downloads/Volna.apk"
         }, f, ensure_ascii=False)
 
     print("версия ассетов:", ver)

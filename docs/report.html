@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Волна — сообщить о проблеме</title>
+<style>
+  :root{--bg:#0e1621;--panel:#17212b;--text:#e9edf1;--muted:#7d8e9e;--accent:#5288c1;--line:#101a24}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:radial-gradient(circle at 50% -10%,#20344a 0%,#0e1621 55%);color:var(--text);min-height:100vh}
+  .wrap{max-width:520px;margin:0 auto;padding:40px 20px 60px}
+  .brand{display:flex;align-items:center;gap:12px;font-size:22px;font-weight:600;margin-bottom:8px}
+  .logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#5b8fd0,#3a6ea8);
+    display:grid;place-items:center;font-weight:700}
+  .sub{color:var(--muted);margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  textarea,input{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    color:var(--text);padding:12px;font-size:14px;font-family:inherit;resize:vertical}
+  textarea{min-height:120px}
+  input{margin-top:10px}
+  button{width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;font-size:15px;font-weight:600;
+    background:linear-gradient(160deg,#5b95cf,#2b5278);color:#fff;cursor:pointer}
+  button:disabled{opacity:.6}
+  .msg{margin-top:12px;font-size:13px;line-height:1.4}
+  .ok{color:#8fd48b}.bad{color:#f0a58f}
+  .back{display:inline-block;margin-top:20px;font-size:13px;color:#8fc0ee;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><span class="logo">W</span>Волна</div>
+  <div class="sub">Сообщить о проблеме или баге</div>
+  <div class="card">
+    <textarea id="text" maxlength="500" placeholder="Что случилось? Опишите шаги, чтобы повторить"></textarea>
+    <input id="contact" maxlength="120" placeholder="Контакт для ответа (телефон, @ник, почта)">
+    <button id="send">Отправить</button>
+    <div id="msg" class="msg"></div>
+  </div>
+  <a class="back" href="./">← Вернуться в мессенджер</a>
+</div>
+<script>
+  const URL = "https://gukddyjsyumxwqgkgnuo.supabase.co";
+  const KEY = "sb_publishable_VoT3vuGslUh9cJopgiI_Ww_TNHi95-Y";
+  const btn = document.getElementById('send');
+  const msg = document.getElementById('msg');
+  btn.addEventListener('click', async () => {
+    const text = document.getElementById('text').value.trim();
+    if (!text) { msg.className = 'msg bad'; msg.textContent = 'Опишите проблему'; return; }
+    btn.disabled = true;
+    msg.className = 'msg';
+    msg.textContent = 'Отправляю…';
+    try {
+      const r = await fetch(URL + '/rest/v1/reports', {
+        method: 'POST',
+        headers: { apikey: KEY, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          kind: 'bug',
+          reporter_id: null,
+          reason: text,
+          contact: document.getElementById('contact').value.trim(),
+          meta: { page: 'site', ua: navigator.userAgent, ts: Date.now() }
+        })
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.message || d.error || 'Не удалось отправить');
+      }
+      msg.className = 'msg ok';
+      msg.textContent = 'Спасибо! Сообщение ушло администрации.';
+      document.getElementById('text').value = '';
+      document.getElementById('contact').value = '';
+    } catch (e) {
+      msg.className = 'msg bad';
+      msg.textContent = e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>

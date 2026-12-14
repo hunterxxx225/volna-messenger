@@ -32,9 +32,10 @@ async function api(path, opts = {}){
 function initials(name){
   return (name || '?').trim().split(/\s+/).slice(0, 2).map(w => (w[0] || '')).join('').toUpperCase();
 }
-function setAvatar(el, color, name, avatar, url){
+function setAvatar(el, color, name, avatar, url, frame){
   if(!el) return;
   el.classList.remove('has-emoji', 'has-media');
+  applyFrameClass(el, frame);
   el.style.background = color || '#5288c1';
   el.textContent = '';
 
@@ -129,6 +130,17 @@ function renderBadgeChips(el, badges){
     chip.append(ic, tx);
     el.append(chip);
   });
+}
+
+function appendBetaChip(el, user){
+  if(!el || !user || !user.beta) return;
+  const chip = document.createElement('button');
+  chip.type = 'button';
+  chip.className = 'badge-chip beta';
+  chip.textContent = '🧪 Бета';
+  chip.onclick = () => toast('Участник бета-теста «Волны»');
+  el.append(chip);
+  el.classList.remove('hidden');
 }
 
 function appendVipChip(el, user){
@@ -591,7 +603,7 @@ document.querySelector('#otp-code').addEventListener('input', e => {
 
 function applyMe(){
   if(!me) return;
-  setAvatar($('#me-avatar'), me.color, me.name, me.avatar, me.avatar_url);
+  setAvatar($('#me-avatar'), me.color, me.name, me.avatar, me.avatar_url, me.frame || (me.premium ? 'frame_gold' : ''));
   $('#me-name').textContent = me.name;
   $('#me-username').textContent = '@' + me.username;
 }
@@ -633,10 +645,7 @@ function startBackground(){
       const btn = $('#profile-notif');
       if(btn){
         btn.classList.remove('hidden');
-        btn.onclick = () => {
-          if(n.openNotifSettings) n.openNotifSettings();
-          if(n.requestNotifPerm) n.requestNotifPerm();
-        };
+        btn.onclick = () => { enablePush(); };
       }
     }
   }catch(e){}
@@ -1542,11 +1551,20 @@ function buildMessage(m, prevMsg){
   } else if(m.kind === 'sticker'){
     bubble.className = 'bubble sticker-bubble';
     if(fwd) bubble.append(fwd);
-    const st = document.createElement('span');
-    st.className = 'sticker';
-    st.textContent = m.text || '⭐';
-    st.title = 'Стикер';
-    bubble.append(st);
+    if(m.media){
+      const img = document.createElement('img');
+      img.className = 'sticker-img';
+      img.src = m.media;
+      img.alt = 'Стикер';
+      img.loading = 'lazy';
+      bubble.append(img);
+    } else {
+      const st = document.createElement('span');
+      st.className = 'sticker';
+      st.textContent = m.text || '⭐';
+      st.title = 'Стикер';
+      bubble.append(st);
+    }
     bubble.append(stamp(m, own));
   } else if(m.kind === 'poll'){
     bubble.className = 'bubble poll-bubble';
@@ -3206,10 +3224,36 @@ function openProfile(user){
   $('#profile-view').classList.remove('hidden');
   $('#profile-edit').classList.add('hidden');
 
-  setAvatar($('#profile-avatar'), user.color, user.name, user.avatar, user.avatar_url);
+  setAvatar($('#profile-avatar'), user.color, user.name, user.avatar, user.avatar_url,
+    user.frame || (user.premium ? 'frame_gold' : ''));
   $('#profile-name').textContent = user.name;
+
+  const coinsEl = $('#profile-coins');
+  if(coinsEl){
+    if(isMe && me){
+      coinsEl.textContent = '👛 ' + (Number(me.coins) || 0) + ' монет · Подарки и рынок';
+      coinsEl.classList.remove('hidden');
+      coinsEl.onclick = () => { closeModal('profile'); openShop(); };
+    } else {
+      coinsEl.classList.add('hidden');
+    }
+  }
+
+  const giftBtn = $('#profile-gift');
+  if(giftBtn){
+    giftBtn.classList.toggle('hidden', isMe || isGroup);
+    giftBtn.onclick = () => openGiftModal(user);
+  }
+  const repBtn = $('#profile-report');
+  if(repBtn){
+    repBtn.classList.toggle('hidden', isMe || isGroup);
+    repBtn.onclick = () => reportUser(user);
+  }
+
+  loadProfileGifts(user.id);
   renderBadgeChips($('#profile-badges'), user.badges);
   appendVipChip($('#profile-badges'), user);
+  appendBetaChip($('#profile-badges'), user);
   $('#profile-username').textContent = user.username ? '@' + user.username : (user.members || 0) + ' участников';
   $('#profile-bio').textContent = user.bio || (isMe ? 'Расскажите о себе — это увидят друзья.' : 'Без описания');
   $('#profile-meta').textContent = isGroup ? 'Групповой чат' : '';
@@ -3533,13 +3577,7 @@ document.querySelector('.chat-head').addEventListener('click', e => {
   }
 });
 
-$('#btn-settings').addEventListener('click', () => {
-  document.querySelectorAll('#theme-switch button').forEach(b => {
-    b.classList.toggle('active', b.dataset.themeSet === document.documentElement.dataset.theme);
-  });
-  $('#settings-server').classList.toggle('hidden', !window.VolnaNative);
-  $('#settings').classList.remove('hidden');
-});
+$('#btn-settings').addEventListener('click', openAppMenu);
 
 $('#open-my-profile').addEventListener('click', () => {
   closeModal('settings');
@@ -3573,68 +3611,6 @@ function backupBlob(dump){
   return new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json;charset=utf-8' });
 }
 
-async function backupExport(){
-  try{
-    toast('Собираю переписку…');
-    const dump = await backupDump();
-    const title = (me && me.name || 'volna').replace(/[\\/:*?"<>|]+/g, '_');
-    saveBlob(backupBlob(dump), 'volna-backup-' + title + '-' + new Date().toISOString().slice(0,10) + '.json');
-    toast('Бэкап сохранён');
-  }catch(e){ toast(e.message); }
-}
-
-async function backupToCloud(){
-  try{
-    toast('Собираю переписку…');
-    const dump = await backupDump();
-    if(!isCloudMode()){
-      const title = (me && me.name || 'volna').replace(/[\\/:*?"<>|]+/g, '_');
-      saveBlob(backupBlob(dump), 'volna-backup-' + title + '-' + new Date().toISOString().slice(0,10) + '.json');
-      toast('Режим без облака — сохранён файлом');
-      return;
-    }
-    const sb = window.__volnaCloud;
-    if(!sb || !sb.storage){
-      toast('Облако недоступно');
-      return;
-    }
-    const name = 'volna-' + (me && me.id || 'u') + '-' + new Date().toISOString().slice(0,10) + '.json';
-    const path = 'backups/' + name;
-    let up;
-    try{
-      up = await sb.storage.from('media').upload(path, backupBlob(dump), { contentType: 'application/json', upsert: true });
-    }catch(e){
-      up = await sb.storage.from('media').update(path, backupBlob(dump), { contentType: 'application/json' });
-    }
-    if(up && up.error) throw new Error(up.error.message || 'Ошибка загрузки');
-    toast('Сохранил в облако: ' + name);
-  }catch(e){ toast(e.message); }
-}
-
-async function backupImportFile(file){
-  if(!file) return;
-  try{
-    const text = await file.text();
-    const dump = JSON.parse(text);
-    if(!dump || !dump.messages) throw new Error('Не похоже на бэкап');
-    const count = Object.keys(dump.messages || {}).reduce((a,k)=>a+(dump.messages[k]||[]).length,0);
-    toast('Бэкап прочитан: ' + count + ' сообщений');
-    const preview = document.createElement('div');
-    preview.className = 'modal-card';
-    preview.style.maxWidth = '360px';
-    preview.innerHTML = '<div class="modal-head"><b>Восстановить?</b></div>' +
-      '<div style="margin:12px 0">Восстановление из файла доступно только для просмотра в приложении: импорт сохранит дамп в локальное хранилище. Вернуть сообщения в живые чаты нельзя.</div>' +
-      '<div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost-btn" data-ok>Ок</button></div>';
-    document.body.append(preview);
-    try{ localStorage.setItem('volna.backup.last', JSON.stringify(dump).slice(0, 2000000)); }catch(e){}
-    preview.querySelector('[data-ok]').onclick = () => preview.remove();
-  }catch(e){ toast(e.message); }
-}
-
-$('#backup-export').addEventListener('click', backupExport);
-$('#backup-cloud').addEventListener('click', backupToCloud);
-$('#backup-import').addEventListener('click', () => $('#backup-file').click());
-$('#backup-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if(f) backupImportFile(f); e.target.value=''; });
 
 function renderVipStatus(){
   const el = $('#vip-status');
@@ -3664,11 +3640,6 @@ document.addEventListener('click', e => {
   if(e.target && (e.target.id === 'btn-settings' || e.target.closest('#btn-settings'))) {
     setTimeout(renderVipStatus, 0);
   }
-});
-
-$('#settings-server').addEventListener('click', () => {
-  closeModal('settings');
-  if(window.__volnaSetup) window.__volnaSetup('');
 });
 
 $('#open-premium-bot').addEventListener('click', () => {
@@ -3995,6 +3966,7 @@ const adminState = {
   chats: [],
   orders: [],
   reports: [],
+  beta: [],
   stats: null,
   userFilter: 'all',
   orderFilter: 'open',
@@ -4020,13 +3992,14 @@ function admTitleFor(tab){
   if(tab === 'chats') return ['Чаты', 'Переписки и сообщения'];
   if(tab === 'orders') return ['Заказы', 'Подписка «Волна Премиум»'];
   if(tab === 'reports') return ['Жалобы', 'Модерация сообщений'];
+  if(tab === 'beta') return ['Бета-тест', 'Заявки на участие'];
   return ['Обзор', 'Сводка по мессенджеру'];
 }
 
 function admSwitchTab(tab){
   adminState.tab = tab;
   document.querySelectorAll('[data-admin-tab]').forEach(b => b.classList.toggle('active', b.dataset.adminTab === tab));
-  ['overview', 'users', 'chats', 'orders', 'reports'].forEach(name => {
+  ['overview', 'users', 'chats', 'orders', 'reports', 'beta'].forEach(name => {
     const pane = admEl('#admin-' + name);
     if(pane) pane.classList.toggle('hidden', name !== tab);
   });
@@ -4041,6 +4014,7 @@ function admSwitchTab(tab){
   if(tab === 'chats') renderAdminChats();
   if(tab === 'orders') renderAdminOrders();
   if(tab === 'reports') renderAdminReports();
+  if(tab === 'beta') renderAdminBeta();
 }
 
 async function openAdmin(){
@@ -4088,6 +4062,7 @@ function loadAdminAll(){
   loadAdminChats();
   loadAdminOrders();
   loadAdminReports();
+  loadAdminBeta();
 }
 
 async function loadAdminStats(){
@@ -4262,6 +4237,7 @@ function renderAdminUsers(){
     sub.className = 'adm-row-sub';
     const parts = ['@' + (u.username || '')];
     if(u.email) parts.push(u.email);
+    if(u.coins) parts.push(u.coins + ' монет');
     if(u.premium){
       parts.push(u.premium_until
         ? 'VIP до ' + new Date(u.premium_until).toLocaleDateString('ru-RU')
@@ -4288,6 +4264,17 @@ function renderAdminUsers(){
     const hasOwner = (u.badges || '').split(',').indexOf('owner') >= 0;
 
     acts.append(
+      mk('Монеты', '', async () => {
+        const v = window.prompt('Сколько монет начислить (можно минус):', '100');
+        if(v === null) return;
+        const amount = parseInt(v, 10);
+        if(!amount){ return; }
+        try{
+          await adminApi('coins', { user_id: u.id, amount });
+          toast('Баланс обновлён');
+          loadAdminUsers();
+        }catch(e){ toast(e.message); }
+      }),
       mk(u.premium ? 'VIP ✓' : 'VIP', u.premium ? 'ok' : '', () => openVipModal(u)),
       mk(hasVerified ? 'Без галочки' : 'Галочка', '', async () => {
         try{
@@ -4599,7 +4586,8 @@ function renderAdminReports(){
     body.className = 'adm-row-body';
     const title = document.createElement('div');
     title.className = 'adm-row-title';
-    title.append(document.createTextNode('#' + r.id + ' · ' + (r.author || 'автор неизвестен')));
+    const kindLabel = r.kind === 'user' ? 'пользователь' : (r.kind === 'bug' ? 'баг' : 'сообщение');
+    title.append(document.createTextNode('#' + r.id + ' · ' + kindLabel + ' · ' + (r.author || r.reporter || '')));
     const tag = document.createElement('span');
     tag.className = 'adm-tag ' + (r.status === 'new' ? 'bad' : 'on');
     tag.textContent = r.status === 'new' ? 'новая' : (r.status === 'done' ? 'обработана' : 'отклонена');
@@ -4608,7 +4596,7 @@ function renderAdminReports(){
     const sub = document.createElement('div');
     sub.className = 'adm-row-sub';
     const when = r.created_at ? new Date(r.created_at).toLocaleString('ru-RU') : '';
-    sub.textContent = (r.chat_title ? r.chat_title + ' · ' : '') + 'жалоба от ' + (r.reporter || '—') +
+    sub.textContent = (r.chat_title ? r.chat_title + ' · ' : '') + 'от ' + (r.reporter || '—') +
       ' · ' + r.reason + (when ? ' · ' + when : '');
     const text = document.createElement('div');
     text.className = 'adm-row-sub';
@@ -4732,6 +4720,77 @@ document.querySelectorAll('[data-vip-days]').forEach(b => {
   });
 });
 
+
+function loadAdminBeta(){
+  const box = admEl('#admin-beta-list');
+  if(box && adminState.tab === 'beta') box.innerHTML = '<div class="adm-row-sub">Загрузка…</div>';
+  adminApi('beta').then(d => {
+    adminState.beta = d.requests || [];
+    const n = adminState.beta.filter(r => r.status === 'new').length;
+    const cnt = admEl('#adm-count-beta');
+    if(cnt) cnt.textContent = n ? String(n) : '';
+    renderAdminBeta();
+  }).catch(e => {
+    if(box) box.innerHTML = '<div class="adm-row-sub">' + e.message + '</div>';
+  });
+}
+
+function renderAdminBeta(){
+  const box = admEl('#admin-beta-list');
+  if(!box) return;
+  const list = adminState.beta || [];
+  box.innerHTML = '';
+  if(!list.length){
+    box.innerHTML = '<div class="adm-row-sub">Заявок нет</div>';
+    return;
+  }
+  list.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'adm-row';
+    const body = document.createElement('div');
+    body.className = 'adm-row-body';
+    const title = document.createElement('div');
+    title.className = 'adm-row-title';
+    title.append(document.createTextNode((r.name || r.username || 'Пользователь')));
+    const tag = document.createElement('span');
+    tag.className = 'adm-tag ' + (r.status === 'new' ? '' : (r.status === 'approved' ? 'on' : 'bad'));
+    tag.textContent = r.status === 'new' ? 'новая' : (r.status === 'approved' ? 'одобрена' : 'отклонена');
+    title.append(tag);
+    if(r.beta){ const b = document.createElement('span'); b.className = 'adm-tag on'; b.textContent = 'бета'; title.append(b); }
+    const sub = document.createElement('div');
+    sub.className = 'adm-row-sub';
+    const when = r.created_at ? new Date(r.created_at).toLocaleString('ru-RU') : '';
+    sub.textContent = '@' + (r.username || '') + (r.contact ? ' · ' + r.contact : '') + (when ? ' · ' + when : '');
+    const about = document.createElement('div');
+    about.className = 'adm-row-sub';
+    about.style.color = 'var(--text)';
+    about.textContent = r.about || '(без комментария)';
+    body.append(title, sub, about);
+
+    const acts = document.createElement('div');
+    acts.className = 'adm-row-actions';
+    if(r.status === 'new'){
+      const ok = document.createElement('button');
+      ok.className = 'adm-btn ok';
+      ok.textContent = 'Одобрить';
+      ok.onclick = async () => {
+        try{ await adminApi('beta-decide', { request_id: r.id, approve: true }); toast('Доступ к бете выдан'); loadAdminBeta(); }
+        catch(e){ toast(e.message); }
+      };
+      const no = document.createElement('button');
+      no.className = 'adm-btn danger';
+      no.textContent = 'Отклонить';
+      no.onclick = async () => {
+        try{ await adminApi('beta-decide', { request_id: r.id, approve: false }); toast('Заявка отклонена'); loadAdminBeta(); }
+        catch(e){ toast(e.message); }
+      };
+      acts.append(ok, no);
+    }
+    row.append(body, acts);
+    box.append(row);
+  });
+}
+
 const ADMIN_LOGIN = 'hunterxxx';
 
 function syncAdminVisibility(){
@@ -4765,6 +4824,7 @@ document.querySelector('#admin-search').addEventListener('input', e => {
   if(adminState.tab === 'chats') renderAdminChats();
   if(adminState.tab === 'orders') renderAdminOrders();
   if(adminState.tab === 'reports') renderAdminReports();
+  if(adminState.tab === 'beta') renderAdminBeta();
 });
 
 document.querySelector('#admin').addEventListener('click', e => {
@@ -4809,6 +4869,485 @@ document.addEventListener('click', e => {
     }).catch(e => toast(e.message));
   }
 });
+
+
+// ---------------- МЕНЮ, МОНЕТЫ, ПОДАРКИ, РЫНОК, СТИКЕРЫ, БЕТА, PUSH ----------------
+
+const GIFT_META = {
+  rose: { e: '🌹', n: 'Роза' },
+  heart: { e: '❤️', n: 'Сердце' },
+  star: { e: '⭐', n: 'Звезда' },
+  crown: { e: '👑', n: 'Корона' },
+  rocket: { e: '🚀', n: 'Ракета' },
+  diamond: { e: '💎', n: 'Алмаз' },
+  gift: { e: '🎁', n: 'Подарок' }
+};
+
+const FRAME_META = {
+  frame_gold: { n: 'Золотая', e: '🟡' },
+  frame_neon: { n: 'Неон', e: '🟦' },
+  frame_fire: { n: 'Огонь', e: '🔥' },
+  frame_ocean: { n: 'Океан', e: '🌊' }
+};
+
+let shopCache = null;
+let shopTab = 'gifts';
+let giftTarget = null;
+let giftPick = null;
+let stickerPacks = [];
+let packDraft = 0;
+let betaCache = null;
+
+function giftMeta(code) {
+  return GIFT_META[code] || { e: '🎁', n: code };
+}
+
+function frameClass(frame) {
+  return frame ? 'frame_' + String(frame).replace(/^frame_/, '') : '';
+}
+
+function applyFrameClass(el, frame) {
+  if (!el) return;
+  ['frame_gold', 'frame_neon', 'frame_fire', 'frame_ocean'].forEach(c => el.classList.remove(c));
+  const cls = frameClass(frame);
+  if (cls) el.classList.add(cls);
+}
+
+function openAppMenu() {
+  const adm = $('#am-admin');
+  if (adm) adm.classList.toggle('hidden', !(me && String(me.username || '').toLowerCase() === 'admin') && !(me && String(me.username || '').toLowerCase() === 'hunterxxx'));
+  $('#app-menu').classList.remove('hidden');
+}
+
+$('#am-profile').addEventListener('click', () => { closeModal('app-menu'); openProfile(myProfile()); });
+$('#am-settings').addEventListener('click', () => {
+  closeModal('app-menu');
+  document.querySelectorAll('#theme-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.themeSet === document.documentElement.dataset.theme);
+  });
+  $('#settings').classList.remove('hidden');
+});
+$('#am-shop').addEventListener('click', () => { closeModal('app-menu'); openShop(); });
+$('#am-stickers').addEventListener('click', () => { closeModal('app-menu'); openStickerManager(); });
+$('#am-beta').addEventListener('click', () => { closeModal('app-menu'); openBetaModal(); });
+$('#am-bug').addEventListener('click', () => { closeModal('app-menu'); openBugModal(); });
+$('#am-admin').addEventListener('click', () => { closeModal('app-menu'); openAdmin(); });
+$('#am-logout').addEventListener('click', () => { closeModal('app-menu'); doLogout(); });
+
+// ---------- магазин ----------
+async function loadShop(force) {
+  if (shopCache && !force) return shopCache;
+  shopCache = await api('/api/shop');
+  return shopCache;
+}
+
+function renderShop() {
+  if (!shopCache) return;
+  const coins = $('#shop-coins');
+  if (coins) coins.textContent = shopCache.coins;
+  const bonus = $('#shop-bonus');
+  if (bonus) {
+    bonus.disabled = !shopCache.daily_available;
+    bonus.textContent = shopCache.daily_available
+      ? 'Бонус дня +' + shopCache.daily_amount
+      : 'Бонус получен';
+  }
+
+  const gifts = $('#shop-gifts');
+  if (gifts) {
+    gifts.innerHTML = '';
+    (shopCache.gifts || []).forEach(g => {
+      const meta = giftMeta(g.code);
+      const el = document.createElement('div');
+      el.className = 'shop-item' + (g.vip_only ? ' vip' : '');
+      el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
+        '<div class="shop-name">' + meta.n + (g.vip_only ? ' · VIP' : '') + '</div>' +
+        '<div class="shop-price">' + g.price + ' монет</div>';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ghost-btn';
+      b.textContent = 'Подарить';
+      b.onclick = () => chooseGiftPerson(g.id);
+      el.append(b);
+      gifts.append(el);
+    });
+    if (!(shopCache.gifts || []).length) gifts.innerHTML = '<div class="muted">Пока пусто</div>';
+  }
+
+  const market = $('#shop-market');
+  if (market) {
+    market.innerHTML = '';
+    (shopCache.market || []).forEach(it => {
+      const meta = FRAME_META[it.code] || { n: it.code, e: '✨' };
+      const el = document.createElement('div');
+      el.className = 'shop-item' + (it.vip_only ? ' vip' : '') + (it.owned ? ' owned' : '');
+      el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
+        '<div class="shop-name">' + meta.n + (it.vip_only ? ' · VIP' : '') + '</div>' +
+        '<div class="shop-price">' + it.price + ' монет</div>';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ghost-btn';
+      if (it.owned) { b.textContent = 'Куплено'; b.disabled = true; }
+      else { b.textContent = 'Купить'; b.onclick = () => buyMarketItem(it); }
+      el.append(b);
+      market.append(el);
+    });
+    if (!(shopCache.market || []).length) market.innerHTML = '<div class="muted">Пока пусто</div>';
+  }
+}
+
+async function openShop() {
+  $('#shop-modal').classList.remove('hidden');
+  try {
+    await loadShop(true);
+    renderShop();
+  } catch (e) { toast(e.message); }
+}
+
+async function chooseGiftPerson(giftId) {
+  giftPick = giftId;
+  const people = [];
+  (chats || []).forEach(c => {
+    if (c.type === 'dm' && c.peer_id) people.push({ id: c.peer_id, name: c.title });
+  });
+  if (!people.length) { toast('Сначала напишите кому-нибудь'); return; }
+  const names = people.map((p, i) => (i + 1) + ') ' + p.name).join('\n');
+  const pick = window.prompt('Кому подарить? Номер:\n' + names, '1');
+  const idx = parseInt(pick, 10) - 1;
+  if (!people[idx]) return;
+  openGiftModal(people[idx], giftId);
+}
+
+async function buyMarketItem(it) {
+  try {
+    const r = await api('/api/shop/buy', { method: 'POST', body: { item_id: it.id } });
+    toast('Куплено: ' + ((FRAME_META[r.code] || {}).n || r.code));
+    if (me && r.frame) me.frame = r.frame;
+    applyFrameClass($('#me-avatar'), me && me.frame);
+    await loadShop(true);
+    renderShop();
+  } catch (e) { toast(e.message); }
+}
+
+$('#shop-bonus').addEventListener('click', async () => {
+  try {
+    const r = await api('/api/bonus', { method: 'POST', body: {} });
+    if (me) me.coins = r.coins;
+    toast('+' + r.amount + ' монет');
+    await loadShop(true);
+    renderShop();
+  } catch (e) { toast(e.message); }
+});
+
+document.querySelectorAll('[data-shop-tab]').forEach(t => {
+  t.addEventListener('click', () => {
+    shopTab = t.dataset.shopTab;
+    document.querySelectorAll('[data-shop-tab]').forEach(x => x.classList.toggle('active', x === t));
+    $('#shop-gifts').classList.toggle('hidden', shopTab !== 'gifts');
+    $('#shop-market').classList.toggle('hidden', shopTab !== 'market');
+  });
+});
+
+// ---------- подарки ----------
+async function openGiftModal(user, giftId) {
+  giftTarget = user;
+  giftPick = giftId || null;
+  $('#gift-to').textContent = 'Кому: ' + (user.name || '') + (user.username ? ' · @' + user.username : '');
+  $('#gift-note').value = '';
+  $('#gift-grid').innerHTML = '<div class="muted">Загрузка…</div>';
+  $('#gift-modal').classList.remove('hidden');
+  try {
+    const d = await loadShop(true);
+    const grid = $('#gift-grid');
+    grid.innerHTML = '';
+    (d.gifts || []).forEach(g => {
+      const meta = giftMeta(g.code);
+      const el = document.createElement('div');
+      el.className = 'shop-item' + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
+      el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
+        '<div class="shop-name">' + meta.n + '</div>' +
+        '<div class="shop-price">' + g.price + ' монет</div>';
+      el.onclick = () => {
+        giftPick = g.id;
+        [...grid.children].forEach(x => x.classList.remove('selected'));
+        el.classList.add('selected');
+      };
+      grid.append(el);
+    });
+  } catch (e) { toast(e.message); }
+}
+
+$('#gift-send').addEventListener('click', async () => {
+  if (!giftTarget) return;
+  if (!giftPick) { toast('Выберите подарок'); return; }
+  try {
+    const r = await api('/api/gift', { method: 'POST', body: {
+      gift_id: giftPick,
+      to_user_id: giftTarget.id,
+      note: $('#gift-note').value
+    } });
+    if (me) me.coins = r.coins;
+    closeModal('gift-modal');
+    toast('Подарок отправлен');
+    if (profileTarget && profileTarget.id === giftTarget.id) loadProfileGifts(giftTarget.id);
+  } catch (e) { toast(e.message); }
+});
+
+async function loadProfileGifts(userId) {
+  const box = $('#profile-gifts');
+  if (!box) return;
+  box.classList.add('hidden');
+  box.innerHTML = '';
+  try {
+    const d = await api('/api/user/gifts?user_id=' + encodeURIComponent(userId));
+    const list = (d.gifts || []).slice(0, 8);
+    if (!list.length) return;
+    list.forEach(g => {
+      const meta = giftMeta(g.code);
+      const chip = document.createElement('span');
+      chip.className = 'gift-chip';
+      chip.textContent = meta.e + ' ' + (g.from || '');
+      chip.title = meta.n + (g.note ? ' · ' + g.note : '');
+      box.append(chip);
+    });
+    box.classList.remove('hidden');
+  } catch (e) {}
+}
+
+// ---------- стикеры ----------
+async function loadStickerPacks(force) {
+  if (stickerPacks.length && !force) return stickerPacks;
+  const d = await api('/api/stickers');
+  stickerPacks = d.packs || [];
+  return stickerPacks;
+}
+
+function renderStickerPacks(box) {
+  box.innerHTML = '';
+  if (!stickerPacks.length) {
+    box.innerHTML = '<div class="muted" style="padding:8px">Пока нет паков</div>';
+    return;
+  }
+  stickerPacks.forEach(p => {
+    const sec = document.createElement('div');
+    sec.className = 'pack-row';
+    const head = document.createElement('div');
+    head.className = 'pack-head';
+    head.textContent = p.title + (p.is_public ? ' · публичный' : '') + (p.mine ? ' · мой' : '');
+    const grid = document.createElement('div');
+    grid.className = 'pack-stickers';
+    (p.stickers || []).forEach(st => {
+      const img = document.createElement('img');
+      img.src = st.url;
+      img.alt = st.emoji || 'стикер';
+      img.loading = 'lazy';
+      img.onclick = () => sendStickerImage(st.url);
+      grid.append(img);
+    });
+    if (!(p.stickers || []).length) {
+      const d = document.createElement('div');
+      d.className = 'muted';
+      d.textContent = 'Пусто';
+      grid.append(d);
+    }
+    sec.append(head, grid);
+    box.append(sec);
+  });
+}
+
+async function openStickerManager() {
+  $('#sticker-modal').classList.remove('hidden');
+  $('#pack-file').value = '';
+  packDraft = 0;
+  $('#pack-add').disabled = true;
+  packDraft = 0;
+  try {
+    await loadStickerPacks(true);
+    renderStickerPacks($('#pack-list'));
+  } catch (e) { toast(e.message); }
+}
+
+$('#pack-create').addEventListener('click', async () => {
+  const title = ($('#pack-title').value || '').trim();
+  if (!title) { toast('Введите название пака'); return; }
+  try {
+    const r = await api('/api/stickers/pack', { method: 'POST', body: { title, public: $('#pack-public').checked } });
+    packDraft = r.pack_id;
+    $('#pack-add').disabled = false;
+    toast('Пак создан — добавьте стикеры');
+    await loadStickerPacks(true);
+    renderStickerPacks($('#pack-list'));
+  } catch (e) { toast(e.message); }
+});
+
+$('#pack-add').addEventListener('click', () => $('#pack-file').click());
+$('#pack-file').addEventListener('change', async () => {
+  const files = [...$('#pack-file').files];
+  $('#pack-file').value = '';
+  if (!files.length || !packDraft) return;
+  for (const f of files) {
+    try {
+      const res = await fetch('/api/stickers/upload?pack_id=' + encodeURIComponent(packDraft), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': f.type || 'application/octet-stream' },
+        body: f
+      });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d.error || 'Не удалось загрузить');
+      }
+    } catch (e) { toast(e.message); }
+  }
+  await loadStickerPacks(true);
+  renderStickerPacks($('#pack-list'));
+  toast('Стикеры добавлены');
+});
+
+async function sendStickerImage(url) {
+  if (!current || !url) return;
+  try {
+    const r = await api('/api/sticker/send', { method: 'POST', body: { chat_id: current.id, url } });
+    (messages[current.id] = messages[current.id] || []).push(r.message);
+    renderPreserve();
+    scrollBottom();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- бета ----------
+async function openBetaModal() {
+  $('#beta-modal').classList.remove('hidden');
+  $('#beta-status').textContent = 'Загружаю…';
+  try {
+    const d = await api('/api/beta');
+    betaCache = d;
+    if (d.beta) {
+      $('#beta-status').textContent = 'Вы участвуете в бета-тесте — спасибо!';
+    } else if (d.request && d.request.status === 'new') {
+      $('#beta-status').textContent = 'Заявка отправлена и ждёт одобрения.';
+    } else if (d.request && d.request.status === 'rejected') {
+      $('#beta-status').textContent = 'Заявку отклонили. Можно попробовать позже.';
+    } else {
+      $('#beta-status').textContent = 'Оставьте заявку — откроем доступ к бета-функциям.';
+    }
+  } catch (e) { $('#beta-status').textContent = e.message; }
+}
+
+$('#beta-send').addEventListener('click', async () => {
+  try {
+    await api('/api/beta/apply', { method: 'POST', body: {
+      contact: $('#beta-contact').value,
+      about: $('#beta-about').value
+    } });
+    toast('Заявка отправлена');
+    openBetaModal();
+  } catch (e) { toast(e.message); }
+});
+
+$('#open-beta').addEventListener('click', () => { closeModal('settings'); openBetaModal(); });
+
+// ---------- баг-репорт ----------
+function openBugModal() {
+  $('#bug-text').value = '';
+  $('#bug-contact').value = '';
+  $('#bug-modal').classList.remove('hidden');
+}
+$('#open-bug').addEventListener('click', () => { closeModal('settings'); openBugModal(); });
+
+$('#bug-send').addEventListener('click', async () => {
+  const text = ($('#bug-text').value || '').trim();
+  if (!text) { toast('Опишите проблему'); return; }
+  try {
+    await api('/api/report', { method: 'POST', body: {
+      kind: 'bug',
+      reason: text,
+      contact: $('#bug-contact').value,
+      meta: { ua: navigator.userAgent, page: location.href, ts: Date.now() }
+    } });
+    closeModal('bug-modal');
+    toast('Спасибо! Отчёт ушёл администрации');
+  } catch (e) { toast(e.message); }
+});
+
+async function reportUser(user) {
+  if (!user || !user.id) return;
+  const reason = (window.prompt('Причина жалобы на ' + (user.name || '') + ':', 'Спам или мошенничество') || '').trim();
+  if (!reason) return;
+  try {
+    await api('/api/report', { method: 'POST', body: { kind: 'user', target_user: user.id, reason } });
+    toast('Жалоба отправлена');
+  } catch (e) { toast(e.message); }
+}
+
+// ---------- push ----------
+function b64ToU8(s) {
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const arr = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+  return arr;
+}
+
+function pushEnabled() {
+  return localStorage.getItem('volna.push') === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+}
+
+function renderPushState() {
+  const b = $('#push-toggle');
+  if (!b) return;
+  b.textContent = pushEnabled() ? 'Выключить' : 'Включить';
+  b.classList.toggle('active-badge', pushEnabled());
+}
+
+async function enablePush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+    toast('Браузер не поддерживает push-уведомления');
+    return;
+  }
+  if (!window.isSecureContext) {
+    toast('Уведомления работают только по HTTPS');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Разрешите уведомления в настройках браузера'); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const key = await api('/api/push', { method: 'POST', body: { action: 'key' } });
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: b64ToU8(key.key)
+      });
+    }
+    await api('/api/push', { method: 'POST', body: { action: 'subscribe', subscription: sub.toJSON(), ua: navigator.userAgent } });
+    localStorage.setItem('volna.push', '1');
+    renderPushState();
+    toast('Уведомления включены');
+  } catch (e) {
+    toast('Не удалось включить: ' + e.message);
+  }
+}
+
+async function disablePush() {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) {
+      await api('/api/push', { method: 'POST', body: { action: 'unsubscribe', endpoint: sub.endpoint } });
+      await sub.unsubscribe();
+    }
+  } catch (e) {}
+  localStorage.removeItem('volna.push');
+  renderPushState();
+  toast('Уведомления выключены');
+}
+
+$('#push-toggle').addEventListener('click', () => {
+  pushEnabled() ? disablePush() : enablePush();
+});
+setTimeout(renderPushState, 800);
+
 
 // ---------------- старт ----------------
 
@@ -5295,8 +5834,6 @@ $('#chat-menu').addEventListener('click', e => {
   const act = b.dataset.cm;
   closeChatMenu();
   if(act === 'media') openMediaGallery();
-  else if(act === 'export') exportChat();
-  else if(act === 'exportpdf') exportChatPdf();
   else if(act === 'search') openChatSearch();
   else if(act === 'mute') openMuteMenu();
   else if(act === 'pin' && current) togglePin(current.id);
@@ -5881,10 +6418,13 @@ function buildEmojiPanel(){
       document.querySelectorAll('.ep-tab').forEach(x => x.classList.remove('active'));
       b.classList.add('active');
       document.querySelectorAll('.ep-grid').forEach(x => x.classList.toggle('hidden', x.dataset.mode !== mode));
+      if(mode === 'packs'){
+        loadStickerPacks(true).then(() => renderStickerPacks(document.querySelector('.packs-grid'))).catch(() => {});
+      }
     });
     return b;
   };
-  tabs.append(mkTab('Эмодзи', 'emoji', true), mkTab('Стикеры', 'sticker', false));
+  tabs.append(mkTab('Эмодзи', 'emoji', true), mkTab('Стикеры', 'sticker', false), mkTab('Мои', 'packs', false));
   box.append(tabs);
   const eg = document.createElement('div');
   eg.className = 'ep-grid';
@@ -5911,6 +6451,10 @@ function buildEmojiPanel(){
     sg.append(b);
   });
   box.append(sg);
+  const pg = document.createElement('div');
+  pg.className = 'ep-grid packs-grid hidden';
+  pg.dataset.mode = 'packs';
+  box.append(pg);
   box.dataset.ready = '1';
 }
 
@@ -6184,92 +6728,6 @@ function addDownload(bubble, url, name){
   b.addEventListener('click', e => { e.stopPropagation(); downloadMedia(url, name); });
   bubble.append(b);
 }
-
-async function exportChat(){
-  if(!current) return;
-  try{
-    toast('Собираю переписку…');
-    let all = [];
-    let before = 0;
-    for(let i = 0; i < 20; i++){
-      const q = '/api/messages?chat_id=' + encodeURIComponent(current.id) + (before ? '&before_id=' + before : '');
-      const d = await api(q);
-      const page = d.messages || [];
-      if(!page.length) break;
-      all = page.concat(all);
-      before = page[0].id;
-      if(page.length < 60) break;
-    }
-    const seen = new Set();
-    all = all.filter(m => { if(seen.has(m.id)) return false; seen.add(m.id); return true; });
-    const lines = all.map(m => {
-      const when = new Date(m.ts).toLocaleString('ru-RU');
-      let what = '';
-      if(m.deleted) what = '[удалено]';
-      else if(m.kind === 'text') what = m.text || '';
-      else if(m.kind === 'photo') what = '[фото] ' + (m.media || '');
-      else if(m.kind === 'video') what = '[видео] ' + (m.media || '');
-      else if(m.kind === 'video_note') what = '[кружок] ' + (m.media || '');
-      else if(m.kind === 'voice' || m.kind === 'file') what = '[' + (m.text || 'файл') + '] ' + (m.media || '');
-      else what = m.text || '';
-      return '[' + when + '] ' + (m.author || '') + ': ' + what;
-    });
-    const title = (current.title || 'чат').replace(/[\\/:*?"<>|]+/g, '_');
-    saveBlob(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }),
-      'volna-' + title + '.txt');
-    toast('Переписка сохранена');
-  }catch(e){ toast(e.message); }
-}
-
-$('#ci-export').addEventListener('click', exportChat);
-
-async function exportChatPdf(){
-  if(!current) return;
-  try{
-    toast('Собираю переписку…');
-    let all = [];
-    let before = 0;
-    for(let i = 0; i < 20; i++){
-      const d = await api('/api/messages?chat_id=' + encodeURIComponent(current.id) + (before ? '&before_id=' + before : ''));
-      const page = d.messages || [];
-      if(!page.length) break;
-      all = page.concat(all);
-      before = page[0].id;
-      if(page.length < 60) break;
-    }
-    const seen = new Set();
-    all = all.filter(m => { if(seen.has(m.id)) return false; seen.add(m.id); return true; });
-    const title = (current.title || 'чат').replace(/[\\/:*?"<>|]+/g, '_');
-    const htmlRows = all.map(m => {
-      const when = new Date(m.ts).toLocaleString('ru-RU');
-      let what = '';
-      if(m.deleted) what = '[удалено]';
-      else if(m.kind === 'text') what = escHtml(m.text || '');
-      else if(m.kind === 'photo') what = '[фото]';
-      else if(m.kind === 'video') what = '[видео]';
-      else if(m.kind === 'video_note') what = '[кружок]';
-      else if(m.kind === 'voice') what = '[голосовое]';
-      else if(m.kind === 'file') what = '[файл] ' + escHtml(m.text || '');
-      else what = escHtml(m.text || '');
-      return '<div class="row"><div class="time">' + when + '</div><div class="who">' + escHtml(m.author || '') + ':</div><div class="what">' + what + '</div></div>';
-    }).join('\n');
-    const w = window.open('', '_blank');
-    if(!w){ toast('Разрешите всплывающие окна для печати'); return; }
-    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Волна — ' + escHtml(title) + '</title>' +
-      '<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#16222e}' +
-      '.h{font-size:18px;font-weight:600;margin-bottom:4px}' +
-      '.s{color:#888;margin-bottom:16px}.row{margin:6px 0}.time{color:#999;font-size:11px}' +
-      '.who{font-weight:600;display:inline}.what{display:inline}@media print{body{margin:16mm}}</style></head>' +
-      '<body><div class="h">' + escHtml(current.title || 'Чат') + '</div>' +
-      '<div class="s">Экспорт «Волна» · ' + new Date().toLocaleString('ru-RU') + '</div>' +
-      htmlRows + '</body></html>');
-    w.document.close();
-    setTimeout(() => { try{ w.focus(); w.print(); }catch(e){ toast('Не удалось открыть печать'); } }, 350);
-    toast('Готово — сохраните как PDF');
-  }catch(e){ toast(e.message); }
-}
-
-// ---------------- СТАТИСТИКА ЧАТА ----------------
 
 async function loadChatStats(chat){
   const box = $('#ci-stats');
@@ -7127,3 +7585,16 @@ $('#story-comment-send').addEventListener('click', sendStoryComment);
 $('#story-comment-field').addEventListener('keydown', e => {
   if(e.key === 'Enter'){ e.preventDefault(); sendStoryComment(); }
 });
+
+
+// открытие чата по клику на push / ссылке #chat=
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => {
+    const d = e.data || {};
+    if (d.type === 'open-chat' && d.chatId) openChat(d.chatId);
+  });
+}
+(function openFromHash(){
+  const m = String(location.hash || '').match(/^#chat=([0-9a-f-]{36})$/i);
+  if (m && me) setTimeout(() => openChat(m[1]), 900);
+})();

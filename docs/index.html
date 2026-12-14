@@ -1,7 +1,7 @@
 ﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="c5cedd95">
+  <meta name="volna-build" content="e461ca8d">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=c5cedd95">
+<link rel="stylesheet" href="style.css?v=e461ca8d">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -135,12 +135,6 @@
           <button class="chat-menu-item" type="button" data-cm="media" role="menuitem">
             <span class="cm-ic">🖼</span><span class="cm-label">Медиа чата</span>
           </button>
-          <button class="chat-menu-item" type="button" data-cm="export" role="menuitem">
-            <span class="cm-ic">⬇</span><span class="cm-label">Экспорт переписки</span>
-          </button>
-          <button class="chat-menu-item" type="button" data-cm="exportpdf" role="menuitem">
-            <span class="cm-ic">🖨</span><span class="cm-label">Печать / PDF</span>
-          </button>
           <div class="chat-menu-sep"></div>
           <button class="chat-menu-item" type="button" data-cm="search" role="menuitem">
             <span class="cm-ic">🔎</span><span class="cm-label">Найти в чате</span>
@@ -237,9 +231,11 @@
       <div id="profile-status" class="profile-status"></div>
       <div id="profile-badges" class="profile-badges"></div>
       <div id="profile-username" class="profile-username"></div>
+      <div id="profile-coins" class="profile-coins hidden"></div>
       <div id="profile-bio" class="profile-bio"></div>
       <div id="profile-meta" class="profile-meta"></div>
       <div id="profile-stats" class="profile-stats"></div>
+      <div id="profile-gifts" class="profile-gifts hidden"></div>
 
       <button id="profile-channel" class="profile-channel hidden" type="button"></button>
 
@@ -254,7 +250,9 @@
       <div class="profile-actions">
         <button id="profile-write" class="primary small hidden">Написать</button>
         <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
+        <button id="profile-gift" class="ghost-btn hidden">Подарить</button>
         <button id="profile-notif" class="ghost-btn hidden">Включить уведомления</button>
+        <button id="profile-report" class="ghost-btn hidden">Пожаловаться</button>
         <button id="profile-admin" class="ghost-btn">Админка</button>
       </div>
     </div>
@@ -443,7 +441,6 @@
       <div class="settings-title">Аккаунт</div>
 
     <button class="settings-link" id="open-my-profile">Мой профиль <span>›</span></button>
-    <button class="settings-link hidden" id="settings-server">Адрес сервера <span>›</span></button>
     <div class="settings-row vip-row">
       <span>Премиум</span>
       <span id="vip-status" class="vip-badge">Обычный</span>
@@ -453,16 +450,13 @@
       <input id="vip-code" class="modal-input" placeholder="Промокод VIP" maxlength="16" autocomplete="off">
     </div>
     <button class="ghost-btn" id="vip-activate" type="button" style="width:100%">Активировать</button>
-    <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
     <div class="settings-row">
-      <span>Бэкап переписки</span>
-      <div style="display:flex;gap:6px">
-        <button class="ghost-btn" id="backup-export" type="button">Файл</button>
-        <button class="ghost-btn" id="backup-cloud" type="button">В облако</button>
-        <button class="ghost-btn" id="backup-import" type="button">Восстановить</button>
-      </div>
+      <span>Уведомления</span>
+      <button class="ghost-btn" id="push-toggle" type="button">Включить</button>
     </div>
-    <input id="backup-file" type="file" accept="application/json,.json" hidden>
+    <button class="settings-link" id="open-beta">Бета-тест <span>›</span></button>
+    <button class="settings-link" id="open-bug">Сообщить о баге <span>›</span></button>
+    <button class="settings-link danger" id="settings-logout">Выйти из аккаунта</button>
     </div>
 </div>
 </div>
@@ -566,7 +560,6 @@
     <div id="ci-add-list" class="user-list"></div>
     <div class="ci-actions">
       <button id="ci-media" class="ghost-btn" type="button">Медиа</button>
-      <button id="ci-export" class="ghost-btn" type="button">Экспорт переписки</button>
       <button id="ci-leave" class="ghost-btn hidden">Покинуть канал</button>
     </div>
   </div>
@@ -670,6 +663,105 @@
   </div>
 </div>
 
+
+<!-- МЕНЮ ПРИЛОЖЕНИЯ -->
+<div id="app-menu" class="modal hidden">
+  <div class="modal-card app-menu-card">
+    <div class="modal-head">
+      <b>Меню</b>
+      <button class="ghost-btn" data-close="app-menu">Закрыть</button>
+    </div>
+    <button class="menu-link" id="am-profile"><span>👤</span>Профиль</button>
+    <button class="menu-link" id="am-shop"><span>🎁</span>Подарки и рынок</button>
+    <button class="menu-link" id="am-stickers"><span>🧩</span>Мои стикеры</button>
+    <button class="menu-link" id="am-beta"><span>🧪</span>Бета-тест</button>
+    <button class="menu-link" id="am-bug"><span>🐞</span>Сообщить о баге</button>
+    <a class="menu-link" id="am-install" href="install.html"><span>⬇</span>Установить приложение</a>
+    <button class="menu-link" id="am-settings"><span>⚙</span>Настройки</button>
+    <button class="menu-link hidden" id="am-admin"><span>🛡</span>Админка</button>
+    <button class="menu-link danger" id="am-logout"><span>⎋</span>Выйти</button>
+  </div>
+</div>
+
+<!-- ПОДАРКИ И РЫНОК -->
+<div id="shop-modal" class="modal hidden">
+  <div class="modal-card shop-card">
+    <div class="modal-head">
+      <b>Подарки и рынок</b>
+      <button class="ghost-btn" data-close="shop-modal">Закрыть</button>
+    </div>
+    <div class="shop-top">
+      <div class="shop-balance">👛 <b id="shop-coins">0</b> монет</div>
+      <button class="ghost-btn" id="shop-bonus" type="button">Бонус дня</button>
+    </div>
+    <div class="tabs small">
+      <button class="tab active" data-shop-tab="gifts">Подарки</button>
+      <button class="tab" data-shop-tab="market">Рынок</button>
+    </div>
+    <div id="shop-gifts" class="shop-grid"></div>
+    <div id="shop-market" class="shop-grid hidden"></div>
+  </div>
+</div>
+
+<!-- ОТПРАВИТЬ ПОДАРОК -->
+<div id="gift-modal" class="modal hidden">
+  <div class="modal-card shop-card">
+    <div class="modal-head">
+      <b>Подарок</b>
+      <button class="ghost-btn" data-close="gift-modal">Закрыть</button>
+    </div>
+    <div id="gift-to" class="muted"></div>
+    <div id="gift-grid" class="shop-grid"></div>
+    <input id="gift-note" class="modal-input" maxlength="200" placeholder="Подпись к подарку (необязательно)">
+    <button id="gift-send" class="primary" type="button">Отправить подарок</button>
+  </div>
+</div>
+
+<!-- СВОИ СТИКЕРЫ -->
+<div id="sticker-modal" class="modal hidden">
+  <div class="modal-card shop-card">
+    <div class="modal-head">
+      <b>Мои стикеры</b>
+      <button class="ghost-btn" data-close="sticker-modal">Закрыть</button>
+    </div>
+    <input id="pack-title" class="modal-input" maxlength="40" placeholder="Название пака">
+    <label class="poll-check"><input type="checkbox" id="pack-public"><span>Показывать всем</span></label>
+    <div class="pack-actions">
+      <button id="pack-create" class="primary" type="button">Создать пак</button>
+      <button id="pack-add" class="ghost-btn" type="button" disabled>Добавить стикеры</button>
+      <input id="pack-file" type="file" accept="image/png,image/webp,image/gif,image/jpeg" multiple hidden>
+    </div>
+    <div id="pack-list" class="pack-list"></div>
+  </div>
+</div>
+
+<!-- БЕТА -->
+<div id="beta-modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Бета-тест</b>
+      <button class="ghost-btn" data-close="beta-modal">Закрыть</button>
+    </div>
+    <div id="beta-status" class="muted"></div>
+    <input id="beta-contact" class="modal-input" maxlength="120" placeholder="Контакт: @телеграм или почта">
+    <textarea id="beta-about" class="modal-input" maxlength="500" rows="3" placeholder="Что хотите тестировать и на каком устройстве"></textarea>
+    <button id="beta-send" class="primary" type="button">Отправить заявку</button>
+  </div>
+</div>
+
+<!-- БАГ-РЕПОРТ -->
+<div id="bug-modal" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <b>Сообщить о баге</b>
+      <button class="ghost-btn" data-close="bug-modal">Закрыть</button>
+    </div>
+    <textarea id="bug-text" class="modal-input" maxlength="500" rows="4" placeholder="Что случилось? Опишите шаги"></textarea>
+    <input id="bug-contact" class="modal-input" maxlength="120" placeholder="Контакт для ответа (необязательно)">
+    <button id="bug-send" class="primary" type="button">Отправить</button>
+  </div>
+</div>
+
 <!-- АДМИНКА -->
 <div id="admin" class="adm hidden">
   <div class="adm-shell">
@@ -681,6 +773,7 @@
         <button class="adm-nav-item" data-admin-tab="chats"><span>Чаты</span><em id="adm-count-chats"></em></button>
         <button class="adm-nav-item" data-admin-tab="orders"><span>Заказы</span><em id="adm-count-orders" class="adm-badge-num"></em></button>
         <button class="adm-nav-item" data-admin-tab="reports"><span>Жалобы</span><em id="adm-count-reports" class="adm-badge-num"></em></button>
+        <button class="adm-nav-item" data-admin-tab="beta"><span>Бета</span><em id="adm-count-beta" class="adm-badge-num"></em></button>
       </nav>
       <div class="adm-side-foot">
         <div id="adm-da-state" class="adm-da muted">DonationAlerts: проверяю…</div>
@@ -771,6 +864,10 @@
           <div id="admin-orders-list" class="adm-list"></div>
         </section>
 
+        <section id="admin-beta" class="adm-pane hidden">
+          <div id="admin-beta-list" class="adm-list"></div>
+        </section>
+
         <section id="admin-reports" class="adm-pane hidden">
           <div class="adm-filters">
             <button class="adm-chip active" data-report-filter="new">Новые</button>
@@ -818,10 +915,10 @@
 <input id="story-file" type="file" accept="image/*,video/*" hidden>
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=c5cedd95"></script>
-    <script src="config.js?v=c5cedd95"></script>
-    <script src="cloud.js?v=c5cedd95"></script>
-<script src="native.js?v=c5cedd95"></script>
-<script src="app.js?v=c5cedd95"></script>
+    <script src="supabase.js?v=e461ca8d"></script>
+    <script src="config.js?v=e461ca8d"></script>
+    <script src="cloud.js?v=e461ca8d"></script>
+<script src="native.js?v=e461ca8d"></script>
+<script src="app.js?v=e461ca8d"></script>
 </body>
 </html>
