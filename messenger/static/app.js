@@ -4977,11 +4977,12 @@ const GIFT_META = {
   rose: { e: '🌹', n: 'Роза', tier: 1 },
   heart: { e: '❤️', n: 'Сердце', tier: 2 },
   star: { e: '⭐', n: 'Звезда', tier: 3 },
-  crown: { e: '👑', n: 'Корона', tier: 4 },
-  rocket: { e: '🚀', n: 'Ракета', tier: 5 },
-  diamond: { e: '💎', n: 'Алмаз', tier: 6 },
-  phoenix: { e: '🔥', n: 'Феникс', tier: 7 },
-  galaxy: { e: '🌌', n: 'Галактика', tier: 8 },
+  newyear: { e: '🎄', n: 'Новогодний подарок', tier: 4 },
+  crown: { e: '👑', n: 'Корона', tier: 5 },
+  rocket: { e: '🚀', n: 'Ракета', tier: 6 },
+  diamond: { e: '💎', n: 'Алмаз', tier: 7 },
+  phoenix: { e: '🔥', n: 'Феникс', tier: 8 },
+  galaxy: { e: '🌌', n: 'Галактика', tier: 9 },
   gift: { e: '🎁', n: 'Подарок', tier: 0 }
 };
 
@@ -4992,7 +4993,7 @@ const FRAME_META = {
   frame_ocean: { n: 'Океан', e: '🌊' }
 };
 
-const TIER_NAMES = { 1: 'Обычный', 2: 'Необычный', 3: 'Редкий', 4: 'Ценный', 5: 'Богатый', 6: 'Легендарный', 7: 'Уникальный', 8: 'Божественный' };
+const TIER_NAMES = { 1: 'Обычный', 2: 'Необычный', 3: 'Редкий', 4: 'Праздничный', 5: 'Ценный', 6: 'Богатый', 7: 'Легендарный', 8: 'Уникальный', 9: 'Божественный' };
 function tierName(t) { return TIER_NAMES[Number(t) || 0] || 'Подарок'; }
 function itemMeta(code, kind) {
   if (kind === 'frame') return FRAME_META[code] || { n: code, e: '🖼' };
@@ -5044,6 +5045,8 @@ let upgradeCtx = null;
 let catalogStyle = {};
 let giftStyleDraft = {};
 let giftPickStyle = 'classic';
+let wheelState = null;
+let wheelSpinTimer = null;
 let giftTarget = null;
 let giftPick = null;
 let stickerPacks = [];
@@ -5106,7 +5109,7 @@ function marketCard(item) {
   const st = item.style || 'classic';
   const stMeta = styleMeta(st);
   const el = document.createElement('div');
-  el.className = 'market-item' + (item.vip_only ? ' vip' : '') + (item.kind === 'frame' ? '' : ' ' + styleClass(st));
+  el.className = 'market-item gift-' + item.code + (item.vip_only ? ' vip' : '') + (item.kind === 'frame' ? '' : ' ' + styleClass(st));
   el.dataset.style = st;
   let tags = '';
   if (item.kind === 'frame') tags += '<span class="rarity-tag frame">рамка</span>';
@@ -5239,7 +5242,6 @@ function renderInventory() {
     const st = g.style || 'classic';
     const canUpGift = catalog.some(x => x.price > (g.base_price || 0));
     const canUpStyle = styleOrder().some(s => Number(s.rarity) > Number(styleMeta(st).rarity));
-    const canUp = canUpGift || canUpStyle;
     const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, serial: g.serial, style: st, price: g.listed ? g.listing_price : 0, seller: g.from ? 'от ' + g.from : '' });
     const priceEl = card.querySelector('.market-price');
     priceEl.textContent = g.listed ? (g.listing_price + ' монет · продаётся') : ('обмен: +' + (g.exchange_price || 0) + ' монет');
@@ -5259,10 +5261,17 @@ function renderInventory() {
     exch.onclick = () => exchangeGift(g.id);
     acts.append(exch);
 
+    const wheelBtn = document.createElement('button');
+    wheelBtn.className = 'buy';
+    wheelBtn.textContent = '🎡 Колесо';
+    wheelBtn.title = 'Колесо улучшений: сменить стиль с шансом и риском';
+    wheelBtn.disabled = !canUpStyle || !!g.listed;
+    wheelBtn.onclick = () => openWheel(g.id);
+    acts.append(wheelBtn);
+
     const up = document.createElement('button');
-    up.className = 'buy';
     up.textContent = 'Улучшить';
-    up.disabled = !canUp;
+    up.disabled = !canUpGift;
     up.onclick = () => startUpgrade('gift', g);
     acts.append(up);
 
@@ -5501,7 +5510,7 @@ async function exchangeGift(giftSendId) {
 function upgradeCard(opts) {
   const m = itemMeta(opts.code, opts.kind);
   const el = document.createElement('div');
-  el.className = 'shop-item' + (opts.vipOnly ? ' vip' : '') +
+  el.className = 'shop-item gift-' + opts.code + (opts.vipOnly ? ' vip' : '') +
     (opts.kind === 'frame' ? '' : ' ' + styleClass(opts.style || 'classic'));
   el.innerHTML = '<div class="shop-emoji">' + m.e + '</div>' +
     '<div class="shop-name">' + escHtml(m.n) + '</div>' +
@@ -5522,7 +5531,7 @@ function startUpgrade(kind, item) {
   $('#upgrade-title').textContent = 'Улучшить: ' + meta.n + (kind === 'gift' ? (' · ' + styleMeta(item.style || 'classic').name) : '');
   $('#upgrade-info').textContent = kind === 'frame'
     ? 'Доплатите разницу и получите рамку выше уровнем. Рамки нельзя купить — только улучшить или купить на рынке.'
-    : 'Можно сменить стиль этого же подарка на более редкий или улучшить до более ценного подарка — стиль сохранится.';
+    : 'Улучшение до более ценного подарка — стиль сохраняется. Для смены стиля открой Колесо улучшений.';
   const box = $('#upgrade-list');
   box.innerHTML = '';
 
@@ -5546,25 +5555,6 @@ function startUpgrade(kind, item) {
   const curSm = styleMeta(curStyle);
   const curEffective = giftStylePrice(item.base_price, curStyle);
 
-  const higherStyles = styleOrder()
-    .filter(s => Number(s.rarity) > Number(curSm.rarity))
-    .sort((a, b) => Number(a.rarity) - Number(b.rarity));
-  if (higherStyles.length) {
-    const t = document.createElement('div');
-    t.className = 'upgrade-section';
-    t.textContent = 'Другой стиль этого же подарка';
-    box.append(t);
-    higherStyles.forEach(s => {
-      const price = giftStylePrice(item.base_price, s.code);
-      box.append(upgradeCard({
-        kind: 'gift', code: item.code, style: s.code, diff: price - curEffective,
-        sub: s.name + ' · ' + s.rarity_name,
-        btn: 'Сменить стиль',
-        onClick: () => doUpgrade({ mode: 'style', style: s.code })
-      }));
-    });
-  }
-
   const higherGifts = ((marketCache && marketCache.catalog) || [])
     .filter(g => g.price > Number(item.base_price || 0))
     .sort((a, b) => a.price - b.price);
@@ -5582,6 +5572,13 @@ function startUpgrade(kind, item) {
         onClick: () => doUpgrade({ mode: 'gift', id: g.id, style: curStyle })
       }));
     });
+  }
+  const hasStyles = styleOrder().some(s => Number(s.rarity) > Number(curSm.rarity));
+  if (hasStyles) {
+    const note = document.createElement('div');
+    note.className = 'upgrade-section wheel-hint';
+    note.textContent = 'Сменить стиль этого подарка можно на Колесе улучшений — с шансами и риском потерять подарок.';
+    box.append(note);
   }
   if (!box.children.length) box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
   $('#upgrade-modal').classList.remove('hidden');
@@ -5627,6 +5624,252 @@ async function doUpgrade(opt) {
     renderMarket();
   } catch (e) { toast(e.message); }
 }
+
+// ---------- колесо улучшений ----------
+function wheelPlan(info) {
+  const outcomes = (info && info.outcomes ? info.outcomes : []).map(o => ({
+    code: o.code, name: o.name, rarity: Number(o.rarity || 1),
+    rarity_name: o.rarity_name || '', weight: Number(o.weight || 0)
+  }));
+  const lossW = Number(info && info.loss_weight || 0);
+  const sum = outcomes.reduce((s, o) => s + o.weight, 0);
+  const total = Number(info && info.total_weight || 0) || (sum + lossW) || 1;
+  const segs = outcomes.map(o => Object.assign({}, o, { loss: false, chance: o.weight / total * 100 }));
+  if (lossW > 0) {
+    segs.push({ code: '__loss', name: 'Потерять подарок', rarity_name: 'Риск', weight: lossW, loss: true, chance: lossW / total * 100 });
+  }
+  return { segs, total, lossW };
+}
+
+function wheelColor(seg) {
+  if (seg.loss) return ['#4a1e2e', '#241019'];
+  const map = {
+    neon: ['#0d5c70', '#22d3ee'],
+    gold: ['#6b4b12', '#e9c86b'],
+    ice: ['#24506f', '#a9e3ff'],
+    legend: ['#482273', '#c084fc'],
+    classic: ['#2a4058', '#7ea8d8']
+  };
+  return map[seg.code] || ['#2b4a68', '#5b95cf'];
+}
+
+function drawWheel(segs) {
+  const cv = $('#wheel-canvas');
+  if (!cv || !cv.getContext) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2, R = W / 2 - 10;
+  ctx.clearRect(0, 0, W, H);
+  const n = Math.max(1, segs.length);
+  const seg = Math.PI * 2 / n;
+  segs.forEach((s, i) => {
+    const a0 = -Math.PI / 2 + i * seg;
+    const a1 = a0 + seg;
+    const col = wheelColor(s);
+    const g = ctx.createRadialGradient(cx, cy, 24, cx, cy, R);
+    g.addColorStop(0, col[1]);
+    g.addColorStop(1, col[0]);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, R, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.28)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(a0 + seg / 2);
+    ctx.textAlign = 'right';
+    ctx.shadowColor = 'rgba(0,0,0,.65)';
+    ctx.shadowBlur = 5;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 16px -apple-system,Segoe UI,Roboto,Arial,sans-serif';
+    const label = s.loss ? '💀 Потеря' : (styleMeta(s.code).name || s.code);
+    ctx.fillText(label, R - 20, 2);
+    ctx.font = '13px -apple-system,Segoe UI,Roboto,Arial,sans-serif';
+    ctx.globalAlpha = 0.9;
+    ctx.fillText(s.chance.toFixed(1) + '%', R - 20, 20);
+    ctx.restore();
+  });
+  ctx.beginPath();
+  ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(255,255,255,.6)';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.33, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(7,13,22,.88)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function wheelCurrentNode(info) {
+  const meta = giftMeta(info.code);
+  const st = styleMeta(info.style || 'classic');
+  const el = document.createElement('div');
+  el.className = 'wheel-current-card ' + styleClass(info.style || 'classic') + ' gift-' + info.code;
+  el.innerHTML = '<div class="wheel-current-emoji">' + meta.e + '</div>' +
+    '<div><div class="wheel-current-name">' + escHtml(meta.n) +
+    ' <span class="rarity-tag serial">№' + (info.serial || '—') + '</span></div>' +
+    '<div class="style-line">Стиль: ' + escHtml(st.name) + ' · ' + escHtml(st.rarity_name) + '</div></div>';
+  return el;
+}
+
+function renderWheelChances(segs) {
+  const box = $('#wheel-chances');
+  if (!box) return;
+  box.innerHTML = '';
+  segs.forEach(s => {
+    const el = document.createElement('div');
+    el.className = 'wheel-chance ' + (s.loss ? 'loss' : ('style-chip-' + s.code));
+    const sm = s.loss ? null : styleMeta(s.code);
+    el.innerHTML = '<b>' + (s.loss ? '💀 Потерять подарок' : (escHtml(sm.name) + ' · ' + escHtml(sm.rarity_name))) + '</b>' +
+      '<span>' + s.chance.toFixed(1) + '%</span>';
+    box.append(el);
+  });
+}
+
+function renderWheel(info) {
+  wheelState = wheelState || {};
+  wheelState.info = info;
+  const plan = wheelPlan(info);
+  wheelState.segs = plan.segs;
+  const cur = $('#wheel-current');
+  cur.innerHTML = '';
+  cur.append(wheelCurrentNode(info));
+  drawWheel(plan.segs);
+  const disc = $('#wheel-disc');
+  disc.style.transition = 'none';
+  disc.style.transform = 'rotate(0deg)';
+  wheelState.angle = 0;
+  renderWheelChances(plan.segs);
+  const btn = $('#wheel-spin');
+  const hasTargets = plan.segs.some(s => !s.loss);
+  if (info.can_spin === false || !hasTargets) {
+    btn.disabled = true;
+    btn.textContent = 'Максимальный стиль достигнут';
+    $('#wheel-cost-note').textContent = 'У подарка уже самый редкий стиль — улучшать дальше некуда.';
+  } else {
+    btn.disabled = false;
+    btn.textContent = 'Крутить колесо · ' + info.spin_cost + ' монет';
+    $('#wheel-cost-note').textContent = 'Цена вращения фиксированная — ' + info.spin_cost +
+      ' монет — и не растёт от выбранного стиля. При проигрыше подарок исчезает, при выигрыше выдаётся новый серийный номер.';
+  }
+}
+
+async function openWheel(giftSendId) {
+  if (!giftSendId) return;
+  $('#wheel-modal').classList.remove('hidden');
+  $('#wheel-result').innerHTML = '';
+  $('#wheel-chances').innerHTML = '<div class="muted">Загрузка…</div>';
+  const btn = $('#wheel-spin');
+  btn.disabled = true;
+  btn.textContent = 'Загрузка…';
+  $('#wheel-cost-note').textContent = '';
+  try {
+    const d = await api('/api/gift/wheel?gift_send_id=' + encodeURIComponent(giftSendId));
+    const info = d.wheel;
+    if (!info) { toast('Подарок не найден'); $('#wheel-modal').classList.add('hidden'); return; }
+    wheelState = { info, spinning: false, segs: [] };
+    renderWheel(info);
+  } catch (e) {
+    toast(e.message);
+    $('#wheel-modal').classList.add('hidden');
+  }
+}
+
+function wheelResultNode(r) {
+  const el = document.createElement('div');
+  if (r.outcome === 'win') {
+    const sm = styleMeta(r.style);
+    const meta = giftMeta(r.code);
+    el.className = 'wheel-result-card win ' + styleClass(r.style) + ' gift-' + r.code;
+    el.innerHTML = '<div class="wheel-result-emoji">' + meta.e + '</div>' +
+      '<div><b>Улучшено! ' + escHtml(meta.n) + ' · ' + escHtml(sm.name) + '</b>' +
+      '<div class="style-line">Редкость: ' + escHtml(r.rarity_name || sm.rarity_name) + '</div>' +
+      '<div class="wheel-new-serial">Новый номер: №' + (r.serial || '—') + '</div></div>';
+  } else {
+    const meta = giftMeta(r.code);
+    const sm = styleMeta(r.style);
+    el.className = 'wheel-result-card lose';
+    el.innerHTML = '<div class="wheel-result-emoji">💀</div>' +
+      '<div><b>' + escHtml(meta.n) + ' потерян…</b>' +
+      '<div class="style-line">Стиль ' + escHtml(sm.name) + ' · №' + (r.serial || '—') + ' — подарок исчез. В следующий раз повезёт!</div></div>';
+  }
+  return el;
+}
+
+async function spinWheel() {
+  if (!wheelState || wheelState.spinning || !wheelState.info) return;
+  const info = wheelState.info;
+  if (info.can_spin === false) return;
+  const btn = $('#wheel-spin');
+  const disc = $('#wheel-disc');
+  const resultBox = $('#wheel-result');
+  wheelState.spinning = true;
+  btn.disabled = true;
+  btn.textContent = 'Крутим…';
+  resultBox.innerHTML = '';
+  try {
+    const r = await api('/api/gift/wheel-spin', { method: 'POST', body: { gift_send_id: info.gift_send_id } });
+    if (me && r.coins != null) me.coins = r.coins;
+    const segs = wheelState.segs || [];
+    let idx = r.outcome === 'win'
+      ? segs.findIndex(s => !s.loss && s.code === r.style)
+      : segs.findIndex(s => s.loss);
+    if (idx < 0) idx = 0;
+    const n = Math.max(1, segs.length);
+    const segDeg = 360 / n;
+    const base = Number(wheelState.angle || 0);
+    const curMod = ((base % 360) + 360) % 360;
+    const desiredMod = ((360 - (idx + 0.5) * segDeg) % 360 + 360) % 360;
+    let delta = desiredMod - curMod;
+    if (delta < 0) delta += 360;
+    const target = base + 360 * 6 + delta;
+    wheelState.angle = target;
+    void disc.offsetWidth;
+    disc.style.transition = 'transform 3.8s cubic-bezier(.12,.72,.16,1)';
+    disc.style.transform = 'rotate(' + target + 'deg)';
+    await new Promise(res => setTimeout(res, 3900));
+    const node = wheelResultNode(r);
+    resultBox.innerHTML = '';
+    resultBox.append(node);
+    await Promise.all([loadMarket(true), loadShop(true)]);
+    renderMarket();
+    if (r.outcome === 'win') {
+      let nextInfo = null;
+      try {
+        const d = await api('/api/gift/wheel?gift_send_id=' + encodeURIComponent(info.gift_send_id));
+        nextInfo = d.wheel || null;
+      } catch (e) {}
+      wheelState.spinning = false;
+      if (nextInfo) {
+        renderWheel(nextInfo);
+      } else {
+        btn.disabled = true;
+        btn.textContent = 'Готово';
+      }
+    } else {
+      wheelState.spinning = false;
+      $('#wheel-chances').innerHTML = '';
+      btn.disabled = true;
+      btn.textContent = 'Подарок потерян';
+      $('#wheel-cost-note').textContent = 'Подарок исчез из инвентаря.';
+    }
+  } catch (e) {
+    wheelState.spinning = false;
+    btn.disabled = false;
+    btn.textContent = 'Крутить колесо · ' + info.spin_cost + ' монет';
+    toast(e.message);
+  }
+}
+
+const wheelSpinBtn = $('#wheel-spin');
+if (wheelSpinBtn) wheelSpinBtn.addEventListener('click', spinWheel);
 
 async function equipFrame(code) {
   try {
@@ -5722,7 +5965,7 @@ function renderGiftGrid(d) {
     const stm = styleMeta(st);
     const price = giftStylePrice(g.price, st);
     const el = document.createElement('div');
-    el.className = 'shop-item ' + styleClass(st) + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
+    el.className = 'shop-item gift-' + g.code + ' ' + styleClass(st) + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
     el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
       '<div class="shop-name">' + escHtml(meta.n) + '</div>' +
       '<div class="style-line">' + escHtml(stm.name) + ' · ' + escHtml(stm.rarity_name) + '</div>' +

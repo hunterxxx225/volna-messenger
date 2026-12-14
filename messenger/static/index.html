@@ -835,6 +835,28 @@
   </div>
 </div>
 
+<!-- КОЛЕСО УЛУЧШЕНИЙ -->
+<div id="wheel-modal" class="modal hidden">
+  <div class="modal-card wheel-card">
+    <div class="modal-head">
+      <b>Колесо улучшений</b>
+      <button class="ghost-btn" data-close="wheel-modal">Закрыть</button>
+    </div>
+    <div id="wheel-current" class="wheel-current"></div>
+    <div class="wheel-stage">
+      <div class="wheel-pointer" aria-hidden="true">▼</div>
+      <div id="wheel-disc" class="wheel-disc">
+        <canvas id="wheel-canvas" width="440" height="440"></canvas>
+      </div>
+      <div id="wheel-hub" class="wheel-hub">🎁</div>
+    </div>
+    <div id="wheel-chances" class="wheel-chances"></div>
+    <div id="wheel-result" class="wheel-result"></div>
+    <button id="wheel-spin" class="primary" type="button">Крутить колесо</button>
+    <div id="wheel-cost-note" class="muted" style="font-size:12px;text-align:center"></div>
+  </div>
+</div>
+
 <!-- СВОИ СТИКЕРЫ -->
 <div id="sticker-modal" class="modal hidden">
   <div class="modal-card shop-card">
