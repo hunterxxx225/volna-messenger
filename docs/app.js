@@ -4987,10 +4987,22 @@ const GIFT_META = {
 };
 
 const FRAME_META = {
-  frame_gold: { n: 'Золотая', e: '🟡' },
+  frame_rose: { n: 'Розовая', e: '🌸' },
+  frame_ocean: { n: 'Океан', e: '🌊' },
+  frame_mint: { n: 'Мята', e: '🌿' },
   frame_neon: { n: 'Неон', e: '🟦' },
+  frame_violet: { n: 'Фиолет', e: '💜' },
+  frame_gold: { n: 'Золотая', e: '🟡' },
+  frame_sun: { n: 'Солнце', e: '☀️' },
+  frame_aurora: { n: 'Аврора', e: '🌌' },
   frame_fire: { n: 'Огонь', e: '🔥' },
-  frame_ocean: { n: 'Океан', e: '🌊' }
+  frame_emerald: { n: 'Изумруд', e: '💚' },
+  frame_galaxy: { n: 'Галактика', e: '🌠' },
+  frame_ruby: { n: 'Рубин', e: '♦️' },
+  frame_ice: { n: 'Ледяная', e: '❄️' },
+  frame_royal: { n: 'Королевская', e: '👑' },
+  frame_rainbow: { n: 'Радужная', e: '🌈' },
+  frame_phoenix: { n: 'Феникс', e: '🦅' }
 };
 
 const TIER_NAMES = { 1: 'Обычный', 2: 'Необычный', 3: 'Редкий', 4: 'Праздничный', 5: 'Ценный', 6: 'Богатый', 7: 'Легендарный', 8: 'Уникальный', 9: 'Божественный' };
@@ -5063,7 +5075,7 @@ function frameClass(frame) {
 
 function applyFrameClass(el, frame) {
   if (!el) return;
-  ['frame_gold', 'frame_neon', 'frame_fire', 'frame_ocean'].forEach(c => el.classList.remove(c));
+  Array.from(el.classList).forEach(c => { if (c.indexOf('frame_') === 0) el.classList.remove(c); });
   const cls = frameClass(frame);
   if (cls) el.classList.add(cls);
 }
@@ -5346,21 +5358,22 @@ function renderFrames() {
   box.innerHTML = '';
   const note = document.createElement('div');
   note.className = 'market-note';
-  note.innerHTML = 'Рамки нельзя купить за монеты. Их получают за улучшение подарков (Корона → Неон, Ракета → Океан, Алмаз → Золотая, Феникс → Огонь), улучшают и продают на рынке.';
+  note.textContent = 'Рамки продаются напрямую: покупайте за монеты, надевайте, улучшайте до более дорогих или продавайте на рынке.';
   box.append(note);
   const frames = (marketCache && marketCache.frames && marketCache.frames.length)
     ? marketCache.frames
     : (shopCache.market || []).map(it => ({ code: it.code, price: it.price, vip_only: it.vip_only, owned: it.owned, equipped: me && me.frame === it.code }));
   const grid = document.createElement('div');
-  grid.className = 'market-grid';
+  grid.className = 'market-grid frames-grid';
   frames.forEach(it => {
     const meta = FRAME_META[it.code] || { n: it.code, e: '✨' };
+    const short = String(it.code).replace(/^frame_/, '');
     const el = document.createElement('div');
-    el.className = 'market-item' + (it.vip_only ? ' vip' : '') + (it.owned ? ' owned' : '');
-    el.innerHTML = '<div class="market-emoji">' + meta.e + '</div>' +
+    el.className = 'market-item frame-card' + (it.vip_only ? ' vip' : '') + (it.owned ? ' owned' : '');
+    el.innerHTML = '<div class="avatar frame-preview frame_' + short + '">' + meta.e + '</div>' +
       '<div class="market-name">' + escHtml(meta.n) + '</div>' +
-      '<div class="market-badges"><span class="rarity-tag frame">рамка</span>' + (it.equipped ? '<span class="rarity-tag">надето</span>' : '') + '</div>' +
-      '<div class="market-price">' + (it.owned ? (it.listed ? it.listing_price + ' монет · на рынке' : 'цена каталога: ' + it.price) : 'не продаётся') + '</div>';
+      '<div class="market-badges"><span class="rarity-tag frame">рамка</span>' + (it.equipped ? '<span class="rarity-tag serial">надето</span>' : '') + (it.owned ? '<span class="rarity-tag">куплено</span>' : '') + '</div>' +
+      '<div class="market-price">' + (it.owned ? (it.listed ? it.listing_price + ' монет · на рынке' : 'в инвентаре') : (it.price + ' монет')) + '</div>';
     const acts = document.createElement('div');
     acts.className = 'market-actions';
     acts.style.flexWrap = 'wrap';
@@ -5393,10 +5406,12 @@ function renderFrames() {
         acts.append(sell);
       }
     } else {
-      const tag = document.createElement('div');
-      tag.className = 'market-desc';
-      tag.textContent = 'Купите на витрине у игроков или получите за улучшение подарка.';
-      acts.append(tag);
+      const buy = document.createElement('button');
+      buy.className = 'buy';
+      buy.textContent = 'Купить';
+      buy.title = 'Купить рамку за ' + it.price + ' монет — сразу наденется';
+      buy.onclick = () => buyFrame(it);
+      acts.append(buy);
     }
     el.append(acts);
     grid.append(el);
@@ -5525,7 +5540,7 @@ function startUpgrade(kind, item) {
   const meta = itemMeta(item.code, kind);
   $('#upgrade-title').textContent = 'Улучшить: ' + meta.n + (kind === 'gift' ? (' · ' + styleMeta(item.style || 'classic').name) : '');
   $('#upgrade-info').textContent = kind === 'frame'
-    ? 'Доплатите разницу и получите рамку выше уровнем. Рамки нельзя купить — только улучшить или купить на рынке.'
+    ? 'Доплатите разницу и получите рамку выше уровнем.'
     : 'Улучшение до более ценного подарка — стиль сохраняется. Для смены стиля открой Колесо улучшений.';
   const box = $('#upgrade-list');
   box.innerHTML = '';
@@ -5904,6 +5919,20 @@ async function chooseGiftPerson(giftId, style) {
   const person = pickPerson('Кому подарить? Номер:');
   if (!person) return;
   openGiftModal(person, giftId, style);
+}
+
+async function buyFrame(it) {
+  const meta = FRAME_META[it.code] || { n: it.code };
+  if (!window.confirm('Купить рамку «' + meta.n + '» за ' + it.price + ' монет?')) return;
+  try {
+    const r = await api('/api/frame/buy', { method: 'POST', body: { code: it.code } });
+    if (me && r.coins != null) me.coins = r.coins;
+    if (me && r.frame) me.frame = r.frame;
+    applyFrameClass($('#me-avatar'), me && me.frame);
+    toast('Куплена рамка: ' + meta.n + ' — надета');
+    await Promise.all([loadMarket(true), loadShop(true)]);
+    renderMarket();
+  } catch (e) { toast(e.message); }
 }
 
 async function buyMarketItem(it) {

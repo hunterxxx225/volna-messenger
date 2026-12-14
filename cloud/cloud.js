@@ -1873,7 +1873,7 @@ var counts = {}, seen = {}, cmts = {};
     var giftById = {};
     (g.data || []).forEach(function (x) { giftById[x.id] = x.code; });
     var fromIds = [];
-    (recv.data || []).forEach(function (r) { if (fromIds.indexOf(r.from_id) < 0) fromIds.push(r.from_id); });
+    (recv.data || []).forEach(function (r) { if (r.from_id && fromIds.indexOf(r.from_id) < 0) fromIds.push(r.from_id); });
     var names = {};
     if (fromIds.length) {
       var pr = await sb.from('profiles').select('id,display_name').in('id', fromIds);
@@ -2205,6 +2205,17 @@ var counts = {}, seen = {}, cmts = {};
     if (res.error) fail(ruErr(res.error.message));
     var out = res.data || {};
     meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
+    return out;
+  }
+
+  async function apiFrameBuy(me, body) {
+    var res = await sb.rpc('buy_frame', { p_code: String(body.code || '') });
+    if (res.error) fail(ruErr(res.error.message));
+    var out = res.data || {};
+    meCache = Object.assign({}, meCache, {
+      coins: Number(out.coins || 0),
+      frame: out.frame || out.code || ''
+    });
     return out;
   }
 
@@ -2651,6 +2662,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/gift/wheel') return apiGiftWheelInfo(q);
     if (p === '/api/gift/wheel-spin' && method === 'POST') return apiGiftWheelSpin(me, json || {});
     if (p === '/api/frame/upgrade' && method === 'POST') return apiFrameUpgrade(me, json || {});
+    if (p === '/api/frame/buy' && method === 'POST') return apiFrameBuy(me, json || {});
     if (p === '/api/gift/transfer' && method === 'POST') return apiGiftTransfer(me, json || {});
     if (p === '/api/shop') return apiShop(me);
     if (p === '/api/gift' && method === 'POST') return apiGift(me, json || {});

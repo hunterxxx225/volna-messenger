@@ -2214,6 +2214,42 @@ a.bot-pay-btn.primary{color:#fff}
   .market-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 }
 
+/* ---------- рамки: 16 видов, превью и анимации ---------- */
+.frame-preview{width:56px;height:56px;font-size:24px;margin:2px auto;border-radius:50%;
+  background:linear-gradient(135deg,#1b2c44,#2b4a6e);display:flex;align-items:center;justify-content:center}
+.avatar.frame_rose{box-shadow:0 0 0 3px #ff9ac9,0 0 16px rgba(255,154,201,.65)}
+.avatar.frame_ocean{box-shadow:0 0 0 3px #4fa3ff,0 0 16px rgba(79,163,255,.65)}
+.avatar.frame_mint{box-shadow:0 0 0 3px #7ef7c4,0 0 16px rgba(126,247,196,.6)}
+.avatar.frame_neon{box-shadow:0 0 0 3px #6ef2ff,0 0 18px rgba(110,242,255,.7)}
+.avatar.frame_violet{box-shadow:0 0 0 3px #b38cff,0 0 18px rgba(179,140,255,.65)}
+.avatar.frame_gold{box-shadow:0 0 0 3px #e9c86b,0 0 18px rgba(233,200,107,.65)}
+.avatar.frame_sun{box-shadow:0 0 0 3px #ffd166,0 0 0 6px rgba(255,209,102,.35),0 0 20px rgba(255,209,102,.6)}
+.avatar.frame_aurora{box-shadow:0 0 0 3px #7ef7c4,0 0 0 6px #6ea8ff,0 0 22px rgba(110,168,255,.65)}
+.avatar.frame_fire{box-shadow:0 0 0 3px #ff7a45,0 0 18px rgba(255,122,69,.7)}
+.avatar.frame_emerald{box-shadow:0 0 0 3px #34d399,0 0 20px rgba(52,211,153,.65)}
+.avatar.frame_galaxy{box-shadow:0 0 0 3px #8b7cff,0 0 0 6px rgba(192,132,252,.45),0 0 24px rgba(139,124,255,.7)}
+.avatar.frame_ruby{box-shadow:0 0 0 3px #ff4d6d,0 0 0 6px rgba(255,77,109,.35),0 0 22px rgba(255,77,109,.7)}
+.avatar.frame_ice{box-shadow:0 0 0 3px #bfe9ff,0 0 0 6px rgba(191,233,255,.4),0 0 24px rgba(160,220,255,.75)}
+.avatar.frame_royal{box-shadow:0 0 0 3px #f5d06f,0 0 0 6px #b8860b,0 0 24px rgba(245,208,111,.7)}
+.avatar.frame_rainbow{animation:frameRainbow 4s linear infinite}
+.avatar.frame_phoenix{animation:framePhoenix 2.4s ease-in-out infinite}
+@keyframes frameRainbow{
+  0%{box-shadow:0 0 0 3px #ff6b6b,0 0 18px rgba(255,107,107,.65)}
+  25%{box-shadow:0 0 0 3px #ffd166,0 0 18px rgba(255,209,102,.65)}
+  50%{box-shadow:0 0 0 3px #7ef7c4,0 0 18px rgba(126,247,196,.65)}
+  75%{box-shadow:0 0 0 3px #6ea8ff,0 0 18px rgba(110,168,255,.65)}
+  100%{box-shadow:0 0 0 3px #c084fc,0 0 18px rgba(192,132,252,.65)}
+}
+@keyframes framePhoenix{
+  0%,100%{box-shadow:0 0 0 3px #ff7a45,0 0 0 6px #ffd166,0 0 18px rgba(255,122,69,.55)}
+  50%{box-shadow:0 0 0 3px #ffd166,0 0 0 6px #ff7a45,0 0 28px rgba(255,122,69,.85)}
+}
+.frame-card .frame-preview{margin-bottom:2px}
+@media (prefers-reduced-motion: reduce){
+  .avatar.frame_rainbow,.avatar.frame_phoenix{animation:none}
+}
+
+
 
 
 
