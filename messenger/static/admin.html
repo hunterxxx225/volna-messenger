@@ -97,6 +97,8 @@
     <button data-tab="orders">Заказы <em id="cnt-orders"></em></button>
     <button data-tab="reports">Жалобы <em id="cnt-reports"></em></button>
     <button data-tab="beta">Бета <em id="cnt-beta"></em></button>
+    <button data-tab="market">Рынок <em id="cnt-market"></em></button>
+    <button data-tab="requests">Заявки <em id="cnt-requests"></em></button>
     <button data-tab="economy">Экономика</button>
   </nav>
   <div class="side-foot">
@@ -156,6 +158,15 @@
       <div class="list" id="beta-list"></div>
     </section>
 
+    <section id="p-market" class="hidden">
+      <input class="search" id="market-search-admin" placeholder="Поиск лота: название, продавец, цена">
+      <div class="list" id="market-list"></div>
+    </section>
+
+    <section id="p-requests" class="hidden">
+      <div class="list" id="requests-list"></div>
+    </section>
+
     <section id="p-economy" class="hidden">
       <div class="cards" id="economy-cards"></div>
       <div class="panel"><h3>Операции с монетами</h3>
@@ -174,7 +185,7 @@
 const cfg = window.VOLNA_CLOUD || {};
 const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true } });
 const ADMIN_KEY = 'volna.admin.pass';
-let state = { tab: 'overview', users: [], chats: [], orders: [], reports: [], beta: [], dashboard: null, q: '' };
+let state = { tab: 'overview', users: [], chats: [], orders: [], reports: [], beta: [], market: [], requests: [], dashboard: null, q: '' };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -257,17 +268,19 @@ document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click',
 function switchTab(tab) {
   state.tab = tab;
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  ['overview', 'users', 'chats', 'orders', 'reports', 'beta', 'economy'].forEach(t => {
+  ['overview', 'users', 'chats', 'orders', 'reports', 'beta', 'market', 'requests', 'economy'].forEach(t => {
     $('#p-' + t).classList.toggle('hidden', t !== tab);
   });
   const titles = {
     overview: ['Обзор', 'Сводка по мессенджеру'],
-    users: ['Пользователи', 'Аккаунты, монеты, VIP и подарки'],
-    chats: ['Чаты', 'Переписки и сообщения'],
+    users: ['Пользователи', 'Аккаунты, монеты, VIP, подарки и рамки'],
+    chats: ['Чаты', 'Приватные чаты, адреса и сообщения'],
     orders: ['Заказы', 'Подписка «Волна Премиум»'],
     reports: ['Жалобы', 'Сообщения, пользователи и баги'],
-    beta: ['Бета-тест', 'Заявки на участие'],
-    economy: ['Экономика', 'Монеты и подарки']
+    beta: ['Бета-тест', 'Заявки из приложения и с сайта'],
+    market: ['Рынок', 'Активные лоты подарков и рамок'],
+    requests: ['Заявки на вступление', 'Группы и каналы — вход по заявке'],
+    economy: ['Экономика', 'Монеты, подарки и рынок']
   };
   $('#title').textContent = titles[tab][0];
   $('#subtitle').textContent = titles[tab][1];
@@ -277,6 +290,8 @@ function switchTab(tab) {
   if (tab === 'orders') renderOrders();
   if (tab === 'reports') renderReports();
   if (tab === 'beta') renderBeta();
+  if (tab === 'market') renderMarketAdmin();
+  if (tab === 'requests') renderRequests();
   if (tab === 'economy') renderEconomy();
 }
 
@@ -303,6 +318,16 @@ async function loadAll() {
     state.beta = d.requests || [];
     count('cnt-beta', state.beta.filter(r => r.status === 'new').length);
     if (state.tab === 'beta') renderBeta();
+  }).catch(() => {});
+  adminApi('market').then(d => {
+    state.market = d.listings || [];
+    count('cnt-market', state.market.length);
+    if (state.tab === 'market') renderMarketAdmin();
+  }).catch(() => {});
+  adminApi('join-requests').then(d => {
+    state.requests = d.requests || [];
+    count('cnt-requests', state.requests.length);
+    if (state.tab === 'requests') renderRequests();
   }).catch(() => {});
 }
 
@@ -397,9 +422,22 @@ function renderUsers() {
     });
 
     mk('Подарок', '', async () => {
-      const code = (window.prompt('Подарок: rose, heart, star, crown, rocket, diamond', 'rose') || '').trim();
+      const code = (window.prompt('Подарок: rose, heart, star, crown, rocket, diamond, phoenix, galaxy', 'rose') || '').trim();
       if (!code) return;
       try { await adminApi('gift', { user_id: u.id, gift_code: code }); toast('Подарок выдан'); }
+      catch (e) { toast(e.message); }
+    });
+
+    mk('Рамка', '', async () => {
+      const code = (window.prompt('Рамка: frame_neon, frame_ocean, frame_gold, frame_fire (пусто — снять все)', 'frame_neon') || '').trim();
+      if (!code) {
+        for (const fc of ['frame_neon', 'frame_ocean', 'frame_gold', 'frame_fire']) {
+          try { await adminApi('frame', { user_id: u.id, frame_code: fc, on: false }); } catch (e) {}
+        }
+        toast('Рамки сняты');
+        return;
+      }
+      try { await adminApi('frame', { user_id: u.id, frame_code: code, on: true }); toast('Рамка выдана'); }
       catch (e) { toast(e.message); }
     });
 
@@ -448,7 +486,10 @@ function renderChats() {
     const row = document.createElement('div');
     row.className = 'row clickable';
     row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(c.title) +
-      '</div><div class="row-sub">' + c.members + ' участников · ' + c.msgs + ' сообщений</div></div><span class="tag">' +
+      (c.username ? ' <span class="tag">volna://' + esc(c.username) + '</span>' : '') +
+      (c.is_official ? ' <span class="tag on">офиц.</span>' : '') +
+      '</div><div class="row-sub">' + c.members + ' участников · ' + c.msgs + ' сообщений · ' +
+      (c.is_private ? 'приватный' : 'публичный') + '</div></div><span class="tag">' +
       (c.type === 'channel' ? 'канал' : c.type === 'group' ? 'группа' : 'личный') + '</span>';
     row.onclick = () => openChat(c);
     box.append(row);
@@ -456,9 +497,60 @@ function renderChats() {
 }
 $('#chat-search').addEventListener('input', renderChats);
 
+function renderChatEditor(c) {
+  let ed = document.getElementById('chat-editor');
+  if (!ed) {
+    ed = document.createElement('div');
+    ed.id = 'chat-editor';
+    ed.className = 'panel';
+    ed.style.marginTop = '10px';
+    const view = $('#chat-view');
+    view.insertBefore(ed, document.getElementById('msgs-list'));
+  }
+  ed.innerHTML = '';
+  if (!c || c.type === 'dm') { ed.classList.add('hidden'); return; }
+  ed.classList.remove('hidden');
+  ed.innerHTML = '<h3>Настройки чата</h3>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+    '<input id="ce-title" class="search" style="margin:0;flex:1 1 180px;width:auto" placeholder="Название" value="' + esc(c.title || '') + '">' +
+    '<input id="ce-username" class="search" style="margin:0;flex:0 1 200px;width:auto" placeholder="volna://адрес" value="' + esc(c.username || '') + '">' +
+    '<label class="row-sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ce-private"' + (c.is_private ? ' checked' : '') + '> приватный</label>' +
+    '<label class="row-sub" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ce-official"' + (c.is_official ? ' checked' : '') + '> официальный</label>' +
+    '<button class="btn primary" id="ce-save">Сохранить</button>' +
+    '<button class="btn danger" id="ce-del">Удалить чат</button>' +
+    '</div>';
+  document.getElementById('ce-save').onclick = async () => {
+    try {
+      await adminApi('chat-update', {
+        chat_id: c.id,
+        title: document.getElementById('ce-title').value,
+        username: document.getElementById('ce-username').value,
+        is_private: document.getElementById('ce-private').checked,
+        is_official: document.getElementById('ce-official').checked
+      });
+      toast('Чат обновлён');
+      const d = await adminApi('chats');
+      state.chats = d.chats || [];
+    } catch (e) { toast(e.message); }
+  };
+  document.getElementById('ce-del').onclick = async () => {
+    if (!window.confirm('Удалить чат «' + (c.title || '') + '» вместе с сообщениями?')) return;
+    try {
+      await adminApi('chat-delete', { chat_id: c.id });
+      toast('Чат удалён');
+      $('#chat-view').classList.add('hidden');
+      $('#chats-list').classList.remove('hidden');
+      const d = await adminApi('chats');
+      state.chats = d.chats || [];
+      renderChats();
+    } catch (e) { toast(e.message); }
+  };
+}
+
 async function openChat(c) {
   $('#chats-list').classList.add('hidden');
   $('#chat-view').classList.remove('hidden');
+  renderChatEditor(c);
   const box = $('#msgs-list');
   box.innerHTML = '<div class="empty">Загрузка…</div>';
   try {
@@ -560,10 +652,11 @@ function renderBeta() {
   state.beta.forEach(r => {
     const row = document.createElement('div');
     row.className = 'row';
-    row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(r.name || r.username) +
+    row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(r.name || r.username || 'Заявка с сайта') +
+      (r.site ? ' <span class="tag">с сайта</span>' : '') +
       ' <span class="tag ' + (r.status === 'new' ? '' : r.status === 'approved' ? 'on' : 'bad') + '">' +
       (r.status === 'new' ? 'новая' : r.status === 'approved' ? 'одобрена' : 'отклонена') + '</span></div>' +
-      '<div class="row-sub">@' + esc(r.username) + (r.contact ? ' · ' + esc(r.contact) : '') + ' · ' + esc(r.about || '') + '</div></div>';
+      '<div class="row-sub">' + (r.username ? '@' + esc(r.username) + ' · ' : '') + (r.contact ? esc(r.contact) : '') + ' · ' + esc(r.about || '') + '</div></div>';
     const btns = document.createElement('div');
     btns.className = 'btns';
     if (r.status === 'new') {
@@ -583,6 +676,73 @@ function renderBeta() {
       };
       btns.append(ok, no);
     }
+    row.append(btns);
+    box.append(row);
+  });
+}
+
+const GIFT_NAMES = { rose: '🌹 Роза', heart: '❤️ Сердце', star: '⭐ Звезда', crown: '👑 Корона', rocket: '🚀 Ракета', diamond: '💎 Алмаз', phoenix: '🔥 Феникс', galaxy: '🌌 Галактика', gift: '🎁 Подарок' };
+const FRAME_NAMES = { frame_gold: '🟡 Золотая', frame_neon: '🟦 Неон', frame_fire: '🔥 Огонь', frame_ocean: '🌊 Океан' };
+
+function renderMarketAdmin() {
+  const box = $('#market-list');
+  if (!box) return;
+  const q = (($('#market-search-admin') || {}).value || '').trim().toLowerCase();
+  let list = state.market || [];
+  if (q) {
+    list = list.filter(l => {
+      const nm = l.kind === 'frame' ? (FRAME_NAMES[l.code] || l.code) : (GIFT_NAMES[l.code] || l.code);
+      return (nm + ' ' + l.code + ' ' + (l.seller || '') + ' ' + l.price + ' №' + (l.serial || '')).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="empty">Лотов нет</div>'; return; }
+  list.forEach(l => {
+    const nm = l.kind === 'frame' ? (FRAME_NAMES[l.code] || l.code) : (GIFT_NAMES[l.code] || l.code);
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(nm) +
+      (l.serial ? ' <span class="tag">№' + l.serial + '</span>' : '') +
+      ' <span class="tag ' + (l.kind === 'frame' ? '' : 'vip') + '">' + (l.kind === 'frame' ? 'рамка' : 'подарок') + '</span></div>' +
+      '<div class="row-sub">#' + l.id + ' · продавец ' + esc(l.seller || '—') + ' · ' + l.price + ' монет</div></div>';
+    const del = document.createElement('button');
+    del.className = 'btn danger';
+    del.textContent = 'Снять лот';
+    del.onclick = async () => {
+      try { await adminApi('market-cancel', { listing_id: l.id }); toast('Лот снят'); state.market = state.market.filter(x => x.id !== l.id); count('cnt-market', state.market.length); renderMarketAdmin(); }
+      catch (e) { toast(e.message); }
+    };
+    row.append(del);
+    box.append(row);
+  });
+}
+$('#market-search-admin').addEventListener('input', renderMarketAdmin);
+
+function renderRequests() {
+  const box = $('#requests-list');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!state.requests.length) { box.innerHTML = '<div class="empty">Новых заявок нет</div>'; return; }
+  state.requests.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(r.name || r.username || 'Пользователь') +
+      ' <span class="tag">@' + esc(r.username || '') + '</span> → ' + esc(r.chat_title || 'Чат') +
+      (r.chat_username ? ' <span class="tag">volna://' + esc(r.chat_username) + '</span>' : '') + '</div>' +
+      '<div class="row-sub">' + (r.chat_type === 'channel' ? 'канал' : 'группа') + ' · заявка на вступление</div></div>';
+    const btns = document.createElement('div');
+    btns.className = 'btns';
+    const ok = document.createElement('button'); ok.className = 'btn ok'; ok.textContent = 'Принять';
+    ok.onclick = async () => {
+      try { await adminApi('join-decide', { request_id: r.id, approve: true }); state.requests = state.requests.filter(x => x.id !== r.id); count('cnt-requests', state.requests.length); toast('Принято'); renderRequests(); }
+      catch (e) { toast(e.message); }
+    };
+    const no = document.createElement('button'); no.className = 'btn danger'; no.textContent = 'Отклонить';
+    no.onclick = async () => {
+      try { await adminApi('join-decide', { request_id: r.id, approve: false }); state.requests = state.requests.filter(x => x.id !== r.id); count('cnt-requests', state.requests.length); toast('Отклонено'); renderRequests(); }
+      catch (e) { toast(e.message); }
+    };
+    btns.append(ok, no);
     row.append(btns);
     box.append(row);
   });

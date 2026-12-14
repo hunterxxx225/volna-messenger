@@ -2062,3 +2062,40 @@ a.bot-pay-btn.primary{color:#fff}
   .attach-menu{left:8px;bottom:70px}
   .profile-card .avatar.big{width:84px;height:84px}
 }
+
+/* ---------- v2: уникальные подарки, рамки, рынок, приватные чаты, профиль ---------- */
+.profile-card[data-cover="aurora"] .profile-cover{background:linear-gradient(135deg,#1d2b64,#3f7bff 40%,#22c9e6 70%,#7ef7c4)}
+.profile-card[data-cover="sunset"] .profile-cover{background:linear-gradient(135deg,#ff7e5f,#feb47b 45%,#b06ab3)}
+.profile-card[data-cover="night"] .profile-cover{background:linear-gradient(135deg,#0f2027,#203a43 50%,#2c5364)}
+.profile-card[data-cover="forest"] .profile-cover{background:linear-gradient(135deg,#134e5e,#71b280 60%,#a8e063)}
+.market-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.market-filters .modal-input{margin:0;min-width:0;font-size:12.5px;padding:8px 10px}
+.market-search{flex:1 1 180px}
+.market-filters select{flex:0 1 auto}
+.market-badges{display:flex;gap:4px;flex-wrap:wrap;justify-content:center}
+.rarity-tag{font-size:9.5px;padding:2px 5px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.rarity-tag.tier-4,.rarity-tag.tier-5{color:#8fc0ee;border-color:rgba(143,192,238,.35)}
+.rarity-tag.tier-6,.rarity-tag.tier-7,.rarity-tag.tier-8{color:#e3c26a;border-color:rgba(227,194,106,.4)}
+.rarity-tag.serial{color:#8fd48b;border-color:rgba(143,212,139,.3)}
+.rarity-tag.frame{color:#22c9e6;border-color:rgba(34,201,230,.35)}
+.market-desc{font-size:11px;color:var(--muted);line-height:1.35;text-align:center}
+.market-note{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;line-height:1.4}
+.market-item .market-actions button:disabled{opacity:.45;cursor:default}
+.resolve-box{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:10px}
+.resolve-row{display:flex;gap:6px;align-items:center}
+.resolve-row .modal-input{margin:0;flex:1}
+.resolve-result{font-size:12px;color:var(--muted);margin-top:6px}
+.cp-link{font-size:12px;margin-top:2px}
+.cp-requested{font-size:13px;text-align:center;padding:8px 0;color:var(--muted)}
+.ci-link-view{font-size:12px;color:var(--muted);margin:4px 0 6px}
+.ci-requests-wrap{margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.ci-requests-title{font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.edit-appearance{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 12px}
+.edit-label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);flex:1 1 140px}
+.edit-label input[type=color]{width:100%;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+.market-filters.hidden{display:none}
+@media (max-width:560px){
+  .market-filters select{flex:1 1 46%}
+  .market-search{flex:1 1 100%}
+}
+

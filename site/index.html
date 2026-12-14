@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Волна — мессенджер для своих</title>
+<meta name="description" content="Волна — быстрый мессенджер с приватными чатами, каналами по ссылке volna://, подарками, рынком и VIP-функциями. Скачать для Android и Windows, подать заявку на бету.">
+<style>
+  :root{
+    --bg:#070d16;--panel:#0e1826;--panel2:#132135;--text:#eef4fb;--muted:#8ea3b8;
+    --a:#3f7bff;--b:#22c9e6;--gold:#e9c86b;--line:rgba(255,255,255,.09);
+    --grad:linear-gradient(135deg,#3f7bff 0%,#22c9e6 100%);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Arial,sans-serif;
+    background:radial-gradient(900px 600px at 12% -10%,rgba(63,123,255,.28),transparent 60%),
+      radial-gradient(800px 600px at 95% 4%,rgba(34,201,230,.18),transparent 55%),var(--bg);
+    color:var(--text);line-height:1.55;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  .wrap{width:min(1120px,92vw);margin:0 auto}
+  header{position:sticky;top:0;z-index:20;backdrop-filter:blur(16px);background:rgba(7,13,22,.72);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:22px;height:68px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:.2px}
+  .logo svg{width:38px;height:38px;border-radius:12px;box-shadow:0 8px 24px rgba(63,123,255,.35)}
+  .nav-links{display:flex;gap:20px;margin-left:auto;font-size:14px;color:var(--muted)}
+  .nav-links a:hover{color:#fff}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;border-radius:12px;
+    font-weight:700;font-size:14px;border:1px solid transparent;cursor:pointer;transition:transform .15s,box-shadow .15s,background .15s}
+  .btn:hover{transform:translateY(-2px)}
+  .btn.primary{background:var(--grad);color:#fff;box-shadow:0 12px 30px rgba(63,123,255,.32)}
+  .btn.ghost{background:rgba(255,255,255,.05);border-color:var(--line);color:#fff}
+  .btn.small{padding:9px 14px;font-size:13px;border-radius:10px}
+  .hero{padding:78px 0 54px;display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:#bfe8ff;background:rgba(34,201,230,.11);
+    border:1px solid rgba(34,201,230,.28);padding:6px 12px;border-radius:999px;margin-bottom:18px}
+  h1{font-size:clamp(34px,5vw,58px);line-height:1.06;margin:0 0 18px;letter-spacing:-1.2px}
+  h1 span{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lead{font-size:17px;color:#b9c9db;max-width:560px;margin:0 0 26px}
+  .hero-cta{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .hero-note{font-size:12.5px;color:var(--muted)}
+  .mockup{position:relative;background:linear-gradient(160deg,rgba(63,123,255,.16),rgba(34,201,230,.08));border:1px solid var(--line);
+    border-radius:26px;padding:18px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+  .mock-head{display:flex;align-items:center;gap:10px;padding:4px 4px 14px;color:var(--muted);font-size:12.5px}
+  .dots{display:flex;gap:6px}.dots i{width:9px;height:9px;border-radius:50%;background:#29405c;display:block}
+  .mock-chat{background:rgba(7,13,22,.68);border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:82%;padding:10px 13px;border-radius:14px;font-size:13.5px;background:var(--panel2);border:1px solid var(--line)}
+  .msg.me{align-self:flex-end;background:linear-gradient(135deg,#2f63d9,#199bb8);border:0}
+  .msg small{display:block;font-size:10.5px;opacity:.62;margin-top:3px}
+  .gift-line{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+  .gift{background:rgba(233,200,107,.1);border:1px solid rgba(233,200,107,.3);color:#f0d68f;font-size:11.5px;padding:4px 9px;border-radius:999px}
+  section{padding:64px 0}
+  .sec-head{text-align:center;max-width:650px;margin:0 auto 36px}
+  .sec-head h2{font-size:clamp(26px,3.2vw,38px);margin:0 0 10px;letter-spacing:-.6px}
+  .sec-head p{margin:0;color:var(--muted);font-size:15px}
+  .features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .feature{background:linear-gradient(180deg,rgba(19,33,53,.8),rgba(14,24,38,.8));border:1px solid var(--line);border-radius:18px;padding:20px}
+  .feature .ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:rgba(63,123,255,.14);border:1px solid rgba(63,123,255,.25);margin-bottom:12px}
+  .feature h3{margin:0 0 6px;font-size:16px}
+  .feature p{margin:0;color:var(--muted);font-size:13.5px}
+  .showcase{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .show-card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:24px}
+  .show-card h3{margin:0 0 10px;font-size:20px}
+  .show-card p{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .show-card ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;font-size:13.5px;color:#c8d7e7}
+  .show-card li::before{content:"✓";color:var(--b);font-weight:800;margin-right:8px}
+  .step{display:flex;gap:12px;margin-bottom:14px}
+  .step b{flex:0 0 30px;height:30px;border-radius:9px;background:rgba(34,201,230,.14);display:grid;place-items:center;font-size:13px;color:#9fe9f7}
+  .downloads{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .dl-card{position:relative;overflow:hidden;background:linear-gradient(150deg,rgba(63,123,255,.18),rgba(14,24,38,.9));border:1px solid var(--line);
+    border-radius:22px;padding:26px;display:flex;flex-direction:column;gap:10px}
+  .dl-card:after{content:"";position:absolute;right:-50px;top:-50px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,rgba(34,201,230,.25),transparent 70%)}
+  .dl-card h3{margin:0;font-size:21px}
+  .dl-card p{margin:0;color:var(--muted);font-size:13.5px}
+  .dl-meta{font-size:12px;color:var(--muted)}
+  .beta-wrap{display:grid;grid-template-columns:.95fr 1.05fr;gap:22px;align-items:start}
+  .beta-info h3{margin:0 0 10px;font-size:22px}
+  .beta-info p{color:var(--muted);font-size:14px;margin:0 0 14px}
+  form{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;display:flex;flex-direction:column;gap:12px}
+  label{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
+  input,textarea,select{width:100%;padding:12px 13px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--text);font:inherit;font-size:14px;outline:none}
+  input:focus,textarea:focus{border-color:var(--b);box-shadow:0 0 0 3px rgba(34,201,230,.12)}
+  textarea{min-height:96px;resize:vertical}
+  .form-msg{font-size:13px;min-height:18px}
+  .form-msg.ok{color:#8fe3a5}.form-msg.err{color:#ff9d9d}
+  .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+  .faq{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  summary{cursor:pointer;font-weight:600;font-size:14px}
+  details p{margin:10px 0 0;color:var(--muted);font-size:13.5px}
+  footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+  .footer-brand{display:flex;align-items:center;gap:8px;color:#dbe7f4;font-weight:700}
+  .footer-brand svg{width:26px;height:26px;border-radius:8px}
+  @media (max-width:860px){
+    .hero{grid-template-columns:1fr;padding-top:44px;gap:28px}
+    .features{grid-template-columns:1fr 1fr}
+    .showcase,.downloads,.beta-wrap,.faq{grid-template-columns:1fr}
+    .nav-links{display:none}
+    .nav{justify-content:space-between}
+  }
+  @media (max-width:560px){.features{grid-template-columns:1fr}section{padding:46px 0}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="#top">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="wg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f7bff"/><stop offset="1" stop-color="#22c9e6"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#wg)"/><path d="M8 33c6-10 12-10 18 0s12 10 18 0 10-10 16 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg>
+      Волна
+    </a>
+    <nav class="nav-links">
+      <a href="#features">Возможности</a>
+      <a href="#showcase">Подарки и рынок</a>
+      <a href="#download">Скачать</a>
+      <a href="#beta">Бета-тест</a>
+    </nav>
+    <a class="btn primary small" href="#download">Скачать</a>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+    <div>
+      <div class="pill">● Открытая бета · Android и Windows</div>
+      <h1>Мессенджер <span>«Волна»</span> для своих людей</h1>
+      <p class="lead">Приватные чаты, группы и каналы по ссылке <b>volna://имя</b>, голосовые, кружки, стикеры, самоудаляющиеся сообщения, уникальные подарки, рынок и VIP-функции — в одном лёгком приложении.</p>
+      <div class="hero-cta">
+        <a class="btn primary" href="downloads/Volna.apk" download>⬇ Скачать для Android</a>
+        <a class="btn ghost" href="downloads/Volna-PC.zip" download>⬇ Скачать для Windows</a>
+      </div>
+      <div class="hero-note">Скачивание напрямую с сайта · без регистрации в магазинах · бесплатно</div>
+    </div>
+    <div class="mockup" aria-hidden="true">
+      <div class="mock-head"><span class="dots"><i></i><i></i><i></i></span> Волна · volna://hunterxxx</div>
+      <div class="mock-chat">
+        <div class="msg">Привет! Заходи в мою приватную группу <b>volna://volna</b> — она не видна в поиске, только по ссылке и заявке.</div>
+        <div class="msg me">Уже подал заявку. А подарки тут правда уникальные?<small>12:04 ✓✓</small></div>
+        <div class="msg">Да! У каждого свой номер: 🌹 Роза №12, 💎 Алмаз №3. Можно улучшить подарок или обменять обратно в монеты.</div>
+        <div class="msg me"><div class="gift-line"><span class="gift">💎 Алмаз №3</span><span class="gift">🔥 Феникс №1</span><span class="gift">🖼 Рамка «Океан»</span></div><small>12:05 ✓✓</small></div>
+      </div>
+    </div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Всё, что нужно для общения</h2>
+        <p>Волна создана для друзей, команд и сообществ: быстро, красиво и по-настоящему приватно.</p>
+      </div>
+      <div class="features">
+        <div class="feature"><div class="ic">💬</div><h3>Личные и групповые чаты</h3><p>Текст, фото, видео, файлы, голосовые, кружки, опросы и ответы на сообщения.</p></div>
+        <div class="feature"><div class="ic">🔒</div><h3>Приватность по умолчанию</h3><p>Все группы и каналы личные: их не видно в каталогах. Доступ — по @юзернейму или ссылке volna://имя.</p></div>
+        <div class="feature"><div class="ic">📝</div><h3>Заявки на вступление</h3><p>Хочешь в закрытую группу или канал — подай заявку, а владелец или админ её одобрит.</p></div>
+        <div class="feature"><div class="ic">🎁</div><h3>Уникальные подарки</h3><p>Коллекция от Розы до Галактики: у каждого подарка свой серийный номер и редкость.</p></div>
+        <div class="feature"><div class="ic">⬆️</div><h3>Улучшение подарков</h3><p>Доплатите разницу и превратите подарок в более ценный — как в коллекционных наборах.</p></div>
+        <div class="feature"><div class="ic">💰</div><h3>Обмен в монеты</h3><p>Любой подарок можно обменять обратно в монеты по цене каталога — прямо из инвентаря.</p></div>
+        <div class="feature"><div class="ic">🏪</div><h3>Рынок с ценой продавца</h3><p>Выставляйте подарки и рамки по своей цене, меняйте цену, ищите по названию и фильтруйте по редкости.</p></div>
+        <div class="feature"><div class="ic">🖼</div><h3>Рамки и VIP</h3><p>Рамки нельзя купить — их получают за улучшение подарков или на рынке. VIP открывает фоны профиля и бонусы.</p></div>
+        <div class="feature"><div class="ic">✨</div><h3>Профиль и стиль</h3><p>Аватар фото или видео, статус, музыка, свой цвет профиля, тёмная и светлая темы, обои чатов.</p></div>
+        <div class="feature"><div class="ic">⏱</div><h3>Самоудаляющиеся сообщения</h3><p>Включайте автоудаление в чате: через 24 часа или 7 дней сообщения исчезают сами.</p></div>
+        <div class="feature"><div class="ic">🧩</div><h3>Свои стикеры</h3><p>Создавайте личные наборы стикеров и отправляйте их в один клик.</p></div>
+        <div class="feature"><div class="ic">🔐</div><h3>Безопасность</h3><p>Вход по коду с почты (2FA), режим призрака, жалобы на спам и модерация.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="showcase" style="padding-top:10px">
+    <div class="wrap showcase">
+      <div class="show-card">
+        <h3>Коллекция и рынок</h3>
+        <p>Подарки — это не просто картинки. Каждый экземпляр уникален по номеру, а коллекцию можно развивать.</p>
+        <ul>
+          <li>8 ступеней: Роза, Сердце, Звезда, Корона, Ракета, Алмаз, Феникс, Галактика</li>
+          <li>Обмен подарка в монеты по цене каталога — не через магазин</li>
+          <li>Улучшение с доплатой разницы и новым серийным номером</li>
+          <li>Продажа на рынке по вашей цене и изменение цены лота</li>
+          <li>Бонусные рамки за улучшение: Корона → Неон, Ракета → Океан, Алмаз → Золотая, Феникс → Огонь</li>
+        </ul>
+      </div>
+      <div class="show-card">
+        <h3>Как попасть в закрытые чаты</h3>
+        <p>Мы убрали публичные каталоги: люди и сообщества не видны всем подряд.</p>
+        <div class="step"><b>1</b><div>Введите <b>@логин</b> друга, чтобы открыть профиль и начать личный чат.</div></div>
+        <div class="step"><b>2</b><div>Введите <b>volna://имя</b> группы или канала — откроется карточка сообщества.</div></div>
+        <div class="step"><b>3</b><div>Нажмите <b>«Подать заявку»</b> — владелец или админ подтвердит вступление.</div></div>
+        <div class="step"><b>4</b><div>Адрес чата можно менять и копировать в настройках чата.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="download">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Скачать Волну</h2>
+        <p>Выберите устройство — файл скачается сразу, без перехода на сторонние сайты и репозитории.</p>
+      </div>
+      <div class="downloads">
+        <div class="dl-card">
+          <h3>📱 Android</h3>
+          <p>APK-файл для установки на телефон. Разрешите установку из неизвестных источников при первом запуске.</p>
+          <div class="dl-meta">Версия 1.0 · ~3.9 МБ · Android 8+</div>
+          <a class="btn primary" href="downloads/Volna.apk" download style="align-self:flex-start;margin-top:6px">⬇ Скачать APK</a>
+        </div>
+        <div class="dl-card">
+          <h3>💻 Windows</h3>
+          <p>Портативный клиент для компьютера в архиве. Распакуйте и запустите Volna.exe.</p>
+          <div class="dl-meta">Версия 1.0 · ~0.45 МБ · Windows 10/11</div>
+          <a class="btn primary" href="downloads/Volna-PC.zip" download style="align-self:flex-start;margin-top:6px">⬇ Скачать для ПК</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="beta">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Заявка на бету</h2>
+        <p>Оставьте контакт — мы отправим приглашение и подскажем, как получить доступ к новым функциям первыми.</p>
+      </div>
+      <div class="beta-wrap">
+        <div class="beta-info">
+          <h3>Что даёт бета-участие</h3>
+          <p>Ранний доступ к новым возможностям, бейдж «Бета» в профиле и возможность влиять на развитие Волны.</p>
+          <p>Заявки из приложения и с сайта попадают в одну админ-панель. Если вы уже пользуетесь мессенджером — укажите тот же @логин.</p>
+          <p style="color:#cfe9ff">Ответ обычно приходит в течение 1–2 дней.</p>
+        </div>
+        <form id="beta-form" novalidate>
+          <label>Контакт для связи
+            <input id="beta-contact" maxlength="120" required placeholder="@telegram, почта или телефон">
+          </label>
+          <label>Что хотите тестировать и на каком устройстве
+            <textarea id="beta-about" maxlength="500" required placeholder="Например: Android 13, интересны группы по заявке и рынок подарков"></textarea>
+          </label>
+          <div class="hp"><label>Не заполняйте<input id="beta-hp" tabindex="-1" autocomplete="off"></label></div>
+          <button class="btn primary" type="submit" id="beta-submit">Отправить заявку</button>
+          <div class="form-msg" id="beta-msg"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding-top:20px">
+    <div class="wrap">
+      <div class="sec-head">
+        <h2>Частые вопросы</h2>
+      </div>
+      <div class="faq">
+        <details><summary>Волна бесплатная?</summary><p>Да, мессенджер бесплатный. Монеты можно получать за ежедневный бонус, а VIP открывает дополнительные возможности оформления профиля.</p></details>
+        <details><summary>Почему я не вижу чужие группы и каналы?</summary><p>Все группы, каналы и чаты приватные. Открыть сообщество можно только по прямой ссылке volna://имя или по @юзернейму, а вступление проходит по заявке.</p></details>
+        <details><summary>Можно ли вернуть подарок в монеты?</summary><p>Да. В «Моих подарках» нажмите «В монеты» — подарок обменяется по цене каталога. На рынке продажа идёт по той цене, которую назначите вы.</p></details>
+        <details><summary>Как получить рамку?</summary><p>Купить рамку нельзя. Её можно получить бонусом за улучшение подарка до редкой ступени, купить у другого пользователя на рынке или улучшить уже имеющуюся рамку.</p></details>
+        <details><summary>Нужен ли аккаунт в других сервисах?</summary><p>Нет. Создайте профиль с логином, именем и паролем прямо в приложении.</p></details>
+        <details><summary>Что если забыл пароль?</summary><p>Если у вас включён вход по коду с почты (2FA), код придёт на привязанный email. Для восстановления доступа напишите администрации через форму бага в приложении.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+    <div class="footer-brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="wg2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3f7bff"/><stop offset="1" stop-color="#22c9e6"/></linearGradient></defs><rect width="64" height="64" rx="18" fill="url(#wg2)"/><path d="M8 33c6-10 12-10 18 0s12 10 18 0 10-10 16 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+      Волна · 2026
+    </div>
+    <div>Мессенджер для своих · Android · Windows · Web</div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var SUPA_URL = 'https://gukddyjsyumxwqgkgnuo.supabase.co';
+  var SUPA_KEY = 'sb_publishable_VoT3vuGslUh9cJopgiI_Ww_TNHi95-Y';
+  var form = document.getElementById('beta-form');
+  var msg = document.getElementById('beta-msg');
+  var btn = document.getElementById('beta-submit');
+  if(!form) return;
+  form.addEventListener('submit', async function(e){
+    e.preventDefault();
+    msg.className = 'form-msg';
+    msg.textContent = '';
+    var contact = (document.getElementById('beta-contact').value || '').trim();
+    var about = (document.getElementById('beta-about').value || '').trim();
+    var hp = (document.getElementById('beta-hp').value || '').trim();
+    if(hp){ msg.className='form-msg err'; msg.textContent='Не удалось отправить заявку'; return; }
+    if(!contact){ msg.className='form-msg err'; msg.textContent='Укажите контакт для связи'; return; }
+    if(!about){ msg.className='form-msg err'; msg.textContent='Расскажите, что хотите тестировать'; return; }
+    btn.disabled = true;
+    var old = btn.textContent;
+    btn.textContent = 'Отправляем…';
+    try{
+      var res = await fetch(SUPA_URL + '/rest/v1/beta_requests', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SUPA_KEY,
+          'Authorization': 'Bearer ' + SUPA_KEY,
+          'Prefer': 'return=minimal'
+        },
+        body: JSON.stringify({ user_id: null, contact: contact.slice(0,120), about: about.slice(0,500), status: 'new' })
+      });
+      if(!res.ok){
+        var detail = '';
+        try { detail = await res.text(); } catch(_e){}
+        throw new Error(detail || ('Ошибка ' + res.status));
+      }
+      form.reset();
+      msg.className = 'form-msg ok';
+      msg.textContent = 'Заявка отправлена! Мы свяжемся с вами и откроем бета-доступ.';
+    }catch(err){
+      msg.className = 'form-msg err';
+      msg.textContent = 'Не удалось отправить заявку. Попробуйте ещё раз чуть позже.';
+    }finally{
+      btn.disabled = false;
+      btn.textContent = old;
+    }
+  });
+})();
+</script>
+</body>
+</html>

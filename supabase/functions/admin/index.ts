@@ -57,6 +57,8 @@ Deno.serve(async (req) => {
     order_id?: number; paid_amount?: number | null; message_id?: number;
     revoke?: boolean; report_id?: number; status?: string;
     amount?: number; request_id?: number; approve?: boolean; gift_code?: string;
+    frame_code?: string; title?: string; username?: string; is_private?: boolean; is_official?: boolean;
+    listing_id?: number; on?: boolean;
   } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
 
@@ -269,6 +271,7 @@ Deno.serve(async (req) => {
         about: r.about || '',
         status: r.status,
         beta: !!p.beta,
+        site: !r.user_id,
         created_at: r.created_at ? Date.parse(String(r.created_at)) : null
       };
     }) });
@@ -417,8 +420,23 @@ Deno.serve(async (req) => {
     return json({ ok: true, badges: joined });
   }
 
+  if (action === 'frame') {
+    const uid = String(body.user_id || '');
+    const code = String(body.frame_code || '').trim();
+    if (!uid || !code) return json({ error: 'Укажите пользователя и рамку' }, 400);
+    const fn = body.on === false ? 'admin_revoke_frame' : 'admin_grant_frame';
+    const r = await rest('rpc/' + fn, {
+      method: 'POST',
+      body: JSON.stringify({ p_uid: uid, p_code: code })
+    });
+    if (r && (r as Record<string, unknown>).message) {
+      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    }
+    return json({ ok: true });
+  }
+
   if (action === 'chats') {
-    const chats = await rest('chats?select=id,type,title,created_at&order=created_at.desc');
+    const chats = await rest('chats?select=id,type,title,created_at,username,is_private,is_official,created_by&order=created_at.desc');
     const members = await rest('chat_members?select=chat_id,user_id');
     const profs = await rest('profiles?select=id,display_name');
     const nameById = new Map<string, string>();
@@ -445,10 +463,142 @@ Deno.serve(async (req) => {
         type: c.type || 'dm',
         title: c.title || names.slice(0, 3).join(', ') || 'Чат',
         members: names.length,
-        msgs: msgCount.get(String(c.id)) || 0
+        msgs: msgCount.get(String(c.id)) || 0,
+        username: c.username || '',
+        is_private: c.is_private !== false,
+        is_official: !!c.is_official
       };
     });
     return json({ chats: list });
+  }
+
+  if (action === 'chat-update') {
+    const cid = String(body.chat_id || '');
+    if (!cid) return json({ error: 'Не указан чат' }, 400);
+    const patch: Record<string, unknown> = {};
+    if (body.title !== undefined) {
+      const t = String(body.title || '').trim();
+      if (!t) return json({ error: 'Название не может быть пустым' }, 400);
+      patch.title = t.slice(0, 60);
+    }
+    if (body.username !== undefined) {
+      let u = String(body.username || '').trim().toLowerCase();
+      if (u.startsWith('volna://')) u = u.slice(8);
+      if (u.startsWith('@')) u = u.slice(1);
+      u = u.replace(/[^a-z0-9_]/g, '');
+      if (!/^[a-z0-9_]{3,24}$/.test(u)) return json({ error: 'Адрес: 3–24 символа, латиница, цифры и _' }, 400);
+      const other = await rest('chats?username=ilike.' + encodeURIComponent(u) + '&id=neq.' + cid + '&select=id');
+      if (Array.isArray(other) && other.length) return json({ error: 'Такой адрес уже занят' }, 400);
+      patch.username = u;
+    }
+    if (body.is_private !== undefined) patch.is_private = !!body.is_private;
+    if (body.is_official !== undefined) patch.is_official = !!body.is_official;
+    if (!Object.keys(patch).length) return json({ error: 'Нечего менять' }, 400);
+    const upd = await rest('chats?id=eq.' + cid, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(patch)
+    });
+    if (upd && typeof upd === 'object' && !Array.isArray(upd) && (upd as Record<string, unknown>).message) {
+      return json({ error: String((upd as Record<string, unknown>).message) }, 400);
+    }
+    return json({ ok: true });
+  }
+
+  if (action === 'chat-delete') {
+    const cid = String(body.chat_id || '');
+    if (!cid) return json({ error: 'Не указан чат' }, 400);
+    await rest('chats?id=eq.' + cid, { method: 'DELETE' });
+    return json({ ok: true });
+  }
+
+  if (action === 'market') {
+    const rows = await rest('market_listings?status=eq.active&select=*&order=id.desc&limit=300');
+    const listRows = Array.isArray(rows) ? rows as Record<string, unknown>[] : [];
+    const profs = await rest('profiles?select=id,username,display_name');
+    const pById = new Map<string, Record<string, unknown>>();
+    (Array.isArray(profs) ? profs : []).forEach((p: Record<string, unknown>) => pById.set(String(p.id), p));
+    const gifts = await rest('gifts?select=id,code,price');
+    const gById = new Map<string, Record<string, unknown>>();
+    (Array.isArray(gifts) ? gifts : []).forEach((g: Record<string, unknown>) => gById.set(String(g.id), g));
+    const sendIds = listRows.filter(l => l.kind !== 'frame' && l.gift_send_id).map(l => Number(l.gift_send_id));
+    const sById = new Map<string, Record<string, unknown>>();
+    if (sendIds.length) {
+      const snd = await rest('gift_sends?id=in.(' + sendIds.join(',') + ')&select=id,gift_id,serial');
+      (Array.isArray(snd) ? snd : []).forEach((s: Record<string, unknown>) => sById.set(String(s.id), s));
+    }
+    return json({ listings: listRows.map((l: Record<string, unknown>) => {
+      const s = sById.get(String(l.gift_send_id || '')) || {};
+      const g = gById.get(String(s.gift_id || '')) || {};
+      const seller = pById.get(String(l.seller_id || '')) || {};
+      return {
+        id: Number(l.id),
+        kind: l.kind || 'gift',
+        code: l.kind === 'frame' ? String(l.frame_code || '') : String(g.code || 'gift'),
+        serial: s.serial || null,
+        price: Number(l.price || 0),
+        seller: seller.display_name || seller.username || '—',
+        seller_id: l.seller_id,
+        created_at: l.created_at ? Date.parse(String(l.created_at)) : null
+      };
+    }) });
+  }
+
+  if (action === 'market-cancel') {
+    const lid = Number(body.listing_id || 0);
+    if (!lid) return json({ error: 'Не указан лот' }, 400);
+    await rest('market_listings?id=eq.' + lid, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: 'cancelled' })
+    });
+    return json({ ok: true });
+  }
+
+  if (action === 'join-requests') {
+    const rows = await rest('chat_join_requests?status=eq.pending&select=*&order=id.desc&limit=300');
+    const listRows = Array.isArray(rows) ? rows as Record<string, unknown>[] : [];
+    const chats = await rest('chats?select=id,title,type,username');
+    const cById = new Map<string, Record<string, unknown>>();
+    (Array.isArray(chats) ? chats : []).forEach((c: Record<string, unknown>) => cById.set(String(c.id), c));
+    const profs = await rest('profiles?select=id,username,display_name');
+    const pById = new Map<string, Record<string, unknown>>();
+    (Array.isArray(profs) ? profs : []).forEach((p: Record<string, unknown>) => pById.set(String(p.id), p));
+    return json({ requests: listRows.map((r: Record<string, unknown>) => {
+      const c = cById.get(String(r.chat_id || '')) || {};
+      const p = pById.get(String(r.user_id || '')) || {};
+      return {
+        id: Number(r.id),
+        chat_id: r.chat_id,
+        chat_title: c.title || 'Чат',
+        chat_type: c.type || '',
+        chat_username: c.username || '',
+        user_id: r.user_id,
+        username: p.username || '',
+        name: p.display_name || '',
+        created_at: r.created_at ? Date.parse(String(r.created_at)) : null
+      };
+    }) });
+  }
+
+  if (action === 'join-decide') {
+    const rid = Number(body.request_id || 0);
+    if (!rid) return json({ error: 'Не указана заявка' }, 400);
+    const rows = await rest('chat_join_requests?id=eq.' + rid + '&select=*');
+    const row = Array.isArray(rows) && rows[0] ? rows[0] as Record<string, unknown> : null;
+    if (!row) return json({ error: 'Заявка не найдена' }, 404);
+    const approve = !!body.approve;
+    await rest('chat_join_requests?id=eq.' + rid, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: approve ? 'approved' : 'rejected', decided_at: new Date().toISOString() })
+    });
+    if (approve) {
+      await rest('chat_members', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({ chat_id: row.chat_id, user_id: row.user_id, role: 'member' })
+      });
+    }
+    return json({ ok: true });
   }
 
   if (action === 'messages') {

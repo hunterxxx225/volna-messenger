@@ -112,7 +112,17 @@
     E_NOT_OWNER_PACK: 'Это не ваш пак',
     E_NO_URL: 'Нет ссылки на стикер',
     E_PACK_FULL: 'В паке уже 40 стикеров',
-    E_ALREADY: 'Заявка уже отправлена'
+    E_ALREADY: 'Заявка уже отправлена',
+    E_NOT_UPGRADE: 'Улучшить можно только на более дорогой подарок или рамку',
+    E_FRAME_NS: 'Рамки нельзя купить: их получают за улучшение подарков или покупают на рынке',
+    E_REQUEST_ONLY: 'Чат приватный — подайте заявку на вступление',
+    E_NOT_CHAT: 'Это не группа и не канал',
+    E_CHAT_TAKEN: 'Этот адрес уже занят',
+    E_CHATNAME: 'Адрес: 3–24 символа, латиница, цифры и _',
+    E_NOT_OWNED: 'У вас нет этого предмета',
+    E_VIP_COVER: 'Такой фон профиля доступен только VIP',
+    E_BAD_COVER: 'Неизвестный фон профиля',
+    E_CHAT_REQ: 'Заявка уже отправлена'
   };
 
   function ruErr(msg) {
@@ -210,6 +220,8 @@
       premium: !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now()),
       premium_until: p.premium_until || null,
       frame: p.frame || '',
+      cover: p.cover || 'brand',
+      accent: p.accent || '#3f7bff',
       beta: !!p.beta
     };
   }
@@ -376,6 +388,24 @@
     var res = await sb.rpc('api_chats');
     if (res.error) fail(res.error.message);
     var chats = (res.data || []).map(rowChat);
+    var ids = chats.filter(function (c) { return c.type !== 'dm'; }).map(function (c) { return c.id; });
+    if (ids.length) {
+      try {
+        var ur = await sb.from('chats').select('id,username,is_private,is_official').in('id', ids);
+        if (!ur.error && ur.data) {
+          var byId = {};
+          ur.data.forEach(function (x) { byId[x.id] = x; });
+          chats.forEach(function (c) {
+            var x = byId[c.id];
+            if (x) {
+              c.username = x.username || '';
+              c.is_private = x.is_private !== false;
+              c.is_official = !!x.is_official || !!c.is_official;
+            }
+          });
+        }
+      } catch (e) {}
+    }
     return decorateDm(chats);
   }
 
@@ -498,8 +528,11 @@
     chat = Object.assign({}, chat);
     chat.pinned = null;
     try {
-      var pr = await sb.from('chats').select('pinned_id,ttl_hours').eq('id', cid).maybeSingle();
+      var pr = await sb.from('chats').select('pinned_id,ttl_hours,username,is_private,is_official').eq('id', cid).maybeSingle();
       chat.ttl_hours = pr.data && pr.data.ttl_hours ? Number(pr.data.ttl_hours) : 0;
+      chat.username = (pr.data && pr.data.username) || chat.username || '';
+      chat.is_private = pr.data ? pr.data.is_private !== false : chat.is_private;
+      chat.is_official = !!(pr.data && pr.data.is_official) || !!chat.is_official;
       var pid = pr.data && pr.data.pinned_id;
       if (pid) {
         var pm = await sb.from('messages').select(MSG).eq('id', pid).maybeSingle();
@@ -709,9 +742,10 @@
   }
 
   async function apiUsers(q) {
-    var s = (q.get('q') || '').trim().toLowerCase().replace(/[%,()*]/g, '');
-    var query = sb.from('profiles').select('*').limit(30);
-    if (s) query = query.or('username.ilike.*' + s + '*,display_name.ilike.*' + s + '*');
+    var s = (q.get('q') || '').trim().toLowerCase().replace(/^@+/, '').replace(/[%,()*]/g, '');
+    if (s.length < 1) return { users: [] };
+    var query = sb.from('profiles').select('*').limit(30)
+      .or('username.ilike.*' + s + '*,display_name.ilike.*' + s + '*');
     var res = await query;
     if (res.error) fail(res.error.message);
     var me = await ensureMe();
@@ -738,27 +772,64 @@
   }
 
   async function apiGroup(body) {
-    var priv = !!body.private;
+    var username = String(body.username || '').trim() || null;
     if (body.type === 'channel') {
       var ch = await sb.rpc('create_channel', {
         ctitle: body.title || 'Канал',
         cabout: body.about || '',
-        cprivate: priv
+        cprivate: true,
+        cusername: username
       });
-      if (ch.error) fail(ch.error.message);
+      if (ch.error) fail(ruErr(ch.error.message));
       chatsCache = null;
-      return { chat_id: ch.data, private: priv };
+      return { chat_id: ch.data, private: true };
     }
     var members = (body.members || []).map(String).filter(function (m) { return UUID_RE.test(m); });
-    if (!members.length) fail('Выберите хотя бы одного участника');
     var res = await sb.rpc('create_group', {
       gtitle: body.title || 'Группа',
       members: members,
-      gprivate: priv
+      gprivate: true,
+      gusername: username
     });
-    if (res.error) fail(res.error.message);
+    if (res.error) fail(ruErr(res.error.message));
     chatsCache = null;
-    return { chat_id: res.data, private: priv };
+    return { chat_id: res.data, private: true };
+  }
+
+  async function apiResolve(q) {
+    var term = String(q.get('q') || '').trim();
+    if (!term) return { result: null };
+    var res = await sb.rpc('resolve_ref', { p_ref: term });
+    if (res.error) fail(res.error.message);
+    return { result: res.data || null };
+  }
+
+  async function apiChatRequest(body) {
+    var res = await sb.rpc('request_join', { p_chat: body.chat_id });
+    if (res.error) fail(ruErr(res.error.message));
+    return { status: res.data || 'pending' };
+  }
+
+  async function apiChatRequests(q) {
+    var cid = q.get('chat_id');
+    if (!cid) fail('Не указан чат');
+    var res = await sb.rpc('chat_join_requests_list', { cid: cid });
+    if (res.error) fail(ruErr(res.error.message));
+    return { requests: (res.data || []).map(function (r) {
+      return {
+        id: r.id, user_id: r.user_id, username: r.username, name: r.display_name,
+        color: r.color, avatar: r.avatar || '', ts: r.created_at ? Date.parse(r.created_at) : null
+      };
+    }) };
+  }
+
+  async function apiChatRequestDecide(body) {
+    var res = await sb.rpc('decide_join_request', {
+      p_request: Number(body.request_id) || 0,
+      p_approve: !!body.approve
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { ok: true };
   }
 
   async function ensureCanPost(chatId, me) {
@@ -879,10 +950,10 @@
   }
 
   async function apiJoin(body) {
-    var res = await sb.rpc('join_channel', { cid: body.chat_id });
-    if (res.error) fail(res.error.message);
+    var res = await sb.rpc('request_join', { p_chat: body.chat_id });
+    if (res.error) fail(ruErr(res.error.message));
     chatsCache = null;
-    return { chat_id: body.chat_id };
+    return { chat_id: body.chat_id, status: res.data || 'pending' };
   }
 
   async function apiUserStats(q) {
@@ -1008,6 +1079,13 @@
     if (body.ttl_hours !== undefined) {
       var ttl = await sb.rpc('set_chat_ttl', { p_chat: body.chat_id, p_hours: Number(body.ttl_hours) || 0 });
       if (ttl.error) fail(ruErr(ttl.error.message));
+    }
+    if (body.username !== undefined) {
+      var un = await sb.rpc('set_chat_username', {
+        cid: body.chat_id,
+        p_username: String(body.username || '')
+      });
+      if (un.error) fail(ruErr(un.error.message));
     }
     chatsCache = null;
     var chat = await chatJsonById(body.chat_id);
@@ -1655,6 +1733,14 @@ var counts = {}, seen = {}, cmts = {};
     var wantTwofa = !!body.twofa;
     if (wantTwofa && !email) fail('Для кода на почту нужен email');
 
+    var COVERS = ['brand', 'aurora', 'sunset', 'night', 'forest'];
+    var cover = body.cover === undefined ? (me.cover || 'brand') : String(body.cover || 'brand');
+    if (COVERS.indexOf(cover) < 0) fail(ruErr('E_BAD_COVER'));
+    var accent = String(body.accent || me.accent || '#3f7bff').trim();
+    if (!/^#[0-9a-fA-F]{6}$/.test(accent)) accent = '#3f7bff';
+    var vipNow = !!me.premium && (!me.premium_until || Date.parse(me.premium_until) > Date.now());
+    if (cover !== 'brand' && !vipNow) fail(ruErr('E_VIP_COVER'));
+
     var upd = await sb.from('profiles')
       .update({
         display_name: name,
@@ -1663,7 +1749,9 @@ var counts = {}, seen = {}, cmts = {};
         avatar: avatar || null,
         avatar_url: body.remove_avatar ? null : undefined,
         email: email || null,
-        twofa: wantTwofa
+        twofa: wantTwofa,
+        cover: cover,
+        accent: accent
       })
       .eq('id', me.id)
       .select('*')
@@ -1767,7 +1855,7 @@ var counts = {}, seen = {}, cmts = {};
 
 
   async function apiShop(me) {
-    var g = await sb.from('gifts').select('id,code,price,vip_only').eq('active', true).order('price');
+    var g = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to').eq('active', true).order('price');
     var m = await sb.from('market_items').select('id,code,kind,price,vip_only').eq('active', true).order('price');
     var buys = await sb.from('purchases').select('item_id').eq('user_id', me.id);
     var recv = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
@@ -1803,7 +1891,11 @@ var counts = {}, seen = {}, cmts = {};
       daily_available: !last || (Date.now() - last) > 20 * 3600000,
       daily_amount: vip ? 100 : 50,
       gifts: (g.data || []).map(function (x) {
-        return { id: x.id, code: x.code, price: x.price, vip_only: !!x.vip_only };
+        return {
+          id: x.id, code: x.code, price: x.price, vip_only: !!x.vip_only,
+          tier: Number(x.tier || 0), description: x.description || '',
+          emoji: x.emoji || '', upgrade_to: x.upgrade_to || null
+        };
       }),
       market: (m.data || []).map(function (x) {
         return {
@@ -1835,9 +1927,9 @@ var counts = {}, seen = {}, cmts = {};
     return { coins: Number(res.data) };
   }
 
-  async function apiMarketBuy(me, body) {
+  async function apiShopBuy(me, body) {
     var res = await sb.rpc('buy_market_item', { p_item: Number(body.item_id) || 0 });
-    if (res.error) fail(res.error.message);
+    if (res.error) fail(ruErr(res.error.message));
     var prof = await sb.from('profiles').select('coins,frame').eq('id', me.id).maybeSingle();
     meCache = Object.assign({}, meCache, {
       coins: Number((prof.data && prof.data.coins) || 0),
@@ -1858,9 +1950,16 @@ var counts = {}, seen = {}, cmts = {};
   async function apiFrame(me, body) {
     if (body && body.remove) {
       var r0 = await sb.rpc('remove_frame');
-      if (r0.error) fail(r0.error.message);
+      if (r0.error) fail(ruErr(r0.error.message));
       meCache = Object.assign({}, meCache, { frame: '' });
       return { frame: '' };
+    }
+    if (body && body.frame !== undefined) {
+      var r1 = await sb.rpc('equip_frame', { p_code: String(body.frame || '') });
+      if (r1.error) fail(ruErr(r1.error.message));
+      var fr = r1.data || '';
+      meCache = Object.assign({}, meCache, { frame: fr });
+      return { frame: fr };
     }
     return { frame: (meCache && meCache.frame) || '' };
   }
@@ -1924,28 +2023,41 @@ var counts = {}, seen = {}, cmts = {};
     var p = prof.data || {};
     var vip = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
 
-    var gifts = await sb.from('gifts').select('id,code,price,vip_only').eq('active', true).order('price');
+    var gifts = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to').eq('active', true).order('price');
+    var catalog = (gifts.data || []).map(function (g) {
+      return {
+        id: g.id, code: g.code, price: g.price, vip_only: !!g.vip_only,
+        tier: Number(g.tier || 0), description: g.description || '',
+        emoji: g.emoji || '', upgrade_to: g.upgrade_to || null
+      };
+    });
+    var giftById = {};
+    catalog.forEach(function (g) { giftById[g.id] = g; });
     var codeById = {};
-    (gifts.data || []).forEach(function (g) { codeById[g.id] = g.code; });
+    catalog.forEach(function (g) { codeById[g.id] = g.code; });
 
     var lst = await sb.from('market_listings')
-      .select('id,seller_id,gift_send_id,price,created_at')
-      .eq('status', 'active').order('id', { ascending: false }).limit(100);
-    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
-      .eq('to_id', me.id).order('id', { ascending: false }).limit(100);
-    var myList = await sb.from('market_listings').select('id,gift_send_id,price,status')
+      .select('id,seller_id,gift_send_id,price,created_at,kind,frame_code,title')
+      .eq('status', 'active').order('id', { ascending: false }).limit(200);
+    var listingsRaw = lst.data || [];
+
+    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial')
+      .eq('to_id', me.id).order('id', { ascending: false }).limit(200);
+    var myList = await sb.from('market_listings').select('id,gift_send_id,price,status,kind,frame_code,title')
       .eq('seller_id', me.id).eq('status', 'active');
 
-    // коды подарков для лотов
-    var sendIds = (lst.data || []).map(function (l) { return l.gift_send_id; });
+    var sendIds = listingsRaw.filter(function (l) { return l.kind !== 'frame' && l.gift_send_id; })
+      .map(function (l) { return l.gift_send_id; });
     var sendMap = {};
     if (sendIds.length) {
-      var snd = await sb.from('gift_sends').select('id,gift_id').in('id', sendIds);
-      (snd.data || []).forEach(function (x) { sendMap[x.id] = codeById[x.gift_id] || 'gift'; });
+      var snd = await sb.from('gift_sends').select('id,gift_id,serial').in('id', sendIds);
+      (snd.data || []).forEach(function (x) {
+        sendMap[x.id] = { gift_id: x.gift_id, code: codeById[x.gift_id] || 'gift', serial: x.serial || null };
+      });
     }
 
     var userIds = [];
-    (lst.data || []).forEach(function (l) { if (userIds.indexOf(l.seller_id) < 0) userIds.push(l.seller_id); });
+    listingsRaw.forEach(function (l) { if (userIds.indexOf(l.seller_id) < 0) userIds.push(l.seller_id); });
     (mine.data || []).forEach(function (x) { if (x.from_id && userIds.indexOf(x.from_id) < 0) userIds.push(x.from_id); });
     var names = {};
     if (userIds.length) {
@@ -1954,40 +2066,117 @@ var counts = {}, seen = {}, cmts = {};
     }
 
     var listBySend = {};
-    (myList.data || []).forEach(function (l) { listBySend[l.gift_send_id] = l; });
+    var listByFrame = {};
+    (myList.data || []).forEach(function (l) {
+      if (l.gift_send_id) listBySend[l.gift_send_id] = l;
+      if (l.kind === 'frame' && l.frame_code) listByFrame[l.frame_code] = l;
+    });
+
+    var items = await sb.from('market_items').select('id,code,kind,price,vip_only').eq('active', true).order('price');
+    var buys = await sb.from('purchases').select('item_id').eq('user_id', me.id);
+    var owned = {};
+    (buys.data || []).forEach(function (b) { owned[b.item_id] = true; });
+    var frames = (items.data || []).filter(function (it) { return it.kind === 'frame'; }).map(function (it) {
+      var ll = listByFrame[it.code];
+      return {
+        id: it.id, code: it.code, price: it.price, vip_only: !!it.vip_only,
+        owned: !!owned[it.id], equipped: p.frame === it.code,
+        listed: !!ll, listing_id: ll ? ll.id : null, listing_price: ll ? ll.price : null
+      };
+    });
+    var framesByCode = {};
+    frames.forEach(function (f) { framesByCode[f.code] = f; });
 
     return {
       coins: Number(p.coins || 0),
       frame: p.frame || '',
       vip: vip,
-      catalog: (gifts.data || []).map(function (g) {
-        return { id: g.id, code: g.code, price: g.price, vip_only: !!g.vip_only };
-      }),
-      listings: (lst.data || []).map(function (l) {
+      catalog: catalog,
+      listings: listingsRaw.map(function (l) {
+        if (l.kind === 'frame') {
+          var fm = framesByCode[l.frame_code] || {};
+          return {
+            id: l.id, kind: 'frame', code: l.frame_code || 'frame', price: l.price,
+            seller: names[l.seller_id] || 'Продавец', seller_id: l.seller_id,
+            mine: l.seller_id === me.id, ts: Date.parse(l.created_at),
+            tier: 0, vip_only: !!fm.vip_only, gift_id: null, serial: null
+          };
+        }
+        var s = sendMap[l.gift_send_id] || {};
+        var g = giftById[s.gift_id] || {};
         return {
-          id: l.id,
-          price: l.price,
-          code: sendMap[l.gift_send_id] || 'gift',
-          seller: names[l.seller_id] || 'Продавец',
-          seller_id: l.seller_id,
-          mine: l.seller_id === me.id,
-          ts: Date.parse(l.created_at)
+          id: l.id, kind: 'gift', code: s.code || 'gift', gift_id: s.gift_id || null,
+          serial: s.serial || null, price: l.price,
+          seller: names[l.seller_id] || 'Продавец', seller_id: l.seller_id,
+          mine: l.seller_id === me.id, ts: Date.parse(l.created_at),
+          tier: Number(g.tier || 0), vip_only: !!g.vip_only
         };
       }),
       inventory: (mine.data || []).map(function (x) {
         var ll = listBySend[x.id];
+        var g = giftById[x.gift_id] || {};
         return {
-          id: x.id,
-          code: codeById[x.gift_id] || 'gift',
+          id: x.id, gift_id: x.gift_id, code: g.code || 'gift',
+          serial: x.serial || null, tier: Number(g.tier || 0),
+          base_price: Number(g.price || 0), exchange_price: Number(g.price || 0),
           from: x.from_id ? (names[x.from_id] || '') : '',
           note: x.note || '',
           listed: !!ll,
           listing_id: ll ? ll.id : null,
-          price: ll ? ll.price : null,
+          listing_price: ll ? ll.price : null,
           ts: Date.parse(x.created_at)
         };
-      })
+      }),
+      frames: frames
     };
+  }
+
+  async function apiGiftExchange(me, body) {
+    var res = await sb.rpc('exchange_gift', { p_gift_send: Number(body.gift_send_id) || 0 });
+    if (res.error) fail(ruErr(res.error.message));
+    var coins = Number(res.data);
+    meCache = Object.assign({}, meCache, { coins: coins });
+    return { coins: coins };
+  }
+
+  async function apiGiftUpgrade(me, body) {
+    var res = await sb.rpc('upgrade_gift', {
+      p_gift_send: Number(body.gift_send_id) || 0,
+      p_to: Number(body.to_gift_id) || 0
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    var out = res.data || {};
+    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
+    return out;
+  }
+
+  async function apiFrameUpgrade(me, body) {
+    var res = await sb.rpc('upgrade_frame', {
+      p_from: String(body.from_code || ''),
+      p_to: String(body.to_code || '')
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    var out = res.data || {};
+    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0), frame: out.frame || '' });
+    return out;
+  }
+
+  async function apiMarketFrameList(me, body) {
+    var res = await sb.rpc('list_frame', {
+      p_frame: String(body.frame_code || ''),
+      p_price: Number(body.price) || 0
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { listing_id: Number(res.data) };
+  }
+
+  async function apiMarketPrice(me, body) {
+    var res = await sb.rpc('update_listing', {
+      p_listing: Number(body.listing_id) || 0,
+      p_price: Number(body.price) || 0
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    return { ok: true };
   }
 
   async function apiMarketList(me, body) {
@@ -2008,9 +2197,16 @@ var counts = {}, seen = {}, cmts = {};
   async function apiMarketBuy(me, body) {
     var res = await sb.rpc('buy_listing', { p_listing: Number(body.listing_id) || 0 });
     if (res.error) fail(ruErr(res.error.message));
-    var prof = await sb.from('profiles').select('coins').eq('id', me.id).maybeSingle();
-    meCache = Object.assign({}, meCache, { coins: Number((prof.data && prof.data.coins) || 0) });
-    return { code: res.data, coins: Number((prof.data && prof.data.coins) || 0) };
+    var prof = await sb.from('profiles').select('coins,frame').eq('id', me.id).maybeSingle();
+    meCache = Object.assign({}, meCache, {
+      coins: Number((prof.data && prof.data.coins) || 0),
+      frame: (prof.data && prof.data.frame) || (meCache && meCache.frame) || ''
+    });
+    return {
+      code: res.data,
+      coins: Number((prof.data && prof.data.coins) || 0),
+      frame: (prof.data && prof.data.frame) || ''
+    };
   }
 
   async function apiGiftBuy(me, body) {
@@ -2032,7 +2228,7 @@ var counts = {}, seen = {}, cmts = {};
   async function apiUserGifts(q) {
     var uid = q.get('user_id');
     if (!uid) fail('Не указан пользователь');
-    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
+    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial')
       .eq('to_id', uid).order('id', { ascending: false }).limit(60);
     if (rows.error) fail(rows.error.message);
     var gifts = await sb.from('gifts').select('id,code');
@@ -2049,6 +2245,7 @@ var counts = {}, seen = {}, cmts = {};
       return {
         id: r.id,
         code: codeById[r.gift_id] || 'gift',
+        serial: r.serial || null,
         from: names[r.from_id] || '',
         note: r.note || '',
         ts: Date.parse(r.created_at)
@@ -2351,6 +2548,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/channels') return apiChannels(q);
     if (p === '/api/channel/preview') return apiChannelPreview(q);
     if (p === '/api/search') return apiSearch(q);
+    if (p === '/api/resolve') return apiResolve(q);
     if (p === '/api/media/search') return apiMediaSearch(q);
     if (p === '/api/chat/members') return apiChatMembers(q, me);
     if (p === '/api/chat/stats') return apiChatStats(q, me);
@@ -2365,6 +2563,9 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/profile/music' && method === 'POST') return apiProfileMusic(rawBody, me);
     if (p === '/api/profile/music/remove' && method === 'POST') return apiProfileMusicRemove(me);
     if (p === '/api/chat/update' && method === 'POST') return apiChatUpdate(json || {});
+    if (p === '/api/chat/requests') return apiChatRequests(q);
+    if (p === '/api/chat/request' && method === 'POST') return apiChatRequest(json || {});
+    if (p === '/api/chat/request-decide' && method === 'POST') return apiChatRequestDecide(json || {});
     if (p === '/api/chat/avatar' && method === 'POST') return apiChatAvatar(q, rawBody, me);
     if (p === '/api/chats/join' && method === 'POST') return apiJoin(json || {});
     if (p === '/api/user') return apiUser(q);
@@ -2377,13 +2578,18 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/poll/state') return apiPollState(q);
     if (p === '/api/market') return apiMarket(me);
     if (p === '/api/market/list' && method === 'POST') return apiMarketList(me, json || {});
+    if (p === '/api/market/frame' && method === 'POST') return apiMarketFrameList(me, json || {});
+    if (p === '/api/market/price' && method === 'POST') return apiMarketPrice(me, json || {});
     if (p === '/api/market/cancel' && method === 'POST') return apiMarketCancel(me, json || {});
     if (p === '/api/market/buy' && method === 'POST') return apiMarketBuy(me, json || {});
     if (p === '/api/gift/buy' && method === 'POST') return apiGiftBuy(me, json || {});
+    if (p === '/api/gift/exchange' && method === 'POST') return apiGiftExchange(me, json || {});
+    if (p === '/api/gift/upgrade' && method === 'POST') return apiGiftUpgrade(me, json || {});
+    if (p === '/api/frame/upgrade' && method === 'POST') return apiFrameUpgrade(me, json || {});
     if (p === '/api/gift/transfer' && method === 'POST') return apiGiftTransfer(me, json || {});
     if (p === '/api/shop') return apiShop(me);
     if (p === '/api/gift' && method === 'POST') return apiGift(me, json || {});
-    if (p === '/api/shop/buy' && method === 'POST') return apiMarketBuy(me, json || {});
+    if (p === '/api/shop/buy' && method === 'POST') return apiShopBuy(me, json || {});
     if (p === '/api/bonus' && method === 'POST') return apiBonus(me);
     if (p === '/api/frame' && method === 'POST') return apiFrame(me, json || {});
     if (p === '/api/stickers') return apiStickers(me);

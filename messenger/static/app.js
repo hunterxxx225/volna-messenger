@@ -422,8 +422,15 @@ function onTabsClick(e){
     $('#ntab-group').classList.toggle('hidden', b.dataset.ntab !== 'group');
     const ch = $('#ntab-channel');
     if(ch) ch.classList.toggle('hidden', b.dataset.ntab !== 'channel');
-    if(b.dataset.ntab === 'channel') loadChannels();
-    if(b.dataset.ntab === 'group') loadUsers('#group-search', grpResults, row => userRow(row, true, '#group-users'));
+    if(b.dataset.ntab === 'channel'){
+      const ci = $('#channel-title'); if(ci) ci.focus();
+    }
+    if(b.dataset.ntab === 'group'){
+      const gi = $('#group-title'); if(gi) gi.focus();
+    }
+    if(b.dataset.ntab === 'dm'){
+      const ui = $('#user-search'); if(ui) ui.focus();
+    }
   } else {
     $('#form-login').classList.toggle('hidden', b.dataset.tab !== 'login');
     $('#form-register').classList.toggle('hidden', b.dataset.tab !== 'register');
@@ -2858,8 +2865,10 @@ const dmResults = [], grpResults = [], grpSelected = new Set();
 
 $('#btn-new').addEventListener('click', () => {
   $('#new-chat').classList.remove('hidden');
-  $('#user-search').value = ''; $('#user-list').innerHTML = '';
-  loadUsers('#user-search', dmResults, row => userRow(row, false, '#user-list'));
+  $('#user-search').value = '';
+  $('#user-list').innerHTML = '<div class="muted" style="padding:10px">Введите @логин или имя — люди не показываются в открытом списке</div>';
+  const ri = $('#resolve-input'); if(ri) ri.value = '';
+  const rr = $('#resolve-result'); if(rr) rr.innerHTML = '';
   $('#user-search').focus();
 });
 $('#close-new').addEventListener('click', () => $('#new-chat').classList.add('hidden'));
@@ -2894,15 +2903,22 @@ $('#user-list').addEventListener('click', async e => {
 
 $('#create-group').addEventListener('click', async () => {
   const title = $('#group-title').value.trim();
+  const username = ($('#group-username').value || '').trim();
   const members = [...grpSelected].filter(id => id && id !== 'null' && id !== 'undefined');
-  const privateG = !!$('#group-private').checked;
-  if(!members.length){ toast('Выберите участников'); return; }
+  if(!title){ toast('Введите название группы'); return; }
+  if(!username){ toast('Укажите адрес группы: volna://имя'); return; }
   try{
-    const res = await api('/api/chats/group', { method: 'POST', body: { title, members, private: privateG } });
+    const res = await api('/api/chats/group', { method: 'POST', body: { title, username, members, private: true } });
     $('#new-chat').classList.add('hidden');
+    $('#group-title').value = '';
+    $('#group-username').value = '';
+    $('#group-search').value = '';
+    $('#group-users').innerHTML = '';
+    grpSelected.clear();
     const cs = await api('/api/chats');
     chats = cs.chats;
     renderChats();
+    toast('Группа создана: volna://' + username.replace(/^(@|volna:\/\/)/i, '').toLowerCase());
     openChat(res.chat_id);
   }catch(err){ toast(err.message); }
 });
@@ -2929,12 +2945,19 @@ function userRow(u, multi, containerSel){
 
 async function loadUsers(inputSel, cacheArr, render){
   const q = ($(inputSel).value || '').trim();
+  const list = $(inputSel === '#user-search' ? '#user-list' : '#group-users');
+  if(!q){
+    cacheArr.length = 0;
+    list.innerHTML = inputSel === '#user-search'
+      ? '<div class="muted" style="padding:10px">Введите @логин или имя — люди не показываются в открытом списке</div>'
+      : '<div class="muted" style="padding:10px">Введите @логин или имя</div>';
+    return;
+  }
   try{
     const data = await api('/api/users?q=' + encodeURIComponent(q));
     cacheArr.length = 0;
     cacheArr.push(...data.users);
-    const list = $(inputSel === '#user-search' ? '#user-list' : '#group-users');
-    if(q && data.users.length === 0){ list.innerHTML = '<div class="muted" style="padding:10px">Никого не найдено</div>'; return; }
+    if(data.users.length === 0){ list.innerHTML = '<div class="muted" style="padding:10px">Никого не найдено</div>'; return; }
     list.innerHTML = '';
     for(const u of data.users) render(u);
   }catch(e){}
@@ -3225,7 +3248,9 @@ function myProfile(){
     music_url: me.music_url || '',
     music_title: me.music_title || '',
     status: me.status || '',
-    bio: me.bio || ''
+    bio: me.bio || '',
+    cover: me.cover || 'brand',
+    accent: me.accent || '#3f7bff'
   } : null;
 }
 
@@ -3240,7 +3265,15 @@ function openProfile(user){
 
   setAvatar($('#profile-avatar'), user.color, user.name, user.avatar, user.avatar_url,
     user.frame || (user.premium ? 'frame_gold' : ''));
-  $('#profile-name').textContent = user.name;
+  const pcard = document.querySelector('#profile .profile-card');
+  if (pcard) {
+    pcard.dataset.cover = user.cover || 'brand';
+    pcard.style.setProperty('--profile-accent', user.accent || '#3f7bff');
+  }
+  const pname = $('#profile-name');
+  pname.textContent = user.name;
+  pname.style.color = user.accent || '';
+  pname.style.textShadow = user.accent ? ('0 0 22px ' + user.accent + '55') : '';
 
   const coinsEl = $('#profile-coins');
   if(coinsEl){
@@ -3372,7 +3405,13 @@ async function loadProfileChannel(user, isMe){
       btn.onclick = async () => {
         closeModal('profile');
         if(!ch.joined){
-          try{ await api('/api/chats/join', { method: 'POST', body: { chat_id: ch.id } }); }catch(e){}
+          try{
+            const res = await api('/api/chat/request', { method: 'POST', body: { chat_id: ch.id } });
+            if(res.status !== 'joined'){
+              toast('Заявка на вступление отправлена');
+              return;
+            }
+          }catch(e){ toast(e.message); return; }
           await reloadChats();
         }
         openChat(ch.id);
@@ -3462,6 +3501,22 @@ function startEditProfile(){
   const tf = ($('#edit-twofa')); if(tf) tf.checked = !!me.twofa;
   const g = $('#edit-ghost');
   if(g) g.checked = !!(me.hide_online || me.ghost);
+  const acc = $('#edit-accent');
+  if(acc) acc.value = /^#[0-9a-fA-F]{6}$/.test(me.accent || '') ? me.accent : '#3f7bff';
+  const cov = $('#edit-cover');
+  const vip = !!me.premium;
+  if(cov){
+    cov.value = me.cover || 'brand';
+    [...cov.options].forEach(o => {
+      if(o.value !== 'brand') o.disabled = !vip;
+    });
+  }
+  const covNote = $('#edit-cover-note');
+  if(covNote){
+    covNote.textContent = vip
+      ? 'VIP активен: доступны все фоны профиля.'
+      : 'VIP-фоны открываются с подпиской «Волна Премиум». Сейчас доступен обычный фон.';
+  }
   renderAvatarGrid();
   updateEditAvatarPreview();
   $('#profile').classList.remove('hidden');
@@ -3498,6 +3553,8 @@ async function saveProfile(){
   const status = ($('#edit-status') ? $('#edit-status').value : '').trim().slice(0, 60);
   const email = ($('#edit-email') ? $('#edit-email').value : '').trim();
   const twofa = !!($('#edit-twofa') && $('#edit-twofa').checked);
+  const accent = ($('#edit-accent') ? $('#edit-accent').value : '#3f7bff');
+  const cover = ($('#edit-cover') ? $('#edit-cover').value : 'brand');
   if(!name) return toast('Введите имя');
   if(twofa && !email) return toast('Для кода на почту укажите email');
   try{
@@ -3508,7 +3565,9 @@ async function saveProfile(){
         remove_avatar: !editingAvatarUrl,
         hide_online: !!(document.querySelector('#edit-ghost') || {}).checked,
         email: email,
-        twofa: twofa
+        twofa: twofa,
+        accent: accent,
+        cover: cover
       }
     });
     me = r.user;
@@ -4915,13 +4974,15 @@ document.addEventListener('click', e => {
 // ---------------- МЕНЮ, МОНЕТЫ, ПОДАРКИ, РЫНОК, СТИКЕРЫ, БЕТА, PUSH ----------------
 
 const GIFT_META = {
-  rose: { e: '🌹', n: 'Роза' },
-  heart: { e: '❤️', n: 'Сердце' },
-  star: { e: '⭐', n: 'Звезда' },
-  crown: { e: '👑', n: 'Корона' },
-  rocket: { e: '🚀', n: 'Ракета' },
-  diamond: { e: '💎', n: 'Алмаз' },
-  gift: { e: '🎁', n: 'Подарок' }
+  rose: { e: '🌹', n: 'Роза', tier: 1 },
+  heart: { e: '❤️', n: 'Сердце', tier: 2 },
+  star: { e: '⭐', n: 'Звезда', tier: 3 },
+  crown: { e: '👑', n: 'Корона', tier: 4 },
+  rocket: { e: '🚀', n: 'Ракета', tier: 5 },
+  diamond: { e: '💎', n: 'Алмаз', tier: 6 },
+  phoenix: { e: '🔥', n: 'Феникс', tier: 7 },
+  galaxy: { e: '🌌', n: 'Галактика', tier: 8 },
+  gift: { e: '🎁', n: 'Подарок', tier: 0 }
 };
 
 const FRAME_META = {
@@ -4931,9 +4992,18 @@ const FRAME_META = {
   frame_ocean: { n: 'Океан', e: '🌊' }
 };
 
+const TIER_NAMES = { 1: 'Обычный', 2: 'Необычный', 3: 'Редкий', 4: 'Ценный', 5: 'Богатый', 6: 'Легендарный', 7: 'Уникальный', 8: 'Божественный' };
+function tierName(t) { return TIER_NAMES[Number(t) || 0] || 'Подарок'; }
+function itemMeta(code, kind) {
+  if (kind === 'frame') return FRAME_META[code] || { n: code, e: '🖼' };
+  return giftMeta(code);
+}
+
 let marketCache = null;
 let shopCache = null;
 let shopTab = 'market';
+let marketFilter = { q: '', kind: 'all', rarity: 'all', sort: 'new' };
+let upgradeCtx = null;
 let giftTarget = null;
 let giftPick = null;
 let stickerPacks = [];
@@ -4941,7 +5011,7 @@ let packDraft = 0;
 let betaCache = null;
 
 function giftMeta(code) {
-  return GIFT_META[code] || { e: '🎁', n: code };
+  return GIFT_META[code] || { e: '🎁', n: code, tier: 0 };
 }
 
 function frameClass(frame) {
@@ -4990,13 +5060,18 @@ async function loadShop(force) {
 }
 
 function marketCard(item) {
-  const meta = giftMeta(item.code);
+  const meta = itemMeta(item.code, item.kind);
   const el = document.createElement('div');
   el.className = 'market-item' + (item.vip_only ? ' vip' : '');
+  let tags = '';
+  if (item.kind === 'frame') tags += '<span class="rarity-tag frame">рамка</span>';
+  else if (item.tier) tags += '<span class="rarity-tag tier-' + item.tier + '">' + tierName(item.tier) + '</span>';
+  if (item.serial) tags += '<span class="rarity-tag serial">№' + item.serial + '</span>';
   el.innerHTML = '<div class="market-emoji">' + meta.e + '</div>' +
-    '<div class="market-name">' + meta.n + '</div>' +
-    (item.seller ? '<div class="market-seller">' + item.seller + '</div>' : '') +
-    '<div class="market-price">' + item.price + ' монет</div>';
+    '<div class="market-name">' + escHtml(meta.n) + '</div>' +
+    (tags ? '<div class="market-badges">' + tags + '</div>' : '') +
+    (item.seller ? '<div class="market-seller">' + escHtml(item.seller) + '</div>' : '') +
+    '<div class="market-price">' + (item.price ? item.price + ' монет' : '') + '</div>';
   return el;
 }
 
@@ -5006,6 +5081,8 @@ function shopTabShow() {
       const el = $('#' + id);
       if (el) el.classList.toggle('hidden', key !== shopTab);
     });
+  const filters = $('#market-filters');
+  if (filters) filters.classList.toggle('hidden', shopTab !== 'market');
   document.querySelectorAll('[data-shop-tab]').forEach(b => b.classList.toggle('active', b.dataset.shopTab === shopTab));
 }
 
@@ -5013,6 +5090,8 @@ function renderMarket() {
   if (marketCache) {
     const coins = $('#shop-coins');
     if (coins) coins.textContent = marketCache.coins;
+    const mc = $('#me-coins');
+    if (mc && me) mc.textContent = (me.premium ? '★ VIP · ' : '') + (Number(marketCache.coins) || 0) + ' монет';
   }
   renderListings();
   renderInventory();
@@ -5021,19 +5100,49 @@ function renderMarket() {
   shopTabShow();
 }
 
+function filteredListings() {
+  const list = (marketCache && marketCache.listings) || [];
+  const q = (marketFilter.q || '').trim().toLowerCase();
+  let out = list.filter(l => {
+    if (marketFilter.kind !== 'all' && l.kind !== marketFilter.kind) return false;
+    if (marketFilter.rarity !== 'all') {
+      const t = Number(l.tier || 0);
+      if (marketFilter.rarity === 'common' && !(t >= 1 && t <= 3)) return false;
+      if (marketFilter.rarity === 'rare' && !(t >= 4 && t <= 6)) return false;
+      if (marketFilter.rarity === 'epic' && !(t >= 7)) return false;
+      if (marketFilter.rarity === 'vip' && !l.vip_only) return false;
+    }
+    if (q) {
+      const meta = itemMeta(l.code, l.kind);
+      const hay = [meta.n, l.code, l.seller, l.serial ? '№' + l.serial : '', String(l.serial || ''), String(l.price)].join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+  if (marketFilter.sort === 'cheap') out.sort((a, b) => a.price - b.price);
+  else if (marketFilter.sort === 'exp') out.sort((a, b) => b.price - a.price);
+  else out.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return out;
+}
+
 function renderListings() {
   const box = $('#shop-listings');
   if (!box) return;
   box.innerHTML = '';
-  const list = (marketCache && marketCache.listings) || [];
+  const all = (marketCache && marketCache.listings) || [];
+  if (!all.length) {
+    box.innerHTML = '<div class="market-empty">Пока никто не продаёт подарки и рамки.<br>Выставьте свой во вкладке «Мои подарки» или «Рамки».</div>';
+    return;
+  }
+  const list = filteredListings();
   if (!list.length) {
-    box.innerHTML = '<div class="market-empty">Пока никто не продаёт подарки.<br>Выставьте свой во вкладке «Мои подарки».</div>';
+    box.innerHTML = '<div class="market-empty">Ничего не найдено по фильтрам.<br>Попробуйте изменить запрос или сбросить фильтры.</div>';
     return;
   }
   const grid = document.createElement('div');
   grid.className = 'market-grid';
   list.forEach(l => {
-    const card = marketCard({ code: l.code, price: l.price, seller: l.seller });
+    const card = marketCard({ code: l.code, kind: l.kind, tier: l.tier, serial: l.serial, vip_only: l.vip_only, price: l.price, seller: l.seller });
     if (l.mine) {
       const tag = document.createElement('div');
       tag.className = 'market-tag mine';
@@ -5042,11 +5151,21 @@ function renderListings() {
     }
     const acts = document.createElement('div');
     acts.className = 'market-actions';
-    const buy = document.createElement('button');
-    buy.className = 'buy';
-    buy.textContent = l.mine ? 'Снять' : 'Купить';
-    buy.onclick = () => l.mine ? cancelListing(l.id) : buyListing(l.id);
-    acts.append(buy);
+    if (l.mine) {
+      const edit = document.createElement('button');
+      edit.textContent = 'Цена';
+      edit.onclick = () => changeListingPrice(l.id, l.price);
+      const cancel = document.createElement('button');
+      cancel.textContent = 'Снять';
+      cancel.onclick = () => cancelListing(l.id);
+      acts.append(edit, cancel);
+    } else {
+      const buy = document.createElement('button');
+      buy.className = 'buy';
+      buy.textContent = 'Купить';
+      buy.onclick = () => buyListing(l.id);
+      acts.append(buy);
+    }
     card.append(acts);
     grid.append(card);
   });
@@ -5062,12 +5181,15 @@ function renderInventory() {
     box.innerHTML = '<div class="market-empty">У вас пока нет подарков.<br>Их можно купить в «Магазине».</div>';
     return;
   }
+  const catalog = (marketCache && marketCache.catalog) || [];
   const grid = document.createElement('div');
   grid.className = 'market-grid';
   list.forEach(g => {
-    const card = marketCard({ code: g.code, price: g.listed ? g.price : 0, seller: g.from ? 'от ' + g.from : '' });
+    const meta = giftMeta(g.code);
+    const canUp = catalog.some(x => x.price > (g.base_price || 0));
+    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, serial: g.serial, price: g.listed ? g.listing_price : 0, seller: g.from ? 'от ' + g.from : '' });
     const priceEl = card.querySelector('.market-price');
-    if (!g.listed) priceEl.textContent = 'не продаётся';
+    priceEl.textContent = g.listed ? (g.listing_price + ' монет · продаётся') : ('обмен: +' + (g.exchange_price || 0) + ' монет');
     if (g.listed) {
       const tag = document.createElement('div');
       tag.className = 'market-tag';
@@ -5076,14 +5198,36 @@ function renderInventory() {
     }
     const acts = document.createElement('div');
     acts.className = 'market-actions';
+    acts.style.flexWrap = 'wrap';
+
+    const exch = document.createElement('button');
+    exch.textContent = 'В монеты';
+    exch.title = 'Обменять обратно в монеты по цене каталога';
+    exch.onclick = () => exchangeGift(g.id);
+    acts.append(exch);
+
+    const up = document.createElement('button');
+    up.className = 'buy';
+    up.textContent = 'Улучшить';
+    up.disabled = !canUp;
+    up.onclick = () => startUpgrade('gift', g);
+    acts.append(up);
 
     const sell = document.createElement('button');
     sell.textContent = g.listed ? 'Снять' : 'Продать';
-    sell.onclick = () => g.listed ? cancelListing(g.listing_id) : sellGift(g.id);
+    sell.onclick = () => g.listed ? cancelListing(g.listing_id) : sellGift(g.id, g.base_price);
     acts.append(sell);
+
+    if (g.listed) {
+      const chg = document.createElement('button');
+      chg.textContent = 'Цена';
+      chg.onclick = () => changeListingPrice(g.listing_id, g.listing_price);
+      acts.append(chg);
+    }
 
     const tr = document.createElement('button');
     tr.textContent = 'Передать';
+    tr.disabled = !!g.listed;
     tr.onclick = () => transferGift(g.id);
     acts.append(tr);
 
@@ -5102,7 +5246,13 @@ function renderCatalog() {
   grid.className = 'market-grid';
   list.forEach(g => {
     const meta = giftMeta(g.code);
-    const card = marketCard({ code: g.code, price: g.price, vip_only: g.vip_only });
+    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, vip_only: g.vip_only, price: g.price });
+    if (g.description) {
+      const desc = document.createElement('div');
+      desc.className = 'market-desc';
+      desc.textContent = g.description;
+      card.insertBefore(desc, card.querySelector('.market-price'));
+    }
     const acts = document.createElement('div');
     acts.className = 'market-actions';
     const buy = document.createElement('button');
@@ -5123,23 +5273,60 @@ function renderFrames() {
   const box = $('#shop-market');
   if (!box || !shopCache) return;
   box.innerHTML = '';
+  const note = document.createElement('div');
+  note.className = 'market-note';
+  note.innerHTML = 'Рамки нельзя купить за монеты. Их получают за улучшение подарков (Корона → Неон, Ракета → Океан, Алмаз → Золотая, Феникс → Огонь), улучшают и продают на рынке.';
+  box.append(note);
+  const frames = (marketCache && marketCache.frames && marketCache.frames.length)
+    ? marketCache.frames
+    : (shopCache.market || []).map(it => ({ code: it.code, price: it.price, vip_only: it.vip_only, owned: it.owned, equipped: me && me.frame === it.code }));
   const grid = document.createElement('div');
   grid.className = 'market-grid';
-  (shopCache.market || []).forEach(it => {
+  frames.forEach(it => {
     const meta = FRAME_META[it.code] || { n: it.code, e: '✨' };
     const el = document.createElement('div');
     el.className = 'market-item' + (it.vip_only ? ' vip' : '') + (it.owned ? ' owned' : '');
     el.innerHTML = '<div class="market-emoji">' + meta.e + '</div>' +
-      '<div class="market-name">' + meta.n + '</div>' +
-      '<div class="market-price">' + it.price + ' монет</div>';
+      '<div class="market-name">' + escHtml(meta.n) + '</div>' +
+      '<div class="market-badges"><span class="rarity-tag frame">рамка</span>' + (it.equipped ? '<span class="rarity-tag">надето</span>' : '') + '</div>' +
+      '<div class="market-price">' + (it.owned ? (it.listed ? it.listing_price + ' монет · на рынке' : 'цена каталога: ' + it.price) : 'не продаётся') + '</div>';
     const acts = document.createElement('div');
     acts.className = 'market-actions';
-    const b = document.createElement('button');
-    b.className = 'buy';
-    b.textContent = it.owned ? 'Куплено' : 'Купить';
-    b.disabled = !!it.owned;
-    b.onclick = () => buyMarketItem(it);
-    acts.append(b);
+    acts.style.flexWrap = 'wrap';
+    if (it.owned) {
+      const eq = document.createElement('button');
+      eq.className = 'buy';
+      eq.textContent = it.equipped ? 'Надето' : 'Надеть';
+      eq.disabled = !!it.equipped;
+      eq.onclick = () => equipFrame(it.code);
+      acts.append(eq);
+      const hasUp = frames.some(f => f.price > it.price && !f.owned);
+      const up = document.createElement('button');
+      up.textContent = 'Улучшить';
+      up.disabled = !hasUp;
+      up.onclick = () => startUpgrade('frame', it);
+      acts.append(up);
+      if (it.listed) {
+        const cancel = document.createElement('button');
+        cancel.textContent = 'Снять';
+        cancel.onclick = () => cancelListing(it.listing_id);
+        acts.append(cancel);
+        const chg = document.createElement('button');
+        chg.textContent = 'Цена';
+        chg.onclick = () => changeListingPrice(it.listing_id, it.listing_price);
+        acts.append(chg);
+      } else {
+        const sell = document.createElement('button');
+        sell.textContent = 'Продать';
+        sell.onclick = () => sellFrame(it.code, it.price);
+        acts.append(sell);
+      }
+    } else {
+      const tag = document.createElement('div');
+      tag.className = 'market-desc';
+      tag.textContent = 'Купите на витрине у игроков или получите за улучшение подарка.';
+      acts.append(tag);
+    }
     el.append(acts);
     grid.append(el);
   });
@@ -5168,9 +5355,16 @@ function pickPerson(title) {
 
 async function buyListing(id) {
   try {
+    const l = ((marketCache && marketCache.listings) || []).find(x => x.id === id);
     const r = await api('/api/market/buy', { method: 'POST', body: { listing_id: id } });
-    toast('Куплено: ' + giftMeta(r.code).n);
-    await loadMarket(true);
+    if (me && r.coins != null) me.coins = r.coins;
+    if (l && l.kind === 'frame') {
+      if (me && r.frame) { me.frame = r.frame; applyFrameClass($('#me-avatar'), me.frame); }
+      toast('Рамка куплена и надета: ' + itemMeta(r.code, 'frame').n);
+    } else {
+      toast('Куплено: ' + giftMeta(r.code).n);
+    }
+    await Promise.all([loadMarket(true), loadShop(true)]);
     renderMarket();
   } catch (e) { toast(e.message); }
 }
@@ -5179,20 +5373,136 @@ async function cancelListing(id) {
   try {
     await api('/api/market/cancel', { method: 'POST', body: { listing_id: id } });
     toast('Лот снят');
+    await Promise.all([loadMarket(true), loadShop(true)]);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function changeListingPrice(id, current) {
+  const v = window.prompt('Новая цена лота в монетах (вы ставите свою цену):', String(current || 100));
+  if (v === null) return;
+  const price = parseInt(v, 10);
+  if (!price || price < 1) { toast('Укажите цену'); return; }
+  try {
+    await api('/api/market/price', { method: 'POST', body: { listing_id: id, price } });
+    toast('Цена лота обновлена: ' + price + ' монет');
     await loadMarket(true);
     renderMarket();
   } catch (e) { toast(e.message); }
 }
 
-async function sellGift(giftSendId) {
-  const v = window.prompt('Цена в монетах:', '100');
+async function sellGift(giftSendId, suggest) {
+  const v = window.prompt('Ваша цена на рынке в монетах:', String(suggest || 100));
   if (v === null) return;
   const price = parseInt(v, 10);
   if (!price || price < 1) { toast('Укажите цену'); return; }
   try {
     await api('/api/market/list', { method: 'POST', body: { gift_send_id: giftSendId, price } });
-    toast('Подарок выставлен на продажу');
+    toast('Подарок выставлен на продажу за ' + price + ' монет');
     await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function sellFrame(frameCode, suggest) {
+  const v = window.prompt('Ваша цена рамки на рынке в монетах:', String(suggest || 100));
+  if (v === null) return;
+  const price = parseInt(v, 10);
+  if (!price || price < 1) { toast('Укажите цену'); return; }
+  try {
+    await api('/api/market/frame', { method: 'POST', body: { frame_code: frameCode, price } });
+    toast('Рамка выставлена на рынок за ' + price + ' монет');
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function exchangeGift(giftSendId) {
+  const g = ((marketCache && marketCache.inventory) || []).find(x => x.id === giftSendId);
+  const price = g ? Number(g.exchange_price || 0) : 0;
+  if (!window.confirm('Обменять «' + giftMeta(g ? g.code : '').n + '» обратно в монеты за ' + price + '?')) return;
+  try {
+    const r = await api('/api/gift/exchange', { method: 'POST', body: { gift_send_id: giftSendId } });
+    if (me) me.coins = r.coins;
+    toast('Подарок обменян: +' + price + ' монет');
+    await loadMarket(true);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+function startUpgrade(kind, item) {
+  upgradeCtx = { kind, item };
+  const meta = itemMeta(item.code, kind);
+  $('#upgrade-title').textContent = 'Улучшить: ' + meta.n;
+  $('#upgrade-info').textContent = kind === 'frame'
+    ? 'Доплатите разницу и получите рамку выше уровнем. Рамки нельзя купить — только улучшить или купить на рынке.'
+    : 'Доплатите разницу — подарок заменится на более ценный, серийный номер обновится. За редкие подарки дарятся рамки.';
+  const box = $('#upgrade-list');
+  box.innerHTML = '';
+  let options = [];
+  const base = kind === 'frame' ? Number(item.price || 0) : Number(item.base_price || 0);
+  if (kind === 'gift') {
+    options = ((marketCache && marketCache.catalog) || [])
+      .filter(g => g.price > base)
+      .map(g => ({ id: g.id, code: g.code, price: g.price, diff: g.price - base, vip_only: g.vip_only }));
+  } else {
+    options = ((marketCache && marketCache.frames) || [])
+      .filter(f => f.price > base && !f.owned)
+      .map(f => ({ id: f.code, code: f.code, price: f.price, diff: f.price - base, vip_only: f.vip_only }));
+  }
+  options.sort((a, b) => a.price - b.price);
+  if (!options.length) {
+    box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
+  }
+  options.forEach(o => {
+    const m = itemMeta(o.code, kind);
+    const el = document.createElement('div');
+    el.className = 'shop-item' + (o.vip_only ? ' vip' : '');
+    el.innerHTML = '<div class="shop-emoji">' + m.e + '</div>' +
+      '<div class="shop-name">' + escHtml(m.n) + '</div>' +
+      '<div class="shop-price">+' + o.diff + ' монет</div>' +
+      (o.vip_only ? '<div class="muted" style="font-size:11px">только VIP</div>' : '');
+    const b = document.createElement('button');
+    b.className = 'primary small';
+    b.textContent = 'Улучшить';
+    b.onclick = () => doUpgrade(o);
+    el.append(b);
+    box.append(el);
+  });
+  $('#upgrade-modal').classList.remove('hidden');
+}
+
+async function doUpgrade(opt) {
+  if (!upgradeCtx) return;
+  try {
+    if (upgradeCtx.kind === 'frame') {
+      const r = await api('/api/frame/upgrade', { method: 'POST', body: { from_code: upgradeCtx.item.code, to_code: opt.code } });
+      if (me && r.coins != null) me.coins = r.coins;
+      if (me && r.frame) { me.frame = r.frame; applyFrameClass($('#me-avatar'), me.frame); }
+      toast('Рамка улучшена: ' + itemMeta(r.frame || opt.code, 'frame').n);
+      $('#upgrade-modal').classList.add('hidden');
+      await Promise.all([loadMarket(true), loadShop(true)]);
+      renderMarket();
+      return;
+    }
+    const r = await api('/api/gift/upgrade', { method: 'POST', body: { gift_send_id: upgradeCtx.item.id, to_gift_id: opt.id } });
+    if (me && r.coins != null) me.coins = r.coins;
+    let msg = 'Подарок улучшен: ' + giftMeta(r.code).n + (r.serial ? ' №' + r.serial : '');
+    if (r.bonus_frame) msg += ' · бонус: рамка ' + ((FRAME_META[r.bonus_frame] || {}).n || r.bonus_frame);
+    toast(msg);
+    $('#upgrade-modal').classList.add('hidden');
+    await Promise.all([loadMarket(true), loadShop(true)]);
+    renderMarket();
+  } catch (e) { toast(e.message); }
+}
+
+async function equipFrame(code) {
+  try {
+    const r = await api('/api/frame', { method: 'POST', body: { frame: code } });
+    if (me) me.frame = r.frame || '';
+    applyFrameClass($('#me-avatar'), me && me.frame);
+    toast('Рамка надета: ' + ((FRAME_META[code] || {}).n || code));
+    await Promise.all([loadMarket(true), loadShop(true)]);
     renderMarket();
   } catch (e) { toast(e.message); }
 }
@@ -5211,7 +5521,8 @@ async function transferGift(giftSendId) {
 async function buyGift(giftId) {
   try {
     const r = await api('/api/gift/buy', { method: 'POST', body: { gift_id: giftId } });
-    toast('Подарок куплен');
+    if (me && r.coins != null) me.coins = r.coins;
+    toast('Подарок куплен — он в «Моих подарках»');
     await loadMarket(true);
     renderMarket();
   } catch (e) { toast(e.message); }
@@ -5250,6 +5561,20 @@ document.querySelectorAll('[data-shop-tab]').forEach(t => {
     shopTab = t.dataset.shopTab;
     shopTabShow();
   });
+});
+
+['market-search', 'market-kind', 'market-rarity', 'market-sort'].forEach(id => {
+  const el = $('#' + id);
+  if (!el) return;
+  const handler = () => {
+    marketFilter.q = ($('#market-search') || {}).value || '';
+    marketFilter.kind = ($('#market-kind') || {}).value || 'all';
+    marketFilter.rarity = ($('#market-rarity') || {}).value || 'all';
+    marketFilter.sort = ($('#market-sort') || {}).value || 'new';
+    renderListings();
+  };
+  if (id === 'market-search') el.addEventListener('input', debounce(handler, 180));
+  else el.addEventListener('change', handler);
 });
 
 // ---------- подарки ----------
@@ -5310,8 +5635,8 @@ async function loadProfileGifts(userId) {
       const meta = giftMeta(g.code);
       const chip = document.createElement('span');
       chip.className = 'gift-chip';
-      chip.textContent = meta.e + ' ' + (g.from || '');
-      chip.title = meta.n + (g.note ? ' · ' + g.note : '');
+      chip.textContent = meta.e + (g.serial ? ' №' + g.serial : '') + ' ' + (g.from || '');
+      chip.title = meta.n + (g.serial ? ' №' + g.serial : '') + (g.note ? ' · ' + g.note : '');
       box.append(chip);
     });
     box.classList.remove('hidden');
@@ -5816,34 +6141,150 @@ $('#cp-close').addEventListener('click', () => $('#channel-preview').classList.a
 
 async function joinChannel(id){
   try{
-    await api('/api/chats/join', { method: 'POST', body: { chat_id: id } });
-    $('#new-chat').classList.add('hidden');
-    await reloadChats();
-    openChat(id);
-    toast('Вы подписались на канал');
+    const res = await api('/api/chat/request', { method: 'POST', body: { chat_id: id } });
+    if(res.status === 'joined'){
+      $('#new-chat').classList.add('hidden');
+      await reloadChats();
+      openChat(id);
+      toast('Вы вступили в канал');
+    } else {
+      toast('Заявка на вступление отправлена');
+    }
   }catch(e){ toast(e.message); }
 }
 
 $('#create-channel').addEventListener('click', async () => {
   const title = ($('#channel-title').value || '').trim();
   if(!title){ toast('Введите название канала'); return; }
+  const username = ($('#channel-username').value || '').trim();
+  if(!username){ toast('Укажите адрес канала: volna://имя'); return; }
   const about = ($('#channel-about').value || '').trim();
-  const privateCh = !!$('#channel-private').checked;
   try{
     const res = await api('/api/chats/group', {
       method: 'POST',
-      body: { title, about, type: 'channel', members: [], private: privateCh }
+      body: { title, about, type: 'channel', username, members: [], private: true }
     });
     $('#new-chat').classList.add('hidden');
     $('#channel-title').value = '';
+    $('#channel-username').value = '';
     $('#channel-about').value = '';
-    $('#channel-private').checked = false;
     await reloadChats();
+    toast('Канал создан: volna://' + username.replace(/^(@|volna:\/\/)/i, '').toLowerCase());
     openChat(res.chat_id);
   }catch(e){ toast(e.message); }
 });
 
-$('#channel-search').addEventListener('input', debounce(() => loadChannels(), 300));
+// ---------------- ОТКРЫТИЕ ПО @ЮЗЕРНЕЙМУ / VOLNA:// ----------------
+
+async function resolveEntity(value){
+  const v = String(value || '').trim();
+  if(!v) return null;
+  const d = await api('/api/resolve?q=' + encodeURIComponent(v));
+  return d.result || null;
+}
+
+function openResolved(r, fromNewChat){
+  if(!r) return;
+  if(r.kind === 'user'){
+    if(fromNewChat) $('#new-chat').classList.add('hidden');
+    openProfile({
+      id: r.user_id, username: r.username, name: r.name, color: r.color,
+      avatar: r.avatar || '', avatar_url: r.avatar_url || '',
+      bio: r.bio || '', badges: r.badges || '', status: r.status || ''
+    });
+    return;
+  }
+  showResolvedChat(r, fromNewChat);
+}
+
+function showResolvedChat(r, fromNewChat){
+  const body = $('#cp-body');
+  if(!body) return;
+  body.innerHTML = '';
+  const av = document.createElement('div');
+  av.className = 'avatar big channel-av';
+  av.textContent = r.kind === 'channel' ? '#' : '👥';
+  const title = document.createElement('div');
+  title.className = 'cp-title';
+  title.textContent = r.title || 'Чат';
+  const link = document.createElement('div');
+  link.className = 'muted cp-link';
+  link.textContent = 'volna://' + (r.username || '');
+  const meta = document.createElement('div');
+  meta.className = 'muted cp-meta';
+  meta.textContent = (r.kind === 'channel' ? 'Приватный канал' : 'Приватная группа') + ' · ' + (r.members || 0) + ' участников · вход по заявке';
+  const about = document.createElement('div');
+  about.className = 'cp-about';
+  about.textContent = r.about || 'Без описания';
+  about.classList.toggle('muted', !r.about);
+  body.append(av, title, link, meta, about);
+
+  if(r.joined){
+    const open = document.createElement('button');
+    open.className = 'primary';
+    open.style.width = '100%';
+    open.textContent = 'Открыть';
+    open.onclick = async () => {
+      $('#channel-preview').classList.add('hidden');
+      if(fromNewChat) $('#new-chat').classList.add('hidden');
+      await reloadChats();
+      openChat(r.chat_id);
+    };
+    body.append(open);
+  } else if(r.requested){
+    const hint = document.createElement('div');
+    hint.className = 'muted cp-requested';
+    hint.textContent = 'Заявка на вступление отправлена. Ожидайте решения владельца или админа.';
+    body.append(hint);
+  } else {
+    const req = document.createElement('button');
+    req.className = 'primary';
+    req.style.width = '100%';
+    req.textContent = 'Подать заявку на вступление';
+    req.onclick = async () => {
+      try{
+        const res = await api('/api/chat/request', { method: 'POST', body: { chat_id: r.chat_id } });
+        if(res.status === 'joined'){
+          $('#channel-preview').classList.add('hidden');
+          if(fromNewChat) $('#new-chat').classList.add('hidden');
+          await reloadChats();
+          openChat(r.chat_id);
+        } else {
+          r.requested = true;
+          $('#channel-preview').classList.add('hidden');
+          showResolvedChat(r, fromNewChat);
+        }
+      }catch(e){ toast(e.message); }
+    };
+    body.append(req);
+  }
+  $('#channel-preview').classList.remove('hidden');
+}
+
+async function doResolveFromInput(){
+  const input = $('#resolve-input');
+  const box = $('#resolve-result');
+  const v = (input && input.value || '').trim();
+  if(!v){ toast('Введите @юзернейм или volna://имя'); return; }
+  if(box) box.textContent = 'Ищем…';
+  try{
+    const r = await resolveEntity(v);
+    if(!r){
+      if(box) box.textContent = 'Никого и ничего не найдено. Проверьте @логин или адрес volna://имя.';
+      return;
+    }
+    if(box) box.textContent = r.kind === 'user' ? ('Найден пользователь: ' + r.name + ' · @' + r.username) : ('Найден чат: ' + r.title + ' · volna://' + r.username);
+    openResolved(r, true);
+  }catch(e){
+    if(box) box.textContent = e.message;
+  }
+}
+const resolveBtn = $('#resolve-btn');
+if(resolveBtn) resolveBtn.addEventListener('click', doResolveFromInput);
+const resolveInput = $('#resolve-input');
+if(resolveInput) resolveInput.addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); doResolveFromInput(); }
+});
 
 // ---------------- О ЧАТЕ: УЧАСТНИКИ И РОЛИ ----------------
 
@@ -5856,6 +6297,15 @@ async function openChatInfo(){
   const about = $('#ci-about');
   about.textContent = current.about || '';
   about.classList.toggle('hidden', !current.about);
+  const linkView = $('#ci-link-view');
+  if(linkView){
+    if(current.type !== 'dm' && current.username){
+      linkView.textContent = 'volna://' + current.username + ' · приватный ' + (current.type === 'channel' ? 'канал' : 'группа') + ' · вход по заявке';
+      linkView.classList.remove('hidden');
+    } else {
+      linkView.classList.add('hidden');
+    }
+  }
   const canManage = current.role === 'owner' || current.role === 'admin';
   const canEdit = canManage && current.type !== 'dm';
   const edit = $('#ci-edit');
@@ -5864,6 +6314,8 @@ async function openChatInfo(){
     if(canEdit){
       $('#ci-name').value = current.title || '';
       $('#ci-desc').value = current.about || '';
+      const un = $('#ci-username');
+      if(un) un.value = current.username || '';
       const ttlSel = $('#ci-ttl');
       if(ttlSel) ttlSel.value = String(current.ttl_hours || 0);
       setAvatar($('#ci-avatar'), current.color, current.title, current.avatar, current.avatar_url);
@@ -5877,6 +6329,45 @@ async function openChatInfo(){
   $('#chat-info').classList.remove('hidden');
   loadChatStats(ciChat);
   await renderMembers();
+  await renderChatRequests();
+}
+
+async function renderChatRequests(){
+  const wrap = $('#ci-requests-wrap');
+  const box = $('#ci-requests');
+  if(!wrap || !box || !ciChat || ciChat.type === 'dm'){ if(wrap) wrap.classList.add('hidden'); return; }
+  const canManage = ciChat.role === 'owner' || ciChat.role === 'admin';
+  if(!canManage){ wrap.classList.add('hidden'); return; }
+  try{
+    const d = await api('/api/chat/requests?chat_id=' + encodeURIComponent(ciChat.id));
+    const list = d.requests || [];
+    wrap.classList.toggle('hidden', !list.length);
+    box.innerHTML = '';
+    list.forEach(r => {
+      const el = document.createElement('div');
+      el.className = 'user-item';
+      const av = document.createElement('div'); av.className = 'avatar';
+      setAvatar(av, r.color, r.name, r.avatar, '');
+      const body = document.createElement('div'); body.className = 'chat-body';
+      const un = document.createElement('div'); un.className = 'un'; un.textContent = r.name;
+      const uh = document.createElement('div'); uh.className = 'uh'; uh.textContent = '@' + r.username;
+      body.append(un, uh);
+      const ok = document.createElement('button');
+      ok.className = 'primary small-btn'; ok.textContent = 'Принять';
+      ok.onclick = async () => {
+        try{ await api('/api/chat/request-decide', { method: 'POST', body: { request_id: r.id, approve: true } }); toast('Участник добавлен'); await renderChatRequests(); await renderMembers(); reloadChats(); }
+        catch(e){ toast(e.message); }
+      };
+      const no = document.createElement('button');
+      no.className = 'ghost-btn small-btn'; no.textContent = 'Отклонить';
+      no.onclick = async () => {
+        try{ await api('/api/chat/request-decide', { method: 'POST', body: { request_id: r.id, approve: false } }); toast('Заявка отклонена'); await renderChatRequests(); }
+        catch(e){ toast(e.message); }
+      };
+      el.append(av, body, ok, no);
+      box.append(el);
+    });
+  }catch(e){ wrap.classList.add('hidden'); }
 }
 
 async function renderMembers(){
@@ -6208,6 +6699,13 @@ function applyChatUpdate(chat){
     const about = $('#ci-about');
     about.textContent = chat.about || '';
     about.classList.toggle('hidden', !chat.about);
+    const linkView = $('#ci-link-view');
+    if(linkView && chat.username && chat.type !== 'dm'){
+      linkView.textContent = 'volna://' + chat.username + ' · приватный чат · вход по заявке';
+      linkView.classList.remove('hidden');
+    }
+    const un = $('#ci-username');
+    if(un) un.value = chat.username || '';
     setAvatar($('#ci-avatar'), chat.color, chat.title, chat.avatar, chat.avatar_url);
     $('#ci-title').textContent = chat.title;
   }
@@ -6221,14 +6719,15 @@ async function saveChatInfo(){
   const about = ($('#ci-desc').value || '').trim();
   const ttlSel = $('#ci-ttl');
   const ttl = ttlSel ? Number(ttlSel.value) || 0 : 0;
+  const username = ($('#ci-username') ? $('#ci-username').value : '').trim();
   if(!title){ toast('Название не может быть пустым'); return; }
   try{
     const r = await api('/api/chat/update', {
       method: 'POST',
-      body: { chat_id: ciChat.id, title, about, ttl_hours: ttl }
+      body: { chat_id: ciChat.id, title, about, ttl_hours: ttl, username }
     });
     applyChatUpdate(r.chat);
-    toast(ttl > 0 ? 'Сохранено · сообщения удаляются автоматически' : 'Сохранено');
+    toast('Сохранено' + (r.chat && r.chat.username ? ' · volna://' + r.chat.username : '') + (ttl > 0 ? ' · сообщения удаляются автоматически' : ''));
   }catch(e){ toast(e.message); }
 }
 
@@ -6406,6 +6905,38 @@ async function runSearch(){
     return;
   }
   try{
+    if(/^@/.test(q) || /^volna:\/\//i.test(q)){
+      const r = await resolveEntity(q);
+      box.innerHTML = '';
+      if(!r){
+        box.innerHTML = '<div class="gs-hint">Не найдено. Проверьте @логин или адрес volna://имя.</div>';
+        return;
+      }
+      box.append(gsSection('По ссылке'));
+      const el = document.createElement('div');
+      el.className = 'user-item gs-item';
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      if(r.kind === 'user'){
+        setAvatar(av, r.color, r.name, r.avatar, r.avatar_url);
+      } else {
+        av.textContent = r.kind === 'channel' ? '#' : '👥';
+        av.classList.add('channel-av');
+      }
+      const body = document.createElement('div');
+      body.className = 'chat-body';
+      const un = document.createElement('div'); un.className = 'un';
+      un.textContent = r.kind === 'user' ? r.name : r.title;
+      const uh = document.createElement('div'); uh.className = 'uh';
+      uh.textContent = r.kind === 'user'
+        ? '@' + r.username + ' · пользователь'
+        : 'volna://' + r.username + ' · ' + (r.joined ? 'открыть' : (r.requested ? 'заявка отправлена' : 'подать заявку'));
+      body.append(un, uh);
+      el.append(av, body);
+      el.addEventListener('click', () => { closeSearch(); openResolved(r, false); });
+      box.append(el);
+      return;
+    }
     if(gsMode === 'media'){
       const d = await api('/api/media/search?q=' + encodeURIComponent(q));
       box.innerHTML = '';

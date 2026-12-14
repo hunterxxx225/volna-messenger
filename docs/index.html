@@ -1,7 +1,7 @@
 ﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="748bd8bb">
+  <meta name="volna-build" content="cfdbec13">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=748bd8bb">
+<link rel="stylesheet" href="style.css?v=cfdbec13">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -298,6 +298,21 @@
       <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
       <input id="edit-status" class="modal-input" maxlength="60" placeholder="Статус: коротко о настроении">
       <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
+      <div class="edit-appearance">
+        <label class="edit-label">Цвет профиля
+          <input id="edit-accent" type="color" value="#3f7bff">
+        </label>
+        <label class="edit-label">Фон профиля
+          <select id="edit-cover" class="modal-input">
+            <option value="brand">Волна (обычный)</option>
+            <option value="aurora">Аврора · VIP</option>
+            <option value="sunset">Закат · VIP</option>
+            <option value="night">Ночь · VIP</option>
+            <option value="forest">Лес · VIP</option>
+          </select>
+        </label>
+        <div id="edit-cover-note" class="muted" style="font-size:12px">VIP-фоны открываются с подпиской «Волна Премиум».</div>
+      </div>
       <div class="muted" style="margin:2px 0 6px">Аватарка: фото, короткое видео или эмодзи</div>
       <div id="avatar-grid" class="avatar-grid"></div>
       <div class="music-actions">
@@ -534,31 +549,40 @@
       <b>Новый чат</b>
       <button id="close-new" class="ghost-btn">Закрыть</button>
     </div>
+    <div class="resolve-box">
+      <div class="muted" style="font-size:12.5px;margin-bottom:6px">Все чаты, группы и каналы приватные. Открыть можно по @юзернейму или ссылке volna://имя</div>
+      <div class="resolve-row">
+        <input id="resolve-input" class="modal-input" placeholder="@hunterxxx или volna://имя" autocomplete="off">
+        <button id="resolve-btn" class="primary small" type="button">Открыть</button>
+      </div>
+      <div id="resolve-result" class="resolve-result"></div>
+    </div>
     <div class="tabs small">
       <button class="tab active" data-ntab="dm">Личный</button>
       <button class="tab" data-ntab="group">Группа</button>
       <button class="tab" data-ntab="channel">Канал</button>
     </div>
     <div id="ntab-dm">
-      <input id="user-search" class="modal-input" placeholder="Поиск по имени или @логину">
+      <input id="user-search" class="modal-input" placeholder="Введите @логин или имя друга">
       <div id="user-list" class="user-list"></div>
     </div>
     <div id="ntab-group" class="hidden">
       <input id="group-title" class="modal-input" placeholder="Название группы">
-      <input id="group-search" class="modal-input" placeholder="Кого добавить">
+      <input id="group-username" class="modal-input" placeholder="Адрес группы: volna://имя (латиница, цифры, _)" autocomplete="off">
+      <input id="group-search" class="modal-input" placeholder="Кого добавить (необязательно)">
       <div id="group-users" class="user-list"></div>
-      <label class="priv-check"><input type="checkbox" id="group-private"> Приватная группа (только по приглашению)</label>
+      <input type="checkbox" id="group-private" checked hidden>
+      <div class="muted" style="font-size:12.5px;padding:2px 2px 8px">Группа приватная: её не видно в списках, войти можно по ссылке volna://адрес и только по заявке.</div>
       <button id="create-group" class="primary">Создать группу</button>
     </div>
     <div id="ntab-channel" class="hidden">
       <input id="channel-title" class="modal-input" placeholder="Название канала">
+      <input id="channel-username" class="modal-input" placeholder="Адрес канала: volna://имя (латиница, цифры, _)" autocomplete="off">
       <textarea id="channel-about" class="modal-input" maxlength="200" rows="2" placeholder="О чём канал (необязательно)"></textarea>
       <div class="muted" style="padding:2px 2px 8px;font-size:12.5px">Писать посты смогут владелец и назначенные админы.</div>
-      <label class="priv-check"><input type="checkbox" id="channel-private"> Приватный канал (вступить — только по приглашению)</label>
+      <input type="checkbox" id="channel-private" checked hidden>
+      <div class="muted" style="font-size:12.5px;padding:2px 2px 8px">Канал приватный: доступ только по ссылке volna://адрес, подписка — по заявке.</div>
       <button id="create-channel" class="primary">Создать канал</button>
-      <div class="modal-sub">Найти канал</div>
-      <input id="channel-search" class="modal-input" placeholder="Поиск каналов">
-      <div id="channel-list" class="user-list"></div>
     </div>
   </div>
 </div>
@@ -582,6 +606,7 @@
       <button id="close-ci" class="ghost-btn">Закрыть</button>
     </div>
     <div id="ci-about" class="ci-about muted"></div>
+    <div id="ci-link-view" class="ci-link-view muted"></div>
     <div id="ci-edit" class="ci-edit hidden">
       <div class="ci-avatar-row">
         <div id="ci-avatar" class="avatar big"></div>
@@ -592,6 +617,7 @@
         <input id="ci-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/webm,video/mp4" hidden>
       </div>
       <input id="ci-name" class="modal-input" maxlength="60" placeholder="Название">
+      <input id="ci-username" class="modal-input" maxlength="24" placeholder="Адрес: volna://имя" autocomplete="off">
       <textarea id="ci-desc" class="modal-input" maxlength="200" rows="2" placeholder="Описание"></textarea>
       <label class="ci-ttl">
         <span>Автоудаление сообщений</span>
@@ -604,6 +630,10 @@
       <button id="ci-save" class="primary" type="button">Сохранить</button>
     </div>
     <div id="ci-stats" class="ci-stats"></div>
+    <div id="ci-requests-wrap" class="ci-requests-wrap hidden">
+      <div class="ci-requests-title">Заявки на вступление</div>
+      <div id="ci-requests" class="user-list ci-requests"></div>
+    </div>
     <div id="ci-members" class="user-list ci-members"></div>
     <input id="ci-add-search" class="modal-input hidden" placeholder="Кого добавить в чат">
     <div id="ci-add-list" class="user-list"></div>
@@ -753,6 +783,26 @@
       <button class="market-tab" data-shop-tab="gifts">Магазин</button>
       <button class="market-tab" data-shop-tab="frames">Рамки</button>
     </div>
+    <div class="market-filters" id="market-filters">
+      <input id="market-search" class="modal-input market-search" placeholder="Поиск по названию, продавцу или номеру" autocomplete="off">
+      <select id="market-kind" class="modal-input" title="Тип лота">
+        <option value="all">Все лоты</option>
+        <option value="gift">Подарки</option>
+        <option value="frame">Рамки</option>
+      </select>
+      <select id="market-rarity" class="modal-input" title="Редкость">
+        <option value="all">Любая редкость</option>
+        <option value="common">Обычные (1–3)</option>
+        <option value="rare">Редкие (4–6)</option>
+        <option value="epic">Эпические (7–8)</option>
+        <option value="vip">Только VIP</option>
+      </select>
+      <select id="market-sort" class="modal-input" title="Сортировка">
+        <option value="new">Сначала новые</option>
+        <option value="cheap">Сначала дешёвые</option>
+        <option value="exp">Сначала дорогие</option>
+      </select>
+    </div>
     <div id="shop-listings" class="market-body"></div>
     <div id="shop-inventory" class="market-body hidden"></div>
     <div id="shop-gifts" class="market-body hidden"></div>
@@ -771,6 +821,18 @@
     <div id="gift-grid" class="shop-grid"></div>
     <input id="gift-note" class="modal-input" maxlength="200" placeholder="Подпись к подарку (необязательно)">
     <button id="gift-send" class="primary" type="button">Отправить подарок</button>
+  </div>
+</div>
+
+<!-- УЛУЧШЕНИЕ ПОДАРКА/РАМКИ -->
+<div id="upgrade-modal" class="modal hidden">
+  <div class="modal-card shop-card">
+    <div class="modal-head">
+      <b id="upgrade-title">Улучшение</b>
+      <button class="ghost-btn" data-close="upgrade-modal">Закрыть</button>
+    </div>
+    <div id="upgrade-info" class="muted" style="margin-bottom:8px"></div>
+    <div id="upgrade-list" class="shop-grid"></div>
   </div>
 </div>
 
@@ -972,10 +1034,10 @@
 <input id="story-file" type="file" accept="image/*,video/*" hidden>
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=748bd8bb"></script>
-    <script src="config.js?v=748bd8bb"></script>
-    <script src="cloud.js?v=748bd8bb"></script>
-<script src="native.js?v=748bd8bb"></script>
-<script src="app.js?v=748bd8bb"></script>
+    <script src="supabase.js?v=cfdbec13"></script>
+    <script src="config.js?v=cfdbec13"></script>
+    <script src="cloud.js?v=cfdbec13"></script>
+<script src="native.js?v=cfdbec13"></script>
+<script src="app.js?v=cfdbec13"></script>
 </body>
 </html>
