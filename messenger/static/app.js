@@ -1367,19 +1367,7 @@ $('#chat-list').addEventListener('click', e => {
   const c = chats.find(x => String(x.id) === String(it.dataset.chat));
   if(c) openChat(c.id);
 });
-// на мобильных срабатывает раньше: открытие не теряется при пересборке списка
-$('#chat-list').addEventListener('pointerdown', e => {
-  if(e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-  if(e.target.closest('[data-cm]')) return;
-  const it = e.target.closest('.chat-item');
-  if(!it) return;
-  if(it.dataset.bot){ e.preventDefault(); openPremiumBot(); return; }
-  if(!it.dataset.chat) return;
-  const c = chats.find(x => String(x.id) === String(it.dataset.chat));
-  if(!c) return;
-  e.preventDefault();
-  openChat(c.id);
-});
+// открываем чат только по клику: pointerdown ломал прокрутку списка пальцем
 
 // ---------------- сообщения ----------------
 
