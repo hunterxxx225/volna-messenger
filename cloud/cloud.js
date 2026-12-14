@@ -122,7 +122,8 @@
     E_NOT_OWNED: 'У вас нет этого предмета',
     E_VIP_COVER: 'Такой фон профиля доступен только VIP',
     E_BAD_COVER: 'Неизвестный фон профиля',
-    E_CHAT_REQ: 'Заявка уже отправлена'
+    E_CHAT_REQ: 'Заявка уже отправлена',
+    E_NO_STYLE: 'Такого стиля подарка нет'
   };
 
   function ruErr(msg) {
@@ -1856,6 +1857,10 @@ var counts = {}, seen = {}, cmts = {};
 
   async function apiShop(me) {
     var g = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to').eq('active', true).order('price');
+    var stl = await sb.from('gift_styles').select('code,name,rarity,rarity_name,multiplier,animation,sort').eq('active', true).order('sort');
+    var styles = (stl.data || []).map(function (x) {
+      return { code: x.code, name: x.name, rarity: Number(x.rarity || 1), rarity_name: x.rarity_name || '', multiplier: Number(x.multiplier || 1), animation: x.animation || x.code };
+    });
     var m = await sb.from('market_items').select('id,code,kind,price,vip_only').eq('active', true).order('price');
     var buys = await sb.from('purchases').select('item_id').eq('user_id', me.id);
     var recv = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
@@ -1890,6 +1895,7 @@ var counts = {}, seen = {}, cmts = {};
       vip: vip,
       daily_available: !last || (Date.now() - last) > 20 * 3600000,
       daily_amount: vip ? 100 : 50,
+      styles: styles,
       gifts: (g.data || []).map(function (x) {
         return {
           id: x.id, code: x.code, price: x.price, vip_only: !!x.vip_only,
@@ -1920,7 +1926,8 @@ var counts = {}, seen = {}, cmts = {};
     var res = await sb.rpc('send_gift', {
       p_gift: Number(body.gift_id) || 0,
       p_to: body.to_user_id,
-      p_note: String(body.note || '').slice(0, 200) || null
+      p_note: String(body.note || '').slice(0, 200) || null,
+      p_style: String(body.style || 'classic')
     });
     if (res.error) fail(res.error.message);
     meCache = Object.assign({}, meCache, { coins: Number(res.data) });
@@ -2036,12 +2043,28 @@ var counts = {}, seen = {}, cmts = {};
     var codeById = {};
     catalog.forEach(function (g) { codeById[g.id] = g.code; });
 
+    var stl = await sb.from('gift_styles')
+      .select('code,name,rarity,rarity_name,multiplier,animation,sort')
+      .eq('active', true).order('sort');
+    var styles = (stl.data || []).map(function (x) {
+      return {
+        code: x.code, name: x.name, rarity: Number(x.rarity || 1),
+        rarity_name: x.rarity_name || '', multiplier: Number(x.multiplier || 1),
+        animation: x.animation || x.code, sort: Number(x.sort || 0)
+      };
+    });
+    var multBy = { classic: 1 };
+    styles.forEach(function (s) { multBy[s.code] = Number(s.multiplier || 1); });
+    function stylePrice(base, style) {
+      return Math.ceil(Number(base || 0) * (multBy[style || 'classic'] || 1));
+    }
+
     var lst = await sb.from('market_listings')
       .select('id,seller_id,gift_send_id,price,created_at,kind,frame_code,title')
       .eq('status', 'active').order('id', { ascending: false }).limit(200);
     var listingsRaw = lst.data || [];
 
-    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial')
+    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial,style')
       .eq('to_id', me.id).order('id', { ascending: false }).limit(200);
     var myList = await sb.from('market_listings').select('id,gift_send_id,price,status,kind,frame_code,title')
       .eq('seller_id', me.id).eq('status', 'active');
@@ -2050,9 +2073,12 @@ var counts = {}, seen = {}, cmts = {};
       .map(function (l) { return l.gift_send_id; });
     var sendMap = {};
     if (sendIds.length) {
-      var snd = await sb.from('gift_sends').select('id,gift_id,serial').in('id', sendIds);
+      var snd = await sb.from('gift_sends').select('id,gift_id,serial,style').in('id', sendIds);
       (snd.data || []).forEach(function (x) {
-        sendMap[x.id] = { gift_id: x.gift_id, code: codeById[x.gift_id] || 'gift', serial: x.serial || null };
+        sendMap[x.id] = {
+          gift_id: x.gift_id, code: codeById[x.gift_id] || 'gift',
+          serial: x.serial || null, style: x.style || 'classic'
+        };
       });
     }
 
@@ -2092,6 +2118,7 @@ var counts = {}, seen = {}, cmts = {};
       frame: p.frame || '',
       vip: vip,
       catalog: catalog,
+      styles: styles,
       listings: listingsRaw.map(function (l) {
         if (l.kind === 'frame') {
           var fm = framesByCode[l.frame_code] || {};
@@ -2106,7 +2133,7 @@ var counts = {}, seen = {}, cmts = {};
         var g = giftById[s.gift_id] || {};
         return {
           id: l.id, kind: 'gift', code: s.code || 'gift', gift_id: s.gift_id || null,
-          serial: s.serial || null, price: l.price,
+          serial: s.serial || null, style: s.style || 'classic', price: l.price,
           seller: names[l.seller_id] || 'Продавец', seller_id: l.seller_id,
           mine: l.seller_id === me.id, ts: Date.parse(l.created_at),
           tier: Number(g.tier || 0), vip_only: !!g.vip_only
@@ -2115,10 +2142,12 @@ var counts = {}, seen = {}, cmts = {};
       inventory: (mine.data || []).map(function (x) {
         var ll = listBySend[x.id];
         var g = giftById[x.gift_id] || {};
+        var st = x.style || 'classic';
         return {
           id: x.id, gift_id: x.gift_id, code: g.code || 'gift',
-          serial: x.serial || null, tier: Number(g.tier || 0),
-          base_price: Number(g.price || 0), exchange_price: Number(g.price || 0),
+          serial: x.serial || null, style: st, tier: Number(g.tier || 0),
+          base_price: Number(g.price || 0),
+          exchange_price: stylePrice(g.price, st),
           from: x.from_id ? (names[x.from_id] || '') : '',
           note: x.note || '',
           listed: !!ll,
@@ -2143,6 +2172,17 @@ var counts = {}, seen = {}, cmts = {};
     var res = await sb.rpc('upgrade_gift', {
       p_gift_send: Number(body.gift_send_id) || 0,
       p_to: Number(body.to_gift_id) || 0
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    var out = res.data || {};
+    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
+    return out;
+  }
+
+  async function apiGiftUpgradeStyle(me, body) {
+    var res = await sb.rpc('upgrade_gift_style', {
+      p_gift_send: Number(body.gift_send_id) || 0,
+      p_style: String(body.style || '')
     });
     if (res.error) fail(ruErr(res.error.message));
     var out = res.data || {};
@@ -2210,10 +2250,13 @@ var counts = {}, seen = {}, cmts = {};
   }
 
   async function apiGiftBuy(me, body) {
-    var res = await sb.rpc('buy_gift', { p_gift: Number(body.gift_id) || 0 });
+    var res = await sb.rpc('buy_gift', {
+      p_gift: Number(body.gift_id) || 0,
+      p_style: String(body.style || 'classic')
+    });
     if (res.error) fail(ruErr(res.error.message));
     meCache = Object.assign({}, meCache, { coins: Number(res.data) });
-    return { coins: Number(res.data) };
+    return { coins: Number(res.data), style: String(body.style || 'classic') };
   }
 
   async function apiGiftTransfer(me, body) {
@@ -2228,7 +2271,7 @@ var counts = {}, seen = {}, cmts = {};
   async function apiUserGifts(q) {
     var uid = q.get('user_id');
     if (!uid) fail('Не указан пользователь');
-    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial')
+    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial,style')
       .eq('to_id', uid).order('id', { ascending: false }).limit(60);
     if (rows.error) fail(rows.error.message);
     var gifts = await sb.from('gifts').select('id,code');
@@ -2246,6 +2289,7 @@ var counts = {}, seen = {}, cmts = {};
         id: r.id,
         code: codeById[r.gift_id] || 'gift',
         serial: r.serial || null,
+        style: r.style || 'classic',
         from: names[r.from_id] || '',
         note: r.note || '',
         ts: Date.parse(r.created_at)
@@ -2585,6 +2629,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/gift/buy' && method === 'POST') return apiGiftBuy(me, json || {});
     if (p === '/api/gift/exchange' && method === 'POST') return apiGiftExchange(me, json || {});
     if (p === '/api/gift/upgrade' && method === 'POST') return apiGiftUpgrade(me, json || {});
+    if (p === '/api/gift/upgrade-style' && method === 'POST') return apiGiftUpgradeStyle(me, json || {});
     if (p === '/api/frame/upgrade' && method === 'POST') return apiFrameUpgrade(me, json || {});
     if (p === '/api/gift/transfer' && method === 'POST') return apiGiftTransfer(me, json || {});
     if (p === '/api/shop') return apiShop(me);

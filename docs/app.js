@@ -4999,11 +4999,51 @@ function itemMeta(code, kind) {
   return giftMeta(code);
 }
 
+const STYLE_META = {
+  classic: { code: 'classic', name: 'Классический', rarity: 1, rarity_name: 'Обычная', multiplier: 1, animation: 'classic' },
+  neon: { code: 'neon', name: 'Неон', rarity: 2, rarity_name: 'Необычная', multiplier: 1.5, animation: 'neon' },
+  gold: { code: 'gold', name: 'Золото', rarity: 3, rarity_name: 'Редкая', multiplier: 2.5, animation: 'gold' },
+  ice: { code: 'ice', name: 'Лёд', rarity: 4, rarity_name: 'Эпическая', multiplier: 4, animation: 'ice' },
+  legend: { code: 'legend', name: 'Легенда', rarity: 5, rarity_name: 'Легендарная', multiplier: 7, animation: 'legend' }
+};
+const STYLE_ORDER = ['classic', 'neon', 'gold', 'ice', 'legend'];
+let SERVER_STYLES = null;
+
+function styleOrder() {
+  return (SERVER_STYLES && SERVER_STYLES.length)
+    ? SERVER_STYLES.slice().sort((a, b) => Number(a.sort || a.rarity || 0) - Number(b.sort || b.rarity || 0))
+    : STYLE_ORDER.map(c => STYLE_META[c]);
+}
+function styleMeta(code) {
+  const arr = styleOrder();
+  return arr.find(s => s.code === code) || STYLE_META[code] || STYLE_META.classic;
+}
+function styleMult(code) {
+  const s = styleMeta(code);
+  return Number(s && s.multiplier ? s.multiplier : 1);
+}
+function giftStylePrice(basePrice, style) {
+  return Math.ceil((Number(basePrice) || 0) * styleMult(style));
+}
+function styleClass(style) {
+  return 'style-' + (STYLE_META[style] ? style : 'classic');
+}
+function styleLabel(style) {
+  const s = styleMeta(style);
+  return s.name + ' · ' + s.rarity_name;
+}
+function maxStyleRarity() {
+  return styleOrder().reduce((m, s) => Math.max(m, Number(s.rarity || 1)), 1);
+}
+
 let marketCache = null;
 let shopCache = null;
 let shopTab = 'market';
 let marketFilter = { q: '', kind: 'all', rarity: 'all', sort: 'new' };
 let upgradeCtx = null;
+let catalogStyle = {};
+let giftStyleDraft = {};
+let giftPickStyle = 'classic';
 let giftTarget = null;
 let giftPick = null;
 let stickerPacks = [];
@@ -5050,22 +5090,30 @@ $('#am-logout').addEventListener('click', () => { closeModal('app-menu'); doLogo
 async function loadMarket(force) {
   if (marketCache && !force) return marketCache;
   marketCache = await api('/api/market');
+  if (marketCache && marketCache.styles && marketCache.styles.length) SERVER_STYLES = marketCache.styles;
   return marketCache;
 }
 
 async function loadShop(force) {
   if (shopCache && !force) return shopCache;
   shopCache = await api('/api/shop');
+  if (shopCache && shopCache.styles && shopCache.styles.length) SERVER_STYLES = shopCache.styles;
   return shopCache;
 }
 
 function marketCard(item) {
   const meta = itemMeta(item.code, item.kind);
+  const st = item.style || 'classic';
+  const stMeta = styleMeta(st);
   const el = document.createElement('div');
-  el.className = 'market-item' + (item.vip_only ? ' vip' : '');
+  el.className = 'market-item' + (item.vip_only ? ' vip' : '') + (item.kind === 'frame' ? '' : ' ' + styleClass(st));
+  el.dataset.style = st;
   let tags = '';
   if (item.kind === 'frame') tags += '<span class="rarity-tag frame">рамка</span>';
-  else if (item.tier) tags += '<span class="rarity-tag tier-' + item.tier + '">' + tierName(item.tier) + '</span>';
+  else {
+    tags += '<span class="rarity-tag style-badge style-badge-' + st + '">' + escHtml(stMeta.name) + ' · ' + escHtml(stMeta.rarity_name) + '</span>';
+    if (item.tier) tags += '<span class="rarity-tag tier-' + item.tier + '">' + tierName(item.tier) + '</span>';
+  }
   if (item.serial) tags += '<span class="rarity-tag serial">№' + item.serial + '</span>';
   el.innerHTML = '<div class="market-emoji">' + meta.e + '</div>' +
     '<div class="market-name">' + escHtml(meta.n) + '</div>' +
@@ -5114,7 +5162,9 @@ function filteredListings() {
     }
     if (q) {
       const meta = itemMeta(l.code, l.kind);
-      const hay = [meta.n, l.code, l.seller, l.serial ? '№' + l.serial : '', String(l.serial || ''), String(l.price)].join(' ').toLowerCase();
+      const sm = l.kind === 'frame' ? '' : styleMeta(l.style || 'classic');
+      const hay = [meta.n, l.code, l.seller, l.serial ? '№' + l.serial : '', String(l.serial || ''), String(l.price),
+        sm ? (sm.name + ' ' + sm.rarity_name) : ''].join(' ').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
@@ -5142,7 +5192,7 @@ function renderListings() {
   const grid = document.createElement('div');
   grid.className = 'market-grid';
   list.forEach(l => {
-    const card = marketCard({ code: l.code, kind: l.kind, tier: l.tier, serial: l.serial, vip_only: l.vip_only, price: l.price, seller: l.seller });
+    const card = marketCard({ code: l.code, kind: l.kind, tier: l.tier, serial: l.serial, style: l.style, vip_only: l.vip_only, price: l.price, seller: l.seller });
     if (l.mine) {
       const tag = document.createElement('div');
       tag.className = 'market-tag mine';
@@ -5186,8 +5236,11 @@ function renderInventory() {
   grid.className = 'market-grid';
   list.forEach(g => {
     const meta = giftMeta(g.code);
-    const canUp = catalog.some(x => x.price > (g.base_price || 0));
-    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, serial: g.serial, price: g.listed ? g.listing_price : 0, seller: g.from ? 'от ' + g.from : '' });
+    const st = g.style || 'classic';
+    const canUpGift = catalog.some(x => x.price > (g.base_price || 0));
+    const canUpStyle = styleOrder().some(s => Number(s.rarity) > Number(styleMeta(st).rarity));
+    const canUp = canUpGift || canUpStyle;
+    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, serial: g.serial, style: st, price: g.listed ? g.listing_price : 0, seller: g.from ? 'от ' + g.from : '' });
     const priceEl = card.querySelector('.market-price');
     priceEl.textContent = g.listed ? (g.listing_price + ' монет · продаётся') : ('обмен: +' + (g.exchange_price || 0) + ' монет');
     if (g.listed) {
@@ -5245,23 +5298,37 @@ function renderCatalog() {
   const grid = document.createElement('div');
   grid.className = 'market-grid';
   list.forEach(g => {
-    const meta = giftMeta(g.code);
-    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, vip_only: g.vip_only, price: g.price });
+    const sel = catalogStyle[g.code] || 'classic';
+    const stm = styleMeta(sel);
+    const price = giftStylePrice(g.price, sel);
+    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, vip_only: g.vip_only, price, style: sel });
     if (g.description) {
       const desc = document.createElement('div');
       desc.className = 'market-desc';
       desc.textContent = g.description;
       card.insertBefore(desc, card.querySelector('.market-price'));
     }
+    const picker = document.createElement('div');
+    picker.className = 'style-picker';
+    styleOrder().forEach(s => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'style-chip style-chip-' + s.code + (sel === s.code ? ' active' : '');
+      b.textContent = s.name;
+      b.title = s.name + ' · редкость: ' + s.rarity_name + ' · ' + giftStylePrice(g.price, s.code) + ' монет';
+      b.onclick = () => { catalogStyle[g.code] = s.code; renderCatalog(); };
+      picker.append(b);
+    });
+    card.append(picker);
     const acts = document.createElement('div');
     acts.className = 'market-actions';
     const buy = document.createElement('button');
     buy.className = 'buy';
     buy.textContent = 'Купить себе';
-    buy.onclick = () => buyGift(g.id);
+    buy.onclick = () => buyGift(g.id, sel);
     const send = document.createElement('button');
     send.textContent = 'Подарить';
-    send.onclick = () => chooseGiftPerson(g.id);
+    send.onclick = () => chooseGiftPerson(g.id, sel);
     acts.append(buy, send);
     card.append(acts);
     grid.append(card);
@@ -5420,7 +5487,8 @@ async function sellFrame(frameCode, suggest) {
 async function exchangeGift(giftSendId) {
   const g = ((marketCache && marketCache.inventory) || []).find(x => x.id === giftSendId);
   const price = g ? Number(g.exchange_price || 0) : 0;
-  if (!window.confirm('Обменять «' + giftMeta(g ? g.code : '').n + '» обратно в монеты за ' + price + '?')) return;
+  const sm = styleMeta(g && g.style);
+  if (!window.confirm('Обменять «' + giftMeta(g ? g.code : '').n + '» (стиль ' + sm.name + ') обратно в монеты за ' + price + '?')) return;
   try {
     const r = await api('/api/gift/exchange', { method: 'POST', body: { gift_send_id: giftSendId } });
     if (me) me.coins = r.coins;
@@ -5430,52 +5498,99 @@ async function exchangeGift(giftSendId) {
   } catch (e) { toast(e.message); }
 }
 
+function upgradeCard(opts) {
+  const m = itemMeta(opts.code, opts.kind);
+  const el = document.createElement('div');
+  el.className = 'shop-item' + (opts.vipOnly ? ' vip' : '') +
+    (opts.kind === 'frame' ? '' : ' ' + styleClass(opts.style || 'classic'));
+  el.innerHTML = '<div class="shop-emoji">' + m.e + '</div>' +
+    '<div class="shop-name">' + escHtml(m.n) + '</div>' +
+    (opts.sub ? '<div class="style-line">' + escHtml(opts.sub) + '</div>' : '') +
+    '<div class="shop-price">+' + opts.diff + ' монет</div>' +
+    (opts.vipOnly ? '<div class="muted" style="font-size:11px">только VIP</div>' : '');
+  const b = document.createElement('button');
+  b.className = 'primary small';
+  b.textContent = opts.btn || 'Улучшить';
+  b.onclick = opts.onClick;
+  el.append(b);
+  return el;
+}
+
 function startUpgrade(kind, item) {
   upgradeCtx = { kind, item };
   const meta = itemMeta(item.code, kind);
-  $('#upgrade-title').textContent = 'Улучшить: ' + meta.n;
+  $('#upgrade-title').textContent = 'Улучшить: ' + meta.n + (kind === 'gift' ? (' · ' + styleMeta(item.style || 'classic').name) : '');
   $('#upgrade-info').textContent = kind === 'frame'
     ? 'Доплатите разницу и получите рамку выше уровнем. Рамки нельзя купить — только улучшить или купить на рынке.'
-    : 'Доплатите разницу — подарок заменится на более ценный, серийный номер обновится. За редкие подарки дарятся рамки.';
+    : 'Можно сменить стиль этого же подарка на более редкий или улучшить до более ценного подарка — стиль сохранится.';
   const box = $('#upgrade-list');
   box.innerHTML = '';
-  let options = [];
-  const base = kind === 'frame' ? Number(item.price || 0) : Number(item.base_price || 0);
-  if (kind === 'gift') {
-    options = ((marketCache && marketCache.catalog) || [])
-      .filter(g => g.price > base)
-      .map(g => ({ id: g.id, code: g.code, price: g.price, diff: g.price - base, vip_only: g.vip_only }));
-  } else {
-    options = ((marketCache && marketCache.frames) || [])
+
+  if (kind === 'frame') {
+    const base = Number(item.price || 0);
+    const options = ((marketCache && marketCache.frames) || [])
       .filter(f => f.price > base && !f.owned)
-      .map(f => ({ id: f.code, code: f.code, price: f.price, diff: f.price - base, vip_only: f.vip_only }));
+      .sort((a, b) => a.price - b.price);
+    if (!options.length) box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
+    options.forEach(f => {
+      box.append(upgradeCard({
+        kind: 'frame', code: f.code, diff: f.price - base, vipOnly: f.vip_only,
+        onClick: () => doUpgrade({ mode: 'frame', code: f.code })
+      }));
+    });
+    $('#upgrade-modal').classList.remove('hidden');
+    return;
   }
-  options.sort((a, b) => a.price - b.price);
-  if (!options.length) {
-    box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
+
+  const curStyle = item.style || 'classic';
+  const curSm = styleMeta(curStyle);
+  const curEffective = giftStylePrice(item.base_price, curStyle);
+
+  const higherStyles = styleOrder()
+    .filter(s => Number(s.rarity) > Number(curSm.rarity))
+    .sort((a, b) => Number(a.rarity) - Number(b.rarity));
+  if (higherStyles.length) {
+    const t = document.createElement('div');
+    t.className = 'upgrade-section';
+    t.textContent = 'Другой стиль этого же подарка';
+    box.append(t);
+    higherStyles.forEach(s => {
+      const price = giftStylePrice(item.base_price, s.code);
+      box.append(upgradeCard({
+        kind: 'gift', code: item.code, style: s.code, diff: price - curEffective,
+        sub: s.name + ' · ' + s.rarity_name,
+        btn: 'Сменить стиль',
+        onClick: () => doUpgrade({ mode: 'style', style: s.code })
+      }));
+    });
   }
-  options.forEach(o => {
-    const m = itemMeta(o.code, kind);
-    const el = document.createElement('div');
-    el.className = 'shop-item' + (o.vip_only ? ' vip' : '');
-    el.innerHTML = '<div class="shop-emoji">' + m.e + '</div>' +
-      '<div class="shop-name">' + escHtml(m.n) + '</div>' +
-      '<div class="shop-price">+' + o.diff + ' монет</div>' +
-      (o.vip_only ? '<div class="muted" style="font-size:11px">только VIP</div>' : '');
-    const b = document.createElement('button');
-    b.className = 'primary small';
-    b.textContent = 'Улучшить';
-    b.onclick = () => doUpgrade(o);
-    el.append(b);
-    box.append(el);
-  });
+
+  const higherGifts = ((marketCache && marketCache.catalog) || [])
+    .filter(g => g.price > Number(item.base_price || 0))
+    .sort((a, b) => a.price - b.price);
+  if (higherGifts.length) {
+    const t = document.createElement('div');
+    t.className = 'upgrade-section';
+    t.textContent = 'Более ценный подарок · стиль «' + curSm.name + '» сохранится';
+    box.append(t);
+    higherGifts.forEach(g => {
+      const price = giftStylePrice(g.price, curStyle);
+      box.append(upgradeCard({
+        kind: 'gift', code: g.code, style: curStyle, diff: price - curEffective, vipOnly: g.vip_only,
+        sub: curSm.name + ' · ' + curSm.rarity_name,
+        btn: 'Улучшить подарок',
+        onClick: () => doUpgrade({ mode: 'gift', id: g.id, style: curStyle })
+      }));
+    });
+  }
+  if (!box.children.length) box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
   $('#upgrade-modal').classList.remove('hidden');
 }
 
 async function doUpgrade(opt) {
   if (!upgradeCtx) return;
   try {
-    if (upgradeCtx.kind === 'frame') {
+    if (upgradeCtx.kind === 'frame' || opt.mode === 'frame') {
       const r = await api('/api/frame/upgrade', { method: 'POST', body: { from_code: upgradeCtx.item.code, to_code: opt.code } });
       if (me && r.coins != null) me.coins = r.coins;
       if (me && r.frame) { me.frame = r.frame; applyFrameClass($('#me-avatar'), me.frame); }
@@ -5485,9 +5600,26 @@ async function doUpgrade(opt) {
       renderMarket();
       return;
     }
-    const r = await api('/api/gift/upgrade', { method: 'POST', body: { gift_send_id: upgradeCtx.item.id, to_gift_id: opt.id } });
+    if (opt.mode === 'style') {
+      const r = await api('/api/gift/upgrade-style', {
+        method: 'POST',
+        body: { gift_send_id: upgradeCtx.item.id, style: opt.style }
+      });
+      if (me && r.coins != null) me.coins = r.coins;
+      const sm = styleMeta(r.style || opt.style);
+      toast('Новый стиль: ' + sm.name + ' · ' + (r.rarity_name || sm.rarity_name));
+      $('#upgrade-modal').classList.add('hidden');
+      await Promise.all([loadMarket(true), loadShop(true)]);
+      renderMarket();
+      return;
+    }
+    const r = await api('/api/gift/upgrade', {
+      method: 'POST',
+      body: { gift_send_id: upgradeCtx.item.id, to_gift_id: opt.id }
+    });
     if (me && r.coins != null) me.coins = r.coins;
-    let msg = 'Подарок улучшен: ' + giftMeta(r.code).n + (r.serial ? ' №' + r.serial : '');
+    const sm = styleMeta(r.style || opt.style || 'classic');
+    let msg = 'Подарок улучшен: ' + giftMeta(r.code).n + ' · ' + sm.name + (r.serial ? ' №' + r.serial : '');
     if (r.bonus_frame) msg += ' · бонус: рамка ' + ((FRAME_META[r.bonus_frame] || {}).n || r.bonus_frame);
     toast(msg);
     $('#upgrade-modal').classList.add('hidden');
@@ -5518,20 +5650,22 @@ async function transferGift(giftSendId) {
   } catch (e) { toast(e.message); }
 }
 
-async function buyGift(giftId) {
+async function buyGift(giftId, style) {
+  const st = style || 'classic';
   try {
-    const r = await api('/api/gift/buy', { method: 'POST', body: { gift_id: giftId } });
+    const r = await api('/api/gift/buy', { method: 'POST', body: { gift_id: giftId, style: st } });
     if (me && r.coins != null) me.coins = r.coins;
-    toast('Подарок куплен — он в «Моих подарках»');
+    const sm = styleMeta(st);
+    toast('Куплен подарок · ' + sm.name + ' (' + sm.rarity_name + ')');
     await loadMarket(true);
     renderMarket();
   } catch (e) { toast(e.message); }
 }
 
-async function chooseGiftPerson(giftId) {
+async function chooseGiftPerson(giftId, style) {
   const person = pickPerson('Кому подарить? Номер:');
   if (!person) return;
-  openGiftModal(person, giftId);
+  openGiftModal(person, giftId, style);
 }
 
 async function buyMarketItem(it) {
@@ -5578,46 +5712,79 @@ document.querySelectorAll('[data-shop-tab]').forEach(t => {
 });
 
 // ---------- подарки ----------
-async function openGiftModal(user, giftId) {
+function renderGiftGrid(d) {
+  const grid = $('#gift-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  (d.gifts || []).forEach(g => {
+    const meta = giftMeta(g.code);
+    const st = giftStyleDraft[g.id] || 'classic';
+    const stm = styleMeta(st);
+    const price = giftStylePrice(g.price, st);
+    const el = document.createElement('div');
+    el.className = 'shop-item ' + styleClass(st) + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
+    el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
+      '<div class="shop-name">' + escHtml(meta.n) + '</div>' +
+      '<div class="style-line">' + escHtml(stm.name) + ' · ' + escHtml(stm.rarity_name) + '</div>' +
+      '<div class="shop-price">' + price + ' монет</div>';
+    const sel = document.createElement('select');
+    sel.className = 'gift-style-select';
+    styleOrder().forEach(s => {
+      const o = document.createElement('option');
+      o.value = s.code;
+      o.textContent = s.name + ' · ' + s.rarity_name + ' (' + giftStylePrice(g.price, s.code) + ')';
+      if (s.code === st) o.selected = true;
+      sel.append(o);
+    });
+    sel.addEventListener('click', ev => ev.stopPropagation());
+    sel.addEventListener('change', ev => {
+      ev.stopPropagation();
+      giftStyleDraft[g.id] = sel.value;
+      if (giftPick === g.id) giftPickStyle = sel.value;
+      renderGiftGrid(d);
+    });
+    el.append(sel);
+    el.onclick = () => {
+      giftPick = g.id;
+      giftPickStyle = giftStyleDraft[g.id] || 'classic';
+      [...grid.children].forEach(x => x.classList.remove('selected'));
+      el.classList.add('selected');
+    };
+    grid.append(el);
+  });
+}
+
+async function openGiftModal(user, giftId, stylePreset) {
   giftTarget = user;
   giftPick = giftId || null;
+  giftStyleDraft = {};
+  giftPickStyle = stylePreset || 'classic';
+  if (giftId) giftStyleDraft[giftId] = giftPickStyle;
   $('#gift-to').textContent = 'Кому: ' + (user.name || '') + (user.username ? ' · @' + user.username : '');
   $('#gift-note').value = '';
   $('#gift-grid').innerHTML = '<div class="muted">Загрузка…</div>';
   $('#gift-modal').classList.remove('hidden');
   try {
     const d = await loadShop(true);
-    const grid = $('#gift-grid');
-    grid.innerHTML = '';
-    (d.gifts || []).forEach(g => {
-      const meta = giftMeta(g.code);
-      const el = document.createElement('div');
-      el.className = 'shop-item' + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '');
-      el.innerHTML = '<div class="shop-emoji">' + meta.e + '</div>' +
-        '<div class="shop-name">' + meta.n + '</div>' +
-        '<div class="shop-price">' + g.price + ' монет</div>';
-      el.onclick = () => {
-        giftPick = g.id;
-        [...grid.children].forEach(x => x.classList.remove('selected'));
-        el.classList.add('selected');
-      };
-      grid.append(el);
-    });
+    renderGiftGrid(d);
   } catch (e) { toast(e.message); }
 }
 
 $('#gift-send').addEventListener('click', async () => {
   if (!giftTarget) return;
   if (!giftPick) { toast('Выберите подарок'); return; }
+  const style = giftStyleDraft[giftPick] || giftPickStyle || 'classic';
   try {
     const r = await api('/api/gift', { method: 'POST', body: {
       gift_id: giftPick,
       to_user_id: giftTarget.id,
-      note: $('#gift-note').value
+      note: $('#gift-note').value,
+      style: style
     } });
     if (me) me.coins = r.coins;
     closeModal('gift-modal');
-    toast('Подарок отправлен');
+    const sm = styleMeta(style);
+    toast('Подарок отправлен · ' + sm.name + ' (' + sm.rarity_name + ')');
     if (profileTarget && profileTarget.id === giftTarget.id) loadProfileGifts(giftTarget.id);
   } catch (e) { toast(e.message); }
 });
@@ -5633,10 +5800,18 @@ async function loadProfileGifts(userId) {
     if (!list.length) return;
     list.forEach(g => {
       const meta = giftMeta(g.code);
+      const st = g.style || 'classic';
+      const stm = styleMeta(st);
       const chip = document.createElement('span');
-      chip.className = 'gift-chip';
-      chip.textContent = meta.e + (g.serial ? ' №' + g.serial : '') + ' ' + (g.from || '');
-      chip.title = meta.n + (g.serial ? ' №' + g.serial : '') + (g.note ? ' · ' + g.note : '');
+      chip.className = 'gift-chip ' + styleClass(st);
+      const em = document.createElement('span');
+      em.className = 'gift-emoji';
+      em.textContent = meta.e;
+      chip.append(em);
+      const txt = document.createElement('span');
+      txt.textContent = (g.serial ? ' №' + g.serial : '') + ' · ' + stm.name + (g.from ? ' · ' + g.from : '');
+      chip.append(txt);
+      chip.title = meta.n + (g.serial ? ' №' + g.serial : '') + ' · стиль ' + stm.name + ' (' + stm.rarity_name + ')' + (g.note ? ' · ' + g.note : '');
       box.append(chip);
     });
     box.classList.remove('hidden');

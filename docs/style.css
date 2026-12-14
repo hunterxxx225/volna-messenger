@@ -2099,3 +2099,53 @@ a.bot-pay-btn.primary{color:#fff}
   .market-search{flex:1 1 100%}
 }
 
+/* ---------- стили подарков: редкость, свечение и анимации ---------- */
+.rarity-tag.style-badge{font-weight:600}
+.rarity-tag.style-badge-classic{color:#a9bccf}
+.rarity-tag.style-badge-neon{color:#67e8f9;border-color:rgba(34,211,238,.45);background:rgba(34,211,238,.1)}
+.rarity-tag.style-badge-gold{color:#f1d27a;border-color:rgba(233,200,107,.5);background:rgba(233,200,107,.1)}
+.rarity-tag.style-badge-ice{color:#bfe9ff;border-color:rgba(160,220,255,.55);background:rgba(140,210,255,.12)}
+.rarity-tag.style-badge-legend{color:#fff;border-color:rgba(220,160,255,.7);background:linear-gradient(135deg,rgba(255,120,220,.35),rgba(124,156,255,.35))}
+.style-picker{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+.style-chip{font-size:9.5px;padding:3px 6px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--muted);cursor:pointer;line-height:1.2}
+.style-chip.active{color:#fff;border-color:rgba(255,255,255,.35);background:rgba(63,123,255,.22)}
+.style-chip-neon.active{background:rgba(34,211,238,.2);border-color:rgba(34,211,238,.55);color:#d8fbff}
+.style-chip-gold.active{background:rgba(233,200,107,.2);border-color:rgba(233,200,107,.55);color:#fff2c4}
+.style-chip-ice.active{background:rgba(140,210,255,.22);border-color:rgba(140,210,255,.6);color:#e6f8ff}
+.style-chip-legend.active{background:linear-gradient(135deg,rgba(255,120,220,.3),rgba(124,156,255,.3));border-color:rgba(220,160,255,.65);color:#fff}
+.gift-style-select{font-size:10.5px;padding:4px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--text);width:100%;margin-top:2px}
+.style-line{font-size:10.5px;color:var(--muted);line-height:1.25}
+.upgrade-section{grid-column:1/-1;font-size:12px;font-weight:600;color:var(--muted);margin:4px 0 0}
+
+/* карточки со стилями */
+.market-item.style-neon{border-color:rgba(34,211,238,.55);box-shadow:0 0 18px rgba(34,211,238,.14),inset 0 0 26px rgba(34,211,238,.06)}
+.market-item.style-gold{border-color:rgba(233,200,107,.55);background:linear-gradient(180deg,rgba(233,200,107,.14),var(--panel))}
+.market-item.style-ice{border-color:rgba(160,220,255,.6);background:linear-gradient(180deg,rgba(140,210,255,.14),var(--panel))}
+.market-item.style-legend{border-color:rgba(220,160,255,.65);background:linear-gradient(140deg,rgba(255,120,220,.16),rgba(124,156,255,.16) 55%,rgba(120,255,220,.14)),var(--panel);box-shadow:0 0 22px rgba(180,120,255,.2)}
+.shop-item.style-neon{border-color:rgba(34,211,238,.55);box-shadow:0 0 14px rgba(34,211,238,.12)}
+.shop-item.style-gold{border-color:rgba(233,200,107,.55);background:linear-gradient(180deg,rgba(233,200,107,.12),var(--panel2))}
+.shop-item.style-ice{border-color:rgba(160,220,255,.6);background:linear-gradient(180deg,rgba(140,210,255,.12),var(--panel2))}
+.shop-item.style-legend{border-color:rgba(220,160,255,.65);background:linear-gradient(140deg,rgba(255,120,220,.14),rgba(124,156,255,.14) 55%,rgba(120,255,220,.12)),var(--panel2);box-shadow:0 0 18px rgba(180,120,255,.18)}
+.gift-chip.style-neon{border-color:rgba(34,211,238,.5);box-shadow:0 0 10px rgba(34,211,238,.2)}
+.gift-chip.style-gold{border-color:rgba(233,200,107,.5);color:#f5e3a8}
+.gift-chip.style-ice{border-color:rgba(160,220,255,.55);color:#d6f2ff}
+.gift-chip.style-legend{border-color:rgba(220,160,255,.65);color:#fff;background:linear-gradient(135deg,rgba(255,120,220,.2),rgba(124,156,255,.2))}
+.gift-chip .gift-emoji{display:inline-block}
+
+/* анимации */
+@keyframes giftFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes giftNeonPulse{0%,100%{transform:scale(1);filter:drop-shadow(0 0 6px #22d3ee)}50%{transform:scale(1.1);filter:drop-shadow(0 0 16px #22d3ee) drop-shadow(0 0 30px #a855f7)}}
+@keyframes giftGoldShine{0%{transform:rotate(-5deg) scale(1);filter:drop-shadow(0 0 8px #e9c86b) brightness(1)}50%{transform:rotate(5deg) scale(1.12);filter:drop-shadow(0 0 20px #ffd86b) brightness(1.28)}100%{transform:rotate(-5deg) scale(1);filter:drop-shadow(0 0 8px #e9c86b) brightness(1)}}
+@keyframes giftIceFloat{0%,100%{transform:translateY(0) rotate(-5deg);filter:drop-shadow(0 0 9px #9fe3ff) saturate(1)}50%{transform:translateY(-6px) rotate(5deg);filter:drop-shadow(0 0 18px #d6f4ff) saturate(1.5)}}
+@keyframes giftLegendAura{0%{transform:scale(1) rotate(0);filter:drop-shadow(0 0 10px #ff7ad9) drop-shadow(0 0 22px #7c9cff)}33%{transform:scale(1.1) rotate(-4deg);filter:drop-shadow(0 0 16px #ffd86b) drop-shadow(0 0 28px #7dffd4)}66%{transform:scale(1.05) rotate(4deg);filter:drop-shadow(0 0 16px #7c9cff) drop-shadow(0 0 28px #ff7ad9)}100%{transform:scale(1) rotate(0);filter:drop-shadow(0 0 10px #ff7ad9) drop-shadow(0 0 22px #7c9cff)}}
+
+.style-classic .market-emoji,.style-classic .shop-emoji,.gift-chip.style-classic .gift-emoji{animation:giftFloat 3s ease-in-out infinite}
+.style-neon .market-emoji,.style-neon .shop-emoji,.gift-chip.style-neon .gift-emoji{animation:giftNeonPulse 1.7s ease-in-out infinite}
+.style-gold .market-emoji,.style-gold .shop-emoji,.gift-chip.style-gold .gift-emoji{animation:giftGoldShine 2.4s ease-in-out infinite}
+.style-ice .market-emoji,.style-ice .shop-emoji,.gift-chip.style-ice .gift-emoji{animation:giftIceFloat 3s ease-in-out infinite}
+.style-legend .market-emoji,.style-legend .shop-emoji,.gift-chip.style-legend .gift-emoji{animation:giftLegendAura 2.8s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){
+  .market-emoji,.shop-emoji,.gift-emoji{animation:none!important}
+}
+
+
