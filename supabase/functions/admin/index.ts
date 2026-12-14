@@ -192,19 +192,65 @@ Deno.serve(async (req) => {
     return json({ ok: true, gift_id: Array.isArray(r) ? r[0] : r });
   }
 
+  if (action === 'dashboard') {
+    const r = await rest('rpc/admin_dashboard', { method: 'POST', body: '{}' });
+    if (r && (r as Record<string, unknown>).message) {
+      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    }
+    return json({ dashboard: r });
+  }
+
   if (action === 'coins') {
     const uid = String(body.user_id || '');
     const amount = Number(body.amount || 0);
     if (!uid) return json({ error: 'Не указан пользователь' }, 400);
-    const r = await rest('rpc/grant_coins', {
-      method: 'POST',
-      body: JSON.stringify({ p_uid: uid, p_amount: amount })
+    if (!amount) return json({ error: 'Сумма не указана' }, 400);
+
+    const rows = await rest('profiles?id=eq.' + uid + '&select=coins');
+    const row = Array.isArray(rows) && rows[0] ? rows[0] as Record<string, unknown> : null;
+    if (!row) return json({ error: 'Пользователь не найден' }, 404);
+
+    const next = Math.max(0, Number(row.coins || 0) + amount);
+    const upd = await rest('profiles?id=eq.' + uid, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ coins: next })
     });
-    if (r && (r as Record<string, unknown>).message) {
-      return json({ error: String((r as Record<string, unknown>).message) }, 400);
+    if (upd && typeof upd === 'object' && !Array.isArray(upd) && (upd as Record<string, unknown>).message) {
+      return json({ error: String((upd as Record<string, unknown>).message) }, 400);
     }
-    const coins = Array.isArray(r) ? r[0] : r;
-    return json({ ok: true, coins });
+
+    return json({ ok: true, coins: next });
+  }
+
+  if (action === 'gift') {
+    const uid = String(body.user_id || '');
+    const code = String(body.gift_code || '').trim().toLowerCase();
+    if (!uid || !code) return json({ error: 'Укажите пользователя и подарок' }, 400);
+
+    const gifts = await rest('gifts?code=eq.' + encodeURIComponent(code) + '&select=id');
+    const gift = Array.isArray(gifts) && gifts[0] ? gifts[0] as Record<string, unknown> : null;
+    if (!gift) return json({ error: 'Такого подарка нет: ' + code }, 404);
+
+    const ins = await rest('gift_sends', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ gift_id: gift.id, from_id: null, to_id: uid })
+    });
+    if (ins && typeof ins === 'object' && !Array.isArray(ins) && (ins as Record<string, unknown>).message) {
+      return json({ error: String((ins as Record<string, unknown>).message) }, 400);
+    }
+    const sendRow = Array.isArray(ins) && ins[0] ? ins[0] as Record<string, unknown> : null;
+
+    if (sendRow) {
+      await rest('gift_log', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ gift_send_id: sendRow.id, from_id: null, to_id: uid, kind: 'admin' })
+      });
+    }
+
+    return json({ ok: true, gift_id: sendRow ? sendRow.id : null, code });
   }
 
   if (action === 'beta') {

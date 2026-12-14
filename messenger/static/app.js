@@ -4938,7 +4938,7 @@ $('#am-shop').addEventListener('click', () => { closeModal('app-menu'); openShop
 $('#am-stickers').addEventListener('click', () => { closeModal('app-menu'); openStickerManager(); });
 $('#am-beta').addEventListener('click', () => { closeModal('app-menu'); openBetaModal(); });
 $('#am-bug').addEventListener('click', () => { closeModal('app-menu'); openBugModal(); });
-$('#am-admin').addEventListener('click', () => { closeModal('app-menu'); openAdmin(); });
+$('#am-admin').addEventListener('click', () => { closeModal('app-menu'); location.href = 'admin.html'; });
 $('#am-logout').addEventListener('click', () => { closeModal('app-menu'); doLogout(); });
 
 // ---------- рынок ----------

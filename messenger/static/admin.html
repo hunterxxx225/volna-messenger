@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Волна — админ-панель</title>
+<style>
+  :root{--bg:#0b1119;--panel:#141d27;--panel2:#1a2531;--text:#e9edf1;--muted:#7d8e9e;
+    --accent:#5288c1;--line:#0f1720;--ok:#8fd48b;--bad:#f0a58f;--gold:#e3c26a}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:var(--bg);color:var(--text);display:flex;min-height:100vh}
+  a{color:#8fc0ee;text-decoration:none}
+  .side{width:230px;flex:0 0 230px;background:var(--panel);border-right:1px solid var(--line);
+    padding:18px 12px;display:flex;flex-direction:column;gap:14px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+  .logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#5b8fd0,#3a6ea8);
+    display:grid;place-items:center;font-weight:700}
+  .brand small{display:block;font-size:11px;color:var(--muted);font-weight:400}
+  .nav{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+  .nav button{display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;
+    border:0;color:var(--text);text-align:left;padding:10px 12px;border-radius:10px;font-size:14px;cursor:pointer}
+  .nav button:hover{background:var(--panel2)}
+  .nav button.active{background:var(--accent);color:#fff}
+  .nav em{font-style:normal;font-size:11px;background:var(--panel2);color:var(--muted);padding:2px 7px;border-radius:999px}
+  .nav button.active em{background:rgba(255,255,255,.2);color:#fff}
+  .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:8px;font-size:12px}
+  .side-foot .link{color:var(--muted)}
+  .main{flex:1;min-width:0;padding:22px 26px 40px}
+  h1{margin:0 0 4px;font-size:22px}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .card b{display:block;font-size:24px;font-weight:600}
+  .card span{font-size:12px;color:var(--muted)}
+  .card.gold b{color:var(--gold)}
+  .card.bad b{color:var(--bad)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .panel h3{margin:0 0 12px;font-size:14px;font-weight:600}
+  .chart{display:flex;align-items:flex-end;gap:8px;height:120px}
+  .bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .bar i{display:block;width:100%;background:linear-gradient(180deg,#5b95cf,#2b5278);border-radius:6px 6px 2px 2px;min-height:3px}
+  .bar span{font-size:10px;color:var(--muted)}
+  .bar b{font-size:10px;color:var(--muted);font-weight:400}
+  .list{display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:10px 12px}
+  .row.clickable{cursor:pointer}
+  .row.clickable:hover{background:var(--panel2)}
+  .row-body{flex:1;min-width:0}
+  .row-title{font-size:14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .row-sub{font-size:12px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tag{font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--panel2);color:var(--muted)}
+  .tag.on{color:var(--ok)} .tag.bad{color:var(--bad)} .tag.vip{color:var(--gold)}
+  .btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  button.btn{font-size:12px;padding:6px 10px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);
+    color:var(--text);cursor:pointer}
+  button.btn:hover{background:#22303d}
+  button.btn.ok{color:var(--ok)} button.btn.danger{color:var(--bad)} button.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  input.search{width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--line);background:var(--panel);
+    color:var(--text);font-size:14px;margin-bottom:12px}
+  .hidden{display:none!important}
+  .login{flex:1;display:grid;place-items:center;padding:30px}
+  .login-card{width:min(340px,100%);background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;text-align:center}
+  .login-card input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);margin:12px 0 8px}
+  .err{color:var(--bad);font-size:12px;min-height:16px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
+    padding:10px 16px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+  .empty{color:var(--muted);font-size:13px;padding:16px 4px}
+  @media(max-width:820px){
+    body{flex-direction:column}
+    .side{width:100%;flex:0 0 auto;height:auto;position:static;flex-direction:row;align-items:center;overflow:hidden;padding:10px;gap:10px}
+    .brand{flex:0 0 auto}
+    .brand div{display:none}
+    .brand small{display:none}
+    .nav{flex-direction:row;margin:0;flex:1 1 auto;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+    .nav::-webkit-scrollbar{display:none}
+    .nav button{white-space:nowrap;padding:8px 10px;font-size:13px;flex:0 0 auto}
+    .side-foot{display:none}
+    .main{padding:16px}
+    .grid2{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+
+<aside class="side">
+  <div class="brand"><span class="logo">W</span><div>Волна<small>админ-панель</small></div></div>
+  <nav class="nav">
+    <button class="active" data-tab="overview">Обзор</button>
+    <button data-tab="users">Пользователи <em id="cnt-users"></em></button>
+    <button data-tab="chats">Чаты</button>
+    <button data-tab="orders">Заказы <em id="cnt-orders"></em></button>
+    <button data-tab="reports">Жалобы <em id="cnt-reports"></em></button>
+    <button data-tab="beta">Бета <em id="cnt-beta"></em></button>
+    <button data-tab="economy">Экономика</button>
+  </nav>
+  <div class="side-foot">
+    <a class="link" href="./">← В приложение</a>
+    <a class="link" href="#" id="logout">Выйти из админки</a>
+  </div>
+</aside>
+
+<main class="main">
+  <div id="login" class="login hidden">
+    <div class="login-card">
+      <div style="font-size:22px">🔒</div>
+      <h3 style="margin:8px 0 4px">Вход в админку</h3>
+      <div style="color:var(--muted);font-size:13px">Нужен пароль администратора</div>
+      <input id="pass" type="password" placeholder="Пароль" autocomplete="current-password">
+      <div id="login-err" class="err"></div>
+      <button id="enter" class="btn primary" style="width:100%;padding:11px;font-size:14px">Войти</button>
+    </div>
+  </div>
+
+  <div id="app" class="hidden">
+    <h1 id="title">Обзор</h1>
+    <div class="sub" id="subtitle">Сводка по мессенджеру</div>
+
+    <section id="p-overview">
+      <div class="cards" id="stat-cards"></div>
+      <div class="grid2">
+        <div class="panel"><h3>Сообщения за 7 дней</h3><div class="chart" id="chart-msgs"></div></div>
+        <div class="panel"><h3>Новые пользователи за 7 дней</h3><div class="chart" id="chart-users"></div></div>
+      </div>
+      <div class="panel"><h3>Топ по монетам</h3><div class="list" id="top-users"></div></div>
+    </section>
+
+    <section id="p-users" class="hidden">
+      <input class="search" id="user-search" placeholder="Поиск: имя, @логин, почта">
+      <div class="list" id="users-list"></div>
+    </section>
+
+    <section id="p-chats" class="hidden">
+      <input class="search" id="chat-search" placeholder="Поиск чата по названию">
+      <div class="list" id="chats-list"></div>
+      <div id="chat-view" class="hidden" style="margin-top:12px">
+        <button class="btn" id="chat-back">← Назад</button>
+        <div class="list" id="msgs-list" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+    <section id="p-orders" class="hidden">
+      <div class="list" id="orders-list"></div>
+    </section>
+
+    <section id="p-reports" class="hidden">
+      <div class="list" id="reports-list"></div>
+    </section>
+
+    <section id="p-beta" class="hidden">
+      <div class="list" id="beta-list"></div>
+    </section>
+
+    <section id="p-economy" class="hidden">
+      <div class="cards" id="economy-cards"></div>
+      <div class="panel"><h3>Операции с монетами</h3>
+        <div class="sub" style="margin:0 0 10px">Начисление и списание доступны в разделе «Пользователи».</div>
+        <a class="btn" href="#" id="goto-users">Перейти к пользователям</a>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const cfg = window.VOLNA_CLOUD || {};
+const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true } });
+const ADMIN_KEY = 'volna.admin.pass';
+let state = { tab: 'overview', users: [], chats: [], orders: [], reports: [], beta: [], dashboard: null, q: '' };
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+function pass() { try { return localStorage.getItem(ADMIN_KEY) || ''; } catch (e) { return ''; } }
+
+async function adminApi(action, extra) {
+  const sess = await sb.auth.getSession();
+  const tok = sess && sess.data && sess.data.session ? sess.data.session.access_token : '';
+  const res = await fetch(cfg.url + '/functions/v1/admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: cfg.key, Authorization: 'Bearer ' + tok },
+    body: JSON.stringify(Object.assign({ action, admin_password: pass() }, extra || {}))
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Ошибка админки');
+  return data;
+}
+
+async function boot() {
+  const sess = await sb.auth.getSession();
+  if (!sess || !sess.data || !sess.data.session) {
+    $('#login').classList.remove('hidden');
+    $('#login-err').textContent = 'Сначала войдите в приложение, затем откройте админку.';
+    $('#enter').disabled = true;
+    return;
+  }
+  if (!pass()) { showLogin(); return; }
+  try {
+    await adminApi('ping');
+    showApp();
+  } catch (e) {
+    try { localStorage.removeItem(ADMIN_KEY); } catch (_e) {}
+    showLogin(e.message);
+  }
+}
+
+function showLogin(err) {
+  $('#login').classList.remove('hidden');
+  $('#app').classList.add('hidden');
+  if (err) $('#login-err').textContent = err;
+}
+
+function showApp() {
+  $('#login').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+  loadAll();
+}
+
+$('#enter').addEventListener('click', async () => {
+  const v = ($('#pass').value || '').trim();
+  if (!v) { $('#login-err').textContent = 'Введите пароль'; return; }
+  try { localStorage.setItem(ADMIN_KEY, v); } catch (e) {}
+  try {
+    await adminApi('ping');
+    $('#login-err').textContent = '';
+    showApp();
+  } catch (e) {
+    try { localStorage.removeItem(ADMIN_KEY); } catch (_e) {}
+    $('#login-err').textContent = e.message;
+  }
+});
+$('#pass').addEventListener('keydown', e => { if (e.key === 'Enter') $('#enter').click(); });
+$('#logout').addEventListener('click', e => {
+  e.preventDefault();
+  try { localStorage.removeItem(ADMIN_KEY); } catch (_e) {}
+  location.reload();
+});
+
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+function switchTab(tab) {
+  state.tab = tab;
+  document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['overview', 'users', 'chats', 'orders', 'reports', 'beta', 'economy'].forEach(t => {
+    $('#p-' + t).classList.toggle('hidden', t !== tab);
+  });
+  const titles = {
+    overview: ['Обзор', 'Сводка по мессенджеру'],
+    users: ['Пользователи', 'Аккаунты, монеты, VIP и подарки'],
+    chats: ['Чаты', 'Переписки и сообщения'],
+    orders: ['Заказы', 'Подписка «Волна Премиум»'],
+    reports: ['Жалобы', 'Сообщения, пользователи и баги'],
+    beta: ['Бета-тест', 'Заявки на участие'],
+    economy: ['Экономика', 'Монеты и подарки']
+  };
+  $('#title').textContent = titles[tab][0];
+  $('#subtitle').textContent = titles[tab][1];
+  if (tab === 'overview') renderOverview();
+  if (tab === 'users') renderUsers();
+  if (tab === 'chats') renderChats();
+  if (tab === 'orders') renderOrders();
+  if (tab === 'reports') renderReports();
+  if (tab === 'beta') renderBeta();
+  if (tab === 'economy') renderEconomy();
+}
+
+async function loadAll() {
+  try {
+    const d = await adminApi('dashboard');
+    state.dashboard = d.dashboard || {};
+    renderOverview();
+  } catch (e) { toast(e.message); }
+
+  adminApi('users').then(d => { state.users = d.users || []; count('cnt-users', state.users.length); if (state.tab === 'users') renderUsers(); }).catch(() => {});
+  adminApi('chats').then(d => { state.chats = d.chats || []; }).catch(() => {});
+  adminApi('orders').then(d => {
+    state.orders = d.orders || [];
+    count('cnt-orders', state.orders.filter(o => o.status === 'pending' || o.status === 'review').length);
+    if (state.tab === 'orders') renderOrders();
+  }).catch(() => {});
+  adminApi('reports').then(d => {
+    state.reports = d.reports || [];
+    count('cnt-reports', state.reports.filter(r => r.status === 'new').length);
+    if (state.tab === 'reports') renderReports();
+  }).catch(() => {});
+  adminApi('beta').then(d => {
+    state.beta = d.requests || [];
+    count('cnt-beta', state.beta.filter(r => r.status === 'new').length);
+    if (state.tab === 'beta') renderBeta();
+  }).catch(() => {});
+}
+
+function count(id, n) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = n ? String(n) : '';
+}
+
+function statCard(value, label, cls) {
+  return '<div class="card ' + (cls || '') + '"><b>' + value + '</b><span>' + label + '</span></div>';
+}
+
+function renderOverview() {
+  const d = state.dashboard || {};
+  $('#stat-cards').innerHTML = [
+    statCard(d.users ?? '—', 'пользователей'),
+    statCard(d.chats ?? '—', 'чатов'),
+    statCard(d.messages ?? '—', 'сообщений'),
+    statCard(d.vip ?? '—', 'VIP', 'gold'),
+    statCard(d.coins_total ?? '—', 'монет в обороте', 'gold'),
+    statCard(d.gifts_sent ?? '—', 'подарков'),
+    statCard(d.orders_open ?? '—', 'заказов в работе', 'bad'),
+    statCard(d.orders_paid ?? '—', 'оплачено заказов')
+  ].join('');
+  drawChart('chart-msgs', d.messages_7d || []);
+  drawChart('chart-users', d.users_7d || []);
+  const top = d.top_users || [];
+  $('#top-users').innerHTML = top.length
+    ? top.map(u => '<div class="row"><div class="row-body"><div class="row-title">' + esc(u.display_name || u.username) +
+        ' <span class="tag">@' + esc(u.username) + '</span></div></div><b style="color:var(--gold)">' +
+        (u.coins || 0) + '</b></div>').join('')
+    : '<div class="empty">Пока нет данных</div>';
+}
+
+function drawChart(id, series) {
+  const box = document.getElementById(id);
+  if (!box) return;
+  const max = Math.max(1, ...series.map(x => Number(x.n) || 0));
+  box.innerHTML = series.map(x => {
+    const h = Math.round((Number(x.n) || 0) / max * 92) + 3;
+    return '<div class="bar"><b>' + (x.n || 0) + '</b><i style="height:' + h + 'px"></i><span>' + esc(x.d) + '</span></div>';
+  }).join('');
+}
+
+function userMatches(u, q) {
+  if (!q) return true;
+  return ((u.name || '') + ' ' + (u.username || '') + ' ' + (u.email || '')).toLowerCase().indexOf(q) >= 0;
+}
+
+function renderUsers() {
+  const box = $('#users-list');
+  if (!box) return;
+  const q = (state.q || '').toLowerCase();
+  const list = state.users.filter(u => userMatches(u, q));
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="empty">Никого не найдено</div>'; return; }
+  list.forEach(u => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const body = document.createElement('div');
+    body.className = 'row-body';
+    const until = u.premium_until ? new Date(u.premium_until).toLocaleDateString('ru-RU') : '';
+    body.innerHTML = '<div class="row-title">' + esc(u.name || 'Без имени') +
+      (u.banned ? ' <span class="tag bad">забанен</span>' : '') +
+      (u.premium ? ' <span class="tag vip">VIP' + (until ? ' до ' + until : '') + '</span>' : '') +
+      (u.beta ? ' <span class="tag on">бета</span>' : '') +
+      '</div><div class="row-sub">@' + esc(u.username || '') + ' · ' + (u.coins || 0) + ' монет' +
+      (u.email ? ' · ' + esc(u.email) : '') + '</div>';
+    const btns = document.createElement('div');
+    btns.className = 'btns';
+
+    const mk = (label, cls, fn) => {
+      const b = document.createElement('button');
+      b.className = 'btn ' + (cls || '');
+      b.textContent = label;
+      b.onclick = fn;
+      btns.append(b);
+    };
+
+    mk('Монеты', '', async () => {
+      const v = window.prompt('Сколько монет начислить (можно минус):', '100');
+      if (v === null) return;
+      const amount = parseInt(v, 10);
+      if (!amount) { toast('Укажите сумму'); return; }
+      try {
+        const r = await adminApi('coins', { user_id: u.id, amount });
+        u.coins = r.coins;
+        toast('Баланс: ' + r.coins + ' монет');
+        renderUsers();
+        loadAll();
+      } catch (e) { toast(e.message); }
+    });
+
+    mk('Подарок', '', async () => {
+      const code = (window.prompt('Подарок: rose, heart, star, crown, rocket, diamond', 'rose') || '').trim();
+      if (!code) return;
+      try { await adminApi('gift', { user_id: u.id, gift_code: code }); toast('Подарок выдан'); }
+      catch (e) { toast(e.message); }
+    });
+
+    mk(u.premium ? 'Снять VIP' : 'VIP', '', async () => {
+      try {
+        if (u.premium) {
+          await adminApi('premium', { user_id: u.id, revoke: true });
+          u.premium = false; u.premium_until = null;
+          toast('VIP снят');
+        } else {
+          const v = window.prompt('VIP на сколько дней?', '30');
+          const days = parseInt(v, 10);
+          if (!days) return;
+          const r = await adminApi('premium', { user_id: u.id, days });
+          u.premium = true; u.premium_until = r.until;
+          toast('VIP до ' + new Date(r.until).toLocaleDateString('ru-RU'));
+        }
+        renderUsers();
+      } catch (e) { toast(e.message); }
+    });
+
+    mk(u.banned ? 'Разбанить' : 'Забанить', u.banned ? 'ok' : 'danger', async () => {
+      try {
+        await adminApi('ban', { user_id: u.id, banned: !u.banned });
+        u.banned = !u.banned;
+        toast(u.banned ? 'Забанен' : 'Разбанен');
+        renderUsers();
+      } catch (e) { toast(e.message); }
+    });
+
+    row.append(body, btns);
+    box.append(row);
+  });
+}
+
+$('#user-search').addEventListener('input', e => { state.q = e.target.value; renderUsers(); });
+
+function renderChats() {
+  const box = $('#chats-list');
+  if (!box) return;
+  const q = ($('#chat-search').value || '').toLowerCase();
+  const list = state.chats.filter(c => !q || (c.title || '').toLowerCase().indexOf(q) >= 0);
+  box.innerHTML = '';
+  if (!list.length) { box.innerHTML = '<div class="empty">Чатов нет</div>'; return; }
+  list.forEach(c => {
+    const row = document.createElement('div');
+    row.className = 'row clickable';
+    row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(c.title) +
+      '</div><div class="row-sub">' + c.members + ' участников · ' + c.msgs + ' сообщений</div></div><span class="tag">' +
+      (c.type === 'channel' ? 'канал' : c.type === 'group' ? 'группа' : 'личный') + '</span>';
+    row.onclick = () => openChat(c);
+    box.append(row);
+  });
+}
+$('#chat-search').addEventListener('input', renderChats);
+
+async function openChat(c) {
+  $('#chats-list').classList.add('hidden');
+  $('#chat-view').classList.remove('hidden');
+  const box = $('#msgs-list');
+  box.innerHTML = '<div class="empty">Загрузка…</div>';
+  try {
+    const d = await adminApi('messages', { chat_id: c.id });
+    box.innerHTML = '';
+    (d.messages || []).forEach(m => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const body = document.createElement('div');
+      body.className = 'row-body';
+      body.innerHTML = '<div class="row-title">' + esc(m.author) + ' <span class="tag">' + esc(m.kind) + '</span></div>' +
+        '<div class="row-sub">' + esc(m.deleted ? '(удалено)' : (m.text || '')) + '</div>';
+      const btns = document.createElement('div');
+      btns.className = 'btns';
+      if (!m.deleted) {
+        const b = document.createElement('button');
+        b.className = 'btn danger';
+        b.textContent = 'Удалить';
+        b.onclick = async () => {
+          try { await adminApi('msg-delete', { message_id: m.id }); m.deleted = true; toast('Удалено'); openChat(c); }
+          catch (e) { toast(e.message); }
+        };
+        btns.append(b);
+      }
+      row.append(body, btns);
+      box.append(row);
+    });
+    if (!box.children.length) box.innerHTML = '<div class="empty">Сообщений нет</div>';
+  } catch (e) { box.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+}
+$('#chat-back').addEventListener('click', () => {
+  $('#chat-view').classList.add('hidden');
+  $('#chats-list').classList.remove('hidden');
+});
+
+function renderOrders() {
+  const box = $('#orders-list');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!state.orders.length) { box.innerHTML = '<div class="empty">Заказов нет</div>'; return; }
+  state.orders.forEach(o => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const status = o.status === 'paid' ? '<span class="tag on">оплачен</span>' :
+      o.status === 'review' ? '<span class="tag bad">проверить</span>' : '<span class="tag">ожидает</span>';
+    row.innerHTML = '<div class="row-body"><div class="row-title">#' + o.id + ' · ' + esc(o.name || o.username) + ' ' + status +
+      '</div><div class="row-sub">' + esc(o.plan) + ' · ' + o.days + ' дн. · ' + o.amount + ' ₽</div></div>';
+    const btns = document.createElement('div');
+    btns.className = 'btns';
+    if (o.status !== 'paid') {
+      const b = document.createElement('button');
+      b.className = 'btn ok';
+      b.textContent = 'Подтвердить';
+      b.onclick = async () => {
+        try { await adminApi('order-confirm', { order_id: o.id, paid_amount: o.amount }); toast('Подтверждено'); loadAll(); renderOrders(); }
+        catch (e) { toast(e.message); }
+      };
+      btns.append(b);
+    }
+    row.append(btns);
+    box.append(row);
+  });
+}
+
+function renderReports() {
+  const box = $('#reports-list');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!state.reports.length) { box.innerHTML = '<div class="empty">Жалоб нет</div>'; return; }
+  state.reports.forEach(r => {
+    const kind = r.kind === 'user' ? 'пользователь' : r.kind === 'bug' ? 'баг' : 'сообщение';
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<div class="row-body"><div class="row-title">#' + r.id + ' · ' + kind +
+      ' <span class="tag ' + (r.status === 'new' ? 'bad' : 'on') + '">' + (r.status === 'new' ? 'новая' : 'закрыта') + '</span>' +
+      '</div><div class="row-sub">' + esc(r.reason || '') + (r.contact ? ' · ' + esc(r.contact) : '') + '</div></div>';
+    const btns = document.createElement('div');
+    btns.className = 'btns';
+    if (r.status === 'new') {
+      const close = document.createElement('button');
+      close.className = 'btn ok';
+      close.textContent = 'Закрыть';
+      close.onclick = async () => {
+        try { await adminApi('report-resolve', { report_id: r.id, status: 'done' }); r.status = 'done'; toast('Закрыто'); renderReports(); }
+        catch (e) { toast(e.message); }
+      };
+      btns.append(close);
+    }
+    row.append(btns);
+    box.append(row);
+  });
+}
+
+function renderBeta() {
+  const box = $('#beta-list');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!state.beta.length) { box.innerHTML = '<div class="empty">Заявок нет</div>'; return; }
+  state.beta.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = '<div class="row-body"><div class="row-title">' + esc(r.name || r.username) +
+      ' <span class="tag ' + (r.status === 'new' ? '' : r.status === 'approved' ? 'on' : 'bad') + '">' +
+      (r.status === 'new' ? 'новая' : r.status === 'approved' ? 'одобрена' : 'отклонена') + '</span></div>' +
+      '<div class="row-sub">@' + esc(r.username) + (r.contact ? ' · ' + esc(r.contact) : '') + ' · ' + esc(r.about || '') + '</div></div>';
+    const btns = document.createElement('div');
+    btns.className = 'btns';
+    if (r.status === 'new') {
+      const ok = document.createElement('button');
+      ok.className = 'btn ok';
+      ok.textContent = 'Одобрить';
+      ok.onclick = async () => {
+        try { await adminApi('beta-decide', { request_id: r.id, approve: true }); r.status = 'approved'; toast('Одобрено'); renderBeta(); loadAll(); }
+        catch (e) { toast(e.message); }
+      };
+      const no = document.createElement('button');
+      no.className = 'btn danger';
+      no.textContent = 'Отклонить';
+      no.onclick = async () => {
+        try { await adminApi('beta-decide', { request_id: r.id, approve: false }); r.status = 'rejected'; toast('Отклонено'); renderBeta(); }
+        catch (e) { toast(e.message); }
+      };
+      btns.append(ok, no);
+    }
+    row.append(btns);
+    box.append(row);
+  });
+}
+
+function renderEconomy() {
+  const d = state.dashboard || {};
+  $('#economy-cards').innerHTML = [
+    statCard(d.coins_total ?? '—', 'монет в обороте', 'gold'),
+    statCard(d.gifts_sent ?? '—', 'подарков выдано'),
+    statCard(d.listings_active ?? '—', 'лотов на рынке'),
+    statCard(d.sticker_packs ?? '—', 'стикер-паков')
+  ].join('');
+}
+$('#goto-users').addEventListener('click', e => { e.preventDefault(); switchTab('users'); });
+
+boot();
+</script>
+</body>
+</html>
