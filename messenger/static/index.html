@@ -14,6 +14,7 @@
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="v2.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -97,9 +98,13 @@
           <path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/>
         </svg></span>
         <span class="brand-text"><b>Волна</b><small>мессенджер</small></span>
+        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 2.0">2.0</button>
       </div>
       <div class="head-actions">
-        <button id="btn-search" class="round-btn" title="Поиск по чатам и сообщениям (Ctrl+K)">
+        <button id="btn-cmdk" class="round-btn v2-palette-btn" title="Панель команд (Ctrl+K)" aria-label="Панель команд">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 2.5l2.1 5.9 5.9 2.1-5.9 2.1L12 18.5l-2.1-5.9L4 10.5l5.9-2.1L12 2.5z" fill="currentColor"/><path d="M19 15.5l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6z" fill="currentColor" opacity=".65"/></svg>
+        </button>
+        <button id="btn-search" class="round-btn" title="Поиск по чатам и сообщениям">
           <svg viewBox="0 0 24 24" width="20" height="20"><path d="M10.5 3a7.5 7.5 0 1 0 4.55 13.45l4.25 4.25 1.4-1.4-4.25-4.25A7.5 7.5 0 0 0 10.5 3zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z" fill="currentColor"/></svg>
         </button>
         <button id="btn-new" class="round-btn accent" title="Новый чат">
@@ -141,7 +146,7 @@
         <button class="primary" id="empty-new">Написать</button>
         <button class="ghost-btn" id="empty-channel">Создать канал</button>
       </div>
-      <div class="empty-hint">Ctrl+K — поиск по чатам и сообщениям</div>
+      <div class="empty-hint"><kbd>Ctrl</kbd> + <kbd>K</kbd> — панель команд и чатов</div>
     </div>
 
     <div id="chat" class="chat hidden">
@@ -497,6 +502,16 @@
       </div>
     </div>
 
+    <div class="settings-row">
+      <span>Компактный режим</span>
+      <button class="ghost-btn" id="v2-compact-toggle" type="button">Выкл</button>
+    </div>
+
+    <div class="settings-row">
+      <span>Плавные эффекты</span>
+      <button class="ghost-btn" id="v2-fx-toggle" type="button">Вкл</button>
+    </div>
+
     </div>
 
     <div class="settings-section">
@@ -524,6 +539,7 @@
 
     <div class="settings-section">
       <div class="settings-title">Помощь и бета</div>
+      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 2.0 <span>›</span></button>
       <button class="settings-link" id="open-beta">Бета-тест <span>›</span></button>
       <button class="settings-link" id="open-bug">Сообщить о баге <span>›</span></button>
       <a class="settings-link" id="settings-install" href="install.html">Установить приложение <span>›</span></a>
@@ -1066,9 +1082,62 @@
   </div>
 </div>
 <input id="story-file" type="file" accept="image/*,video/*" hidden>
+
+<!-- ВОЛНА 2.0: РЕЖИМ ФОКУСА -->
+<button id="v2-focus-exit" class="v2-focus-exit hidden" type="button" title="Выйти из режима фокуса" aria-label="Выйти из режима фокуса">
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 4H5a1 1 0 0 0-1 1v4M15 4h4a1 1 0 0 1 1 1v4M9 20H5a1 1 0 0 1-1-1v-4M15 20h4a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</button>
+
+<!-- ВОЛНА 2.0: ПАНЕЛЬ КОМАНД -->
+<div id="v2-cmdk" class="v2-cmdk hidden" role="dialog" aria-modal="true" aria-label="Панель команд">
+  <div class="v2-cmdk-card">
+    <div class="v2-cmdk-search">
+      <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.55 13.45l4.25 4.25 1.4-1.4-4.25-4.25A7.5 7.5 0 0 0 10.5 3zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z" fill="currentColor"/></svg>
+      <input id="v2-cmdk-input" placeholder="Команда, чат или действие…" autocomplete="off" spellcheck="false">
+      <kbd>Esc</kbd>
+    </div>
+    <div id="v2-cmdk-list" class="v2-cmdk-list" role="listbox" aria-label="Результаты"></div>
+    <div class="v2-cmdk-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> навигация</span>
+      <span><kbd>Enter</kbd> открыть</span>
+      <span><kbd>Ctrl</kbd> + <kbd>K</kbd> панель команд</span>
+      <span style="margin-left:auto"><b id="v2-cmdk-ver">Волна 2.0</b></span>
+    </div>
+  </div>
+</div>
+
+<!-- ВОЛНА 2.0: ЧТО НОВОГО -->
+<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.0">
+  <div class="modal-card">
+    <div class="v2-wn-hero">
+      <div class="v2-wn-badge">✦ Версия 2.0 · Аврора</div>
+      <div class="v2-wn-title">Волна стала другой</div>
+      <div class="v2-wn-sub">Полный редизайн, панель команд, режим фокуса и ускоренная работа — всё, чтобы общаться было ещё приятнее.</div>
+    </div>
+    <div class="v2-wn-body">
+      <div class="v2-wn-grid">
+        <div class="v2-wn-card"><div class="v2-wn-ic">🌌</div><div><b>Аврора-дизайн</b><span>Глубокие сине-фиолетовые оттенки, живое свечение фона, стеклянные панели и плавные анимации.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">⌘</div><div><b>Панель команд</b><span>Одно окно для чатов и действий: нажмите Ctrl+K (или кнопку ✦ в шапке) и найдите всё сразу.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎯</div><div><b>Режим фокуса</b><span>Скрывает список чатов и оставляет только переписку. Включается из панели команд.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">💬</div><div><b>Новые сообщения</b><span>Обновлённые пузыри с мягкими тенями, реакции-пилюли, стеклянные панели и композер.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">⚡</div><div><b>Быстрее и экономнее</b><span>Ленивые изображения, пауза анимаций в фоне и при прокрутке, оптимизированные тени и размытие.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎛</div><div><b>Компактный режим</b><span>Больше чатов на экране и меньше отступов. Плюс переключатель плавных эффектов в настройках.</span></div></div>
+      </div>
+      <div class="v2-wn-footer">
+        <div class="v2-wn-foot-note">Волна 2.0 · Аврора · сборка 2026</div>
+        <div class="v2-wn-actions">
+          <button id="v2-wn-settings" class="ghost-btn" type="button">Настройки</button>
+          <button id="v2-wn-close" class="primary small" type="button">Начать общение</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
 <script src="native.js"></script>
 <script src="app.js"></script>
+<script src="v2.js"></script>
 </body>
 </html>
