@@ -107,22 +107,181 @@
   --gl-sh: rgba(255,120,200,.20); --gl-a: #ff9ad5; --gl-b: #7dd3fc; --gl-tag: #ffe3f4; --gl-tagbg: linear-gradient(135deg,rgba(255,154,213,.24),rgba(125,211,252,.2));
 }
 
+/* уникальный узор и символ для каждого из 25 стилей */
+[class*="style-classic"], .style-badge-classic, .style-chip-classic {
+  --gl-pattern: repeating-linear-gradient(135deg, rgba(255,255,255,.03) 0 8px, transparent 8px 18px);
+  --gl-size: auto; --gl-symbol: "✦";
+}
+[class*="style-neon"], .style-badge-neon, .style-chip-neon {
+  --gl-pattern: linear-gradient(180deg, rgba(34,211,238,.10) 0 2px, transparent 2px 10px);
+  --gl-size: auto; --gl-symbol: "⚡";
+}
+[class*="style-candy"], .style-badge-candy, .style-chip-candy {
+  --gl-pattern: repeating-linear-gradient(135deg, rgba(255,255,255,.09) 0 6px, transparent 6px 15px),
+    radial-gradient(circle at 18% 22%, rgba(255,255,255,.55) 0 2px, transparent 3px),
+    radial-gradient(circle at 82% 78%, rgba(255,224,138,.55) 0 2.5px, transparent 3.5px);
+  --gl-size: auto, 44px 44px, 56px 56px; --gl-symbol: "🍬";
+}
+[class*="style-snow"], .style-badge-snow, .style-chip-snow {
+  --gl-pattern: radial-gradient(1.5px 1.5px at 20% 25%, rgba(255,255,255,.6), transparent 60%),
+    radial-gradient(1.5px 1.5px at 75% 65%, rgba(255,255,255,.4), transparent 60%),
+    radial-gradient(1px 1px at 45% 85%, rgba(255,255,255,.35), transparent 60%);
+  --gl-size: 38px 38px, 54px 54px, 70px 70px; --gl-symbol: "❄️";
+}
+[class*="style-emerald"], .style-badge-emerald, .style-chip-emerald {
+  --gl-pattern: linear-gradient(45deg, rgba(52,211,153,.12) 25%, transparent 25% 75%, rgba(52,211,153,.12) 75%),
+    linear-gradient(-45deg, rgba(16,185,129,.1) 25%, transparent 25% 75%, rgba(16,185,129,.1) 75%);
+  --gl-size: 26px 26px, 26px 26px; --gl-symbol: "◆";
+}
+[class*="style-ocean"], .style-badge-ocean, .style-chip-ocean {
+  --gl-pattern: repeating-linear-gradient(180deg, transparent 0 9px, rgba(125,211,252,.08) 9px 11px),
+    repeating-radial-gradient(circle at 50% 120%, rgba(56,189,248,.18) 0 7px, transparent 7px 18px);
+  --gl-size: auto, auto; --gl-symbol: "🌊";
+}
+[class*="style-bubble"], .style-badge-bubble, .style-chip-bubble {
+  --gl-pattern: radial-gradient(circle at 28% 28%, rgba(255,255,255,.2) 0 5px, transparent 6px),
+    radial-gradient(circle at 72% 66%, rgba(199,210,254,.18) 0 8px, transparent 9px),
+    radial-gradient(circle at 45% 80%, rgba(255,255,255,.12) 0 3px, transparent 4px);
+  --gl-size: 42px 42px, 62px 62px, 36px 36px; --gl-symbol: "🫧";
+}
+[class*="style-gold"], .style-badge-gold, .style-chip-gold {
+  --gl-pattern: repeating-linear-gradient(115deg, rgba(255,255,255,.12) 0 5px, transparent 5px 20px),
+    radial-gradient(circle at 20% 80%, rgba(255,224,138,.16), transparent 45%);
+  --gl-size: auto, auto; --gl-symbol: "✦";
+}
+[class*="style-sunset"], .style-badge-sunset, .style-chip-sunset {
+  --gl-pattern: radial-gradient(circle at 50% 118%, rgba(255,179,107,.4) 0 26%, transparent 54%),
+    repeating-conic-gradient(from -90deg at 50% 120%, rgba(255,209,120,.12) 0 4deg, transparent 4deg 18deg),
+    linear-gradient(180deg, transparent 42%, rgba(255,107,157,.14));
+  --gl-size: auto, auto, auto; --gl-symbol: "🌅";
+}
+[class*="style-aurora"], .style-badge-aurora, .style-chip-aurora {
+  --gl-pattern: linear-gradient(120deg, rgba(126,247,196,.16), transparent 28%, rgba(167,139,250,.18) 52%, transparent 74%, rgba(103,232,249,.14));
+  --gl-size: 200% 100%; --gl-symbol: "✧";
+}
+[class*="style-royal"], .style-badge-royal, .style-chip-royal {
+  --gl-pattern: repeating-linear-gradient(45deg, rgba(245,208,111,.09) 0 2px, transparent 2px 14px),
+    radial-gradient(circle at 50% 0%, rgba(139,92,246,.26), transparent 62%);
+  --gl-size: auto, auto; --gl-symbol: "♛";
+}
+[class*="style-sakura"], .style-badge-sakura, .style-chip-sakura {
+  --gl-pattern: radial-gradient(ellipse 4px 2px at 22% 30%, rgba(255,183,221,.55), transparent 70%),
+    radial-gradient(ellipse 3px 2px at 70% 66%, rgba(255,158,205,.45), transparent 70%),
+    radial-gradient(ellipse 2px 3px at 45% 82%, rgba(255,214,234,.4), transparent 70%);
+  --gl-size: 46px 46px, 60px 60px, 52px 52px; --gl-symbol: "🌸";
+}
+[class*="style-crimson"], .style-badge-crimson, .style-chip-crimson {
+  --gl-pattern: repeating-linear-gradient(135deg, rgba(244,63,94,.13) 0 3px, transparent 3px 15px),
+    radial-gradient(circle at 80% 105%, rgba(190,18,60,.35), transparent 56%);
+  --gl-size: auto, auto; --gl-symbol: "🔥";
+}
+[class*="style-ice"], .style-badge-ice, .style-chip-ice {
+  --gl-pattern: linear-gradient(60deg, transparent 47%, rgba(191,233,255,.13) 50%, transparent 53%),
+    linear-gradient(-60deg, transparent 47%, rgba(191,233,255,.10) 50%, transparent 53%);
+  --gl-size: 32px 32px, 32px 32px; --gl-symbol: "❄";
+}
+[class*="style-frost"], .style-badge-frost, .style-chip-frost {
+  --gl-pattern: radial-gradient(2px 2px at 18% 22%, rgba(255,255,255,.55), transparent 65%),
+    radial-gradient(2px 2px at 72% 68%, rgba(219,234,254,.45), transparent 65%),
+    linear-gradient(180deg, rgba(219,234,254,.12), transparent 40%);
+  --gl-size: 46px 46px, 64px 64px, auto; --gl-symbol: "❅";
+}
+[class*="style-galaxy"], .style-badge-galaxy, .style-chip-galaxy {
+  --gl-pattern: radial-gradient(circle at 20% 24%, rgba(255,255,255,.65) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 70% 62%, rgba(165,243,252,.55) 0 1.5px, transparent 2.4px),
+    radial-gradient(circle at 44% 82%, rgba(244,114,182,.5) 0 1.2px, transparent 2px),
+    radial-gradient(60% 50% at 75% 25%, rgba(139,92,246,.25), transparent 70%);
+  --gl-size: 40px 40px, 58px 58px, 72px 72px, auto; --gl-symbol: "🌠";
+}
+[class*="style-crystal"], .style-badge-crystal, .style-chip-crystal {
+  --gl-pattern: conic-gradient(from 45deg at 50% 50%, rgba(103,232,249,.14) 0 25%, transparent 25% 50%, rgba(165,243,252,.12) 50% 75%, transparent 75%);
+  --gl-size: 38px 38px; --gl-symbol: "💎";
+}
+[class*="style-storm"], .style-badge-storm, .style-chip-storm {
+  --gl-pattern: repeating-linear-gradient(115deg, rgba(165,180,252,.16) 0 1px, transparent 1px 9px),
+    linear-gradient(180deg, rgba(30,27,75,.28), transparent 62%);
+  --gl-size: auto, auto; --gl-symbol: "⚡";
+}
+[class*="style-mystic"], .style-badge-mystic, .style-chip-mystic {
+  --gl-pattern: repeating-radial-gradient(circle at 50% 50%, transparent 0 10px, rgba(232,121,249,.10) 10px 12px, transparent 12px 23px);
+  --gl-size: auto; --gl-symbol: "🔮";
+}
+[class*="style-legend"], .style-badge-legend, .style-chip-legend {
+  --gl-pattern: linear-gradient(135deg, rgba(255,122,217,.18), transparent 34%, rgba(124,156,255,.18) 55%, transparent 76%, rgba(125,253,212,.13));
+  --gl-size: 180% 180%; --gl-symbol: "🏆";
+}
+[class*="style-divine"], .style-badge-divine, .style-chip-divine {
+  --gl-pattern: repeating-conic-gradient(from -90deg at 50% -10%, rgba(255,247,204,.16) 0 4deg, transparent 4deg 17deg),
+    radial-gradient(circle at 50% 0%, rgba(255,247,204,.25), transparent 55%);
+  --gl-size: auto, auto; --gl-symbol: "👼";
+}
+[class*="style-cosmos"], .style-badge-cosmos, .style-chip-cosmos {
+  --gl-pattern: radial-gradient(circle at 20% 25%, rgba(244,114,182,.45) 0 2px, transparent 3px),
+    radial-gradient(circle at 80% 70%, rgba(165,180,252,.45) 0 2.5px, transparent 3.5px),
+    repeating-radial-gradient(circle at 50% 50%, transparent 0 16px, rgba(129,140,248,.13) 16px 17px);
+  --gl-size: 44px 44px, 60px 60px, auto; --gl-symbol: "🪐";
+}
+[class*="style-prism"], .style-badge-prism, .style-chip-prism {
+  --gl-pattern: conic-gradient(from 0deg, rgba(240,171,252,.16), rgba(34,211,238,.13), rgba(250,204,21,.11), rgba(240,171,252,.16)),
+    linear-gradient(120deg, transparent 42%, rgba(255,255,255,.16) 50%, transparent 58%);
+  --gl-size: 100% 100%, 140% 100%; --gl-symbol: "🌈";
+}
+[class*="style-infinity"], .style-badge-infinity, .style-chip-infinity {
+  --gl-pattern: repeating-radial-gradient(circle at 50% 50%, rgba(253,230,138,.13) 0 3px, transparent 3px 15px),
+    linear-gradient(135deg, transparent, rgba(251,146,60,.13));
+  --gl-size: auto, auto; --gl-symbol: "∞";
+}
+[class*="style-holiday"], .style-badge-holiday, .style-chip-holiday {
+  --gl-pattern: radial-gradient(circle at 20% 25%, rgba(255,255,255,.5) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 80% 70%, rgba(255,154,213,.5) 0 2px, transparent 2.5px),
+    repeating-linear-gradient(135deg, rgba(255,154,213,.09) 0 6px, transparent 6px 15px);
+  --gl-size: 40px 40px, 54px 54px, auto; --gl-symbol: "🎄";
+}
+
 /* общие карточки и бейджи для новых и существующих стилей */
 .market-item[class*="style-"]:not(.gift-newyear) {
   border-color: var(--gl-bd, rgba(255,255,255,.18));
-  background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%), linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel));
+  background-color: var(--panel);
+  background-image: var(--gl-pattern, linear-gradient(transparent, transparent)),
+    radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%),
+    linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel));
+  background-size: var(--gl-size, auto), auto, auto;
+  background-repeat: no-repeat;
   box-shadow: 0 0 18px var(--gl-sh, rgba(0,0,0,.12));
 }
 .shop-item[class*="style-"]:not(.gift-newyear) {
   border-color: var(--gl-bd, rgba(255,255,255,.18));
-  background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%), linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel2));
+  background-color: var(--panel2);
+  background-image: var(--gl-pattern, linear-gradient(transparent, transparent)),
+    radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%),
+    linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel2));
+  background-size: var(--gl-size, auto), auto, auto;
+  background-repeat: no-repeat;
   box-shadow: 0 0 14px var(--gl-sh, rgba(0,0,0,.12));
 }
 .pg-card[class*="style-"]:not(.gift-newyear) {
   border-color: var(--gl-bd, rgba(255,255,255,.18));
-  background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%), linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel));
+  background-color: var(--panel);
+  background-image: var(--gl-pattern, linear-gradient(transparent, transparent)),
+    radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%),
+    linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel));
+  background-size: var(--gl-size, auto), auto, auto;
+  background-repeat: no-repeat;
   box-shadow: inset 0 0 26px var(--gl-bg1, rgba(124,155,255,.06)), 0 10px 24px var(--gl-sh, rgba(0,0,0,.12));
 }
+/* уникальный символ стиля в углу карточки */
+.market-item[class*="style-"]:not(.gift-newyear)::after,
+.shop-item[class*="style-"]:not(.gift-newyear)::after,
+.pg-card[class*="style-"]:not(.gift-newyear)::after {
+  content: var(--gl-symbol, ""); position: absolute; top: 7px; right: 8px;
+  font-size: 19px; line-height: 1; opacity: .32; pointer-events: none; z-index: 0;
+  filter: drop-shadow(0 0 6px var(--gl-a)); transform: rotate(8deg);
+}
+.market-item[class*="style-"] > *, .shop-item[class*="style-"] > * { position: relative; z-index: 1; }
+.pg-card[class*="style-"] > * { position: relative; z-index: 1; }
+.pg-card[class*="style-"] > .pg-glow { position: absolute; z-index: 0; }
+.shop-item[class*="style-"] { position: relative; overflow: hidden; }
+.market-item[class*="style-"] { overflow: hidden; }
 .pg-card[class*="style-"] .pg-glow {
   background: radial-gradient(circle, var(--gl-glow, rgba(124,155,255,.85)), transparent 72%);
 }
@@ -151,7 +310,25 @@
 .wheel-chance[class*="style-chip-"] span { color: inherit; opacity: .85; }
 [data-theme="light"] .rarity-tag.style-badge,
 [data-theme="light"] .rarity-tag[class*="style-badge-"] { color: #2f3d5f; border-color: rgba(15,27,51,.16); background: rgba(15,27,51,.05); }
-[data-theme="light"] .pg-card[class*="style-"]:not(.gift-newyear) { background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(91,124,250,.14)), transparent 72%), linear-gradient(165deg,#ffffff,#f4f7ff); }
+[data-theme="light"] .pg-card[class*="style-"]:not(.gift-newyear) {
+  background-color: #f4f7ff;
+  background-image: var(--gl-pattern, linear-gradient(transparent, transparent)),
+    radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(91,124,250,.14)), transparent 72%),
+    linear-gradient(165deg, #ffffff, #f4f7ff);
+  background-size: var(--gl-size, auto), auto, auto;
+  background-repeat: no-repeat;
+}
+/* единая редкость подарка: 5 уровней */
+.rarity-tag.tier-1, .pg-tag.tier-1 { color: #b9c6d8; border-color: rgba(185,198,216,.35); background: rgba(185,198,216,.08); }
+.rarity-tag.tier-2, .pg-tag.tier-2 { color: #9fe6c8; border-color: rgba(120,220,180,.4); background: rgba(80,200,150,.10); }
+.rarity-tag.tier-3, .pg-tag.tier-3 { color: #8fc0ee; border-color: rgba(143,192,238,.42); background: rgba(100,160,235,.12); }
+.rarity-tag.tier-4, .pg-tag.tier-4 { color: #d4b5ff; border-color: rgba(190,150,255,.48); background: rgba(155,105,245,.14); }
+.rarity-tag.tier-5, .pg-tag.tier-5 { color: #fff3c4; border-color: rgba(255,210,110,.62); background: linear-gradient(135deg,rgba(255,190,70,.24),rgba(255,120,190,.2)); }
+[data-theme="light"] .rarity-tag.tier-1, [data-theme="light"] .pg-tag.tier-1 { color: #46557a; border-color: rgba(15,27,51,.16); background: rgba(15,27,51,.05); }
+[data-theme="light"] .rarity-tag.tier-2, [data-theme="light"] .pg-tag.tier-2 { color: #0d7a52; border-color: rgba(13,122,82,.3); background: rgba(13,122,82,.08); }
+[data-theme="light"] .rarity-tag.tier-3, [data-theme="light"] .pg-tag.tier-3 { color: #1c5d99; border-color: rgba(28,93,153,.3); background: rgba(28,93,153,.08); }
+[data-theme="light"] .rarity-tag.tier-4, [data-theme="light"] .pg-tag.tier-4 { color: #5b2a9c; border-color: rgba(91,42,156,.3); background: rgba(91,42,156,.08); }
+[data-theme="light"] .rarity-tag.tier-5, [data-theme="light"] .pg-tag.tier-5 { color: #8a4a00; border-color: rgba(180,120,0,.35); background: linear-gradient(135deg,rgba(255,200,80,.25),rgba(255,150,200,.18)); }
 [data-theme="light"] .pg-tag[class*="style-"] { color: #2f3d5f; border-color: rgba(15,27,51,.14); background: rgba(15,27,51,.05); }
 [data-theme="light"] .market-item[class*="style-"]:not(.gift-newyear) .market-name,
 [data-theme="light"] .shop-item[class*="style-"]:not(.gift-newyear) .shop-name { color: #17203a; }

@@ -32,6 +32,8 @@ Write-Host "2/7 Интерфейс в assets..." -ForegroundColor Cyan
 $assets = Join-Path $out "assets\www"
 New-Item -ItemType Directory -Force $assets | Out-Null
 Copy-Item (Join-Path $web "*") $assets -Recurse -Force
+$dlAssets = Join-Path $assets "downloads"
+if (Test-Path $dlAssets) { Remove-Item $dlAssets -Recurse -Force }
 
 # версия сборки для проверки обновлений (совпадает с hash из build-pages.py по смыслу)
 $md5 = [System.Security.Cryptography.MD5]::Create()
@@ -68,7 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw "aapt2 compile упал" }
 $baseApk = Join-Path $out "base.apk"
 & aapt2.exe link -o $baseApk -I $ANDROID_JAR --manifest (Join-Path $root "AndroidManifest.xml") `
     -A (Join-Path $out "assets") --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 5 --version-name 2.1 $resZip
+    --version-code 6 --version-name 2.1 $resZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link упал" }
 
 Write-Host "6/7 Добавляю classes.dex, zipalign..." -ForegroundColor Cyan
