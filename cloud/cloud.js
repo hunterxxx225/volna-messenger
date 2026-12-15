@@ -183,8 +183,21 @@
     E_CHAT_REQ: 'Заявка уже отправлена',
     E_NO_STYLE: 'Такого стиля подарка нет',
     E_MAX_STYLE: 'У подарка уже максимальный стиль — улучшать дальше некуда',
-    E_STYLE_MARKET: 'Этот стиль нельзя купить напрямую — получите его на колесе улучшений или купите на рынке'
+    E_STYLE_MARKET: 'Этот стиль нельзя купить напрямую — получите его на колесе улучшений или купите на рынке',
+    E_SOLD_OUT: 'Лимитированный тираж этого подарка закончился',
+    E_MAX_LEVEL: 'У подарка уже максимальный уровень — улучшать дальше некуда'
   };
+
+  function giftStock(x) {
+    var total = x && x.stock_total ? Number(x.stock_total) : null;
+    var used = Number((x && x.stock_used) || 0);
+    return {
+      stock_total: total,
+      stock_used: used,
+      stock_left: total ? Math.max(0, total - used) : null,
+      sold_out: !!(total && used >= total)
+    };
+  }
 
   function ruErr(msg) {
     var s = String(msg || '');
@@ -1845,7 +1858,7 @@ var counts = {}, seen = {}, cmts = {};
     var wantTwofa = !!body.twofa;
     if (wantTwofa && !email) fail('Для кода на почту нужен email');
 
-    var COVERS = ['brand', 'aurora', 'sunset', 'night', 'forest'];
+    var COVERS = ['brand', 'aurora', 'sunset', 'night', 'forest', 'winter', 'candy', 'galaxy', 'ocean', 'fire', 'royal', 'neon', 'sakura'];
     var cover = body.cover === undefined ? (me.cover || 'brand') : String(body.cover || 'brand');
     if (COVERS.indexOf(cover) < 0) fail(ruErr('E_BAD_COVER'));
     var accent = String(body.accent || me.accent || '#3f7bff').trim();
@@ -1967,7 +1980,7 @@ var counts = {}, seen = {}, cmts = {};
 
 
   async function apiShop(me) {
-    var g = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to').eq('active', true).order('price');
+    var g = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to,stock_total,stock_used').eq('active', true).order('price');
     var stl = await sb.from('gift_styles').select('code,name,rarity,rarity_name,multiplier,animation,sort').eq('active', true).order('sort');
     var styles = (stl.data || []).map(function (x) {
       return { code: x.code, name: x.name, rarity: Number(x.rarity || 1), rarity_name: x.rarity_name || '', multiplier: Number(x.multiplier || 1), animation: x.animation || x.code };
@@ -2011,11 +2024,11 @@ var counts = {}, seen = {}, cmts = {};
       daily_next_streak: dailyInfo.nextStreak,
       styles: styles,
       gifts: (g.data || []).map(function (x) {
-        return {
+        return Object.assign({
           id: x.id, code: x.code, price: x.price, vip_only: !!x.vip_only,
           tier: Number(x.tier || 0), description: x.description || '',
           emoji: x.emoji || '', upgrade_to: x.upgrade_to || null
-        };
+        }, giftStock(x));
       }),
       market: (m.data || []).map(function (x) {
         return {
@@ -2043,7 +2056,7 @@ var counts = {}, seen = {}, cmts = {};
       p_note: String(body.note || '').slice(0, 200) || null,
       p_style: String(body.style || 'classic')
     });
-    if (res.error) fail(res.error.message);
+    if (res.error) fail(ruErr(res.error.message));
     meCache = Object.assign({}, meCache, { coins: Number(res.data) });
     return { coins: Number(res.data) };
   }
@@ -2145,13 +2158,13 @@ var counts = {}, seen = {}, cmts = {};
     var vip = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
     var dailyInfo = dailyBonusInfo(p);
 
-    var gifts = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to').eq('active', true).order('price');
+    var gifts = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to,stock_total,stock_used').eq('active', true).order('price');
     var catalog = (gifts.data || []).map(function (g) {
-      return {
+      return Object.assign({
         id: g.id, code: g.code, price: g.price, vip_only: !!g.vip_only,
         tier: Number(g.tier || 0), description: g.description || '',
         emoji: g.emoji || '', upgrade_to: g.upgrade_to || null
-      };
+      }, giftStock(g));
     });
     var giftById = {};
     catalog.forEach(function (g) { giftById[g.id] = g; });
@@ -2179,7 +2192,7 @@ var counts = {}, seen = {}, cmts = {};
       .eq('status', 'active').order('id', { ascending: false }).limit(200);
     var listingsRaw = lst.data || [];
 
-    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial,style')
+    var mine = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial,style,level')
       .eq('to_id', me.id).order('id', { ascending: false }).limit(200);
     var myList = await sb.from('market_listings').select('id,gift_send_id,price,status,kind,frame_code,title')
       .eq('seller_id', me.id).eq('status', 'active');
@@ -2188,11 +2201,12 @@ var counts = {}, seen = {}, cmts = {};
       .map(function (l) { return l.gift_send_id; });
     var sendMap = {};
     if (sendIds.length) {
-      var snd = await sb.from('gift_sends').select('id,gift_id,serial,style').in('id', sendIds);
+      var snd = await sb.from('gift_sends').select('id,gift_id,serial,style,level').in('id', sendIds);
       (snd.data || []).forEach(function (x) {
         sendMap[x.id] = {
           gift_id: x.gift_id, code: codeById[x.gift_id] || 'gift',
-          serial: x.serial || null, style: x.style || 'classic'
+          serial: x.serial || null, style: x.style || 'classic',
+          level: Math.min(3, Math.max(1, Number(x.level || 1)))
         };
       });
     }
@@ -2252,7 +2266,7 @@ var counts = {}, seen = {}, cmts = {};
         var g = giftById[s.gift_id] || {};
         return {
           id: l.id, kind: 'gift', code: s.code || 'gift', gift_id: s.gift_id || null,
-          serial: s.serial || null, style: s.style || 'classic', price: l.price,
+          serial: s.serial || null, style: s.style || 'classic', level: s.level || 1, price: l.price,
           seller: names[l.seller_id] || 'Продавец', seller_id: l.seller_id,
           mine: l.seller_id === me.id, ts: Date.parse(l.created_at),
           tier: Number(g.tier || 0), vip_only: !!g.vip_only
@@ -2264,7 +2278,8 @@ var counts = {}, seen = {}, cmts = {};
         var st = x.style || 'classic';
         return {
           id: x.id, gift_id: x.gift_id, code: g.code || 'gift',
-          serial: x.serial || null, style: st, tier: Number(g.tier || 0),
+          serial: x.serial || null, style: st, level: Math.min(3, Math.max(1, Number(x.level || 1))),
+          tier: Number(g.tier || 0),
           base_price: Number(g.price || 0),
           exchange_price: stylePrice(g.price, st),
           from: x.from_id ? (names[x.from_id] || '') : '',
@@ -2291,6 +2306,16 @@ var counts = {}, seen = {}, cmts = {};
     var res = await sb.rpc('upgrade_gift', {
       p_gift_send: Number(body.gift_send_id) || 0,
       p_to: Number(body.to_gift_id) || 0
+    });
+    if (res.error) fail(ruErr(res.error.message));
+    var out = res.data || {};
+    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
+    return out;
+  }
+
+  async function apiGiftLevel(me, body) {
+    var res = await sb.rpc('upgrade_gift_level', {
+      p_gift_send: Number(body.gift_send_id) || 0
     });
     if (res.error) fail(ruErr(res.error.message));
     var out = res.data || {};
@@ -2417,14 +2442,14 @@ var counts = {}, seen = {}, cmts = {};
   async function apiUserGifts(q) {
     var uid = q.get('user_id');
     if (!uid) fail('Не указан пользователь');
-    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial,style')
+    var rows = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at,serial,style,level')
       .eq('to_id', uid).order('id', { ascending: false }).limit(60);
     if (rows.error) fail(rows.error.message);
     var gifts = await sb.from('gifts').select('id,code');
     var codeById = {};
     (gifts.data || []).forEach(function (g) { codeById[g.id] = g.code; });
     var fromIds = [];
-    (rows.data || []).forEach(function (r) { if (fromIds.indexOf(r.from_id) < 0) fromIds.push(r.from_id); });
+    (rows.data || []).forEach(function (r) { if (r.from_id && fromIds.indexOf(r.from_id) < 0) fromIds.push(r.from_id); });
     var names = {};
     if (fromIds.length) {
       var pr = await sb.from('profiles').select('id,display_name').in('id', fromIds);
@@ -2436,6 +2461,7 @@ var counts = {}, seen = {}, cmts = {};
         code: codeById[r.gift_id] || 'gift',
         serial: r.serial || null,
         style: r.style || 'classic',
+        level: Math.min(3, Math.max(1, Number(r.level || 1))),
         from: names[r.from_id] || '',
         note: r.note || '',
         ts: Date.parse(r.created_at)
@@ -2792,6 +2818,7 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/gift/exchange' && method === 'POST') return apiGiftExchange(me, json || {});
     if (p === '/api/gift/upgrade' && method === 'POST') return apiGiftUpgrade(me, json || {});
     if (p === '/api/gift/upgrade-style' && method === 'POST') return apiGiftUpgradeStyle(me, json || {});
+if (p === '/api/gift/level' && method === 'POST') return apiGiftLevel(me, json || {});
     if (p === '/api/gift/wheel') return apiGiftWheelInfo(q);
     if (p === '/api/gift/wheel-spin' && method === 'POST') return apiGiftWheelSpin(me, json || {});
     if (p === '/api/frame/upgrade' && method === 'POST') return apiFrameUpgrade(me, json || {});

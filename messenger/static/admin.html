@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Волна 3.0 — админ-панель</title>
+<title>Волна 2.1 — админ-панель</title>
 <style>
   :root{
     --bg:#070b14;--bg2:#0c1426;--panel:rgba(15,24,44,.82);--panel2:rgba(255,255,255,.055);
@@ -200,7 +200,7 @@
   <div class="brand">
     <span class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="url(#wg)"/><path d="M8 33c6-10 12-10 18 0s12 10 18 0 10-10 16 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg></span>
     <div>Волна<small>админ-панель</small></div>
-    <span class="ver">3.0</span>
+    <span class="ver">2.1</span>
   </div>
   <nav class="nav">
     <div class="nav-title">Панель</div>
@@ -241,7 +241,7 @@
         <div class="sub" id="subtitle">Сводка по мессенджеру</div>
       </div>
       <div class="head-actions">
-        <span class="pill">Волна <b>3.0</b></span>
+        <span class="pill">Волна <b>2.1</b></span>
         <button class="btn" id="reload-all" type="button">⟳ Обновить</button>
       </div>
     </div>
@@ -325,7 +325,7 @@
       <div class="cards" id="economy-cards"></div>
       <div class="grid2">
         <div class="panel"><h3>Топ по монетам</h3><div class="list" id="economy-top"></div></div>
-        <div class="panel"><h3>Баланс экономики 3.0</h3>
+        <div class="panel"><h3>Баланс экономики 2.1</h3>
           <div class="list">
             <div class="row"><div class="row-body"><div class="row-title">Ежедневный бонус со стриком</div><div class="row-sub">50 → 75 → 100 → 150 → 200 → 300 → 500 монет за 7 дней подряд</div></div><span class="tag vip">7 дней</span></div>
             <div class="row"><div class="row-body"><div class="row-title">Старт новичка</div><div class="row-sub">200 монет при создании профиля</div></div><span class="tag on">welcome</span></div>
@@ -920,8 +920,8 @@ function renderBeta(){
 }
 
 // ---------------- РЫНОК ----------------
-const GIFT_NAMES = { rose:'🌹 Роза', heart:'❤️ Сердце', star:'⭐ Звезда', crown:'👑 Корона', rocket:'🚀 Ракета', diamond:'💎 Алмаз', phoenix:'🔥 Феникс', galaxy:'🌌 Галактика', newyear:'🎄 Новогодний', gift:'🎁 Подарок' };
-const FRAME_NAMES = { frame_rose:'🌸 Розовая', frame_ocean:'🌊 Океан', frame_mint:'🌿 Мята', frame_neon:'🟦 Неон', frame_violet:'💜 Фиолет', frame_gold:'🟡 Золотая', frame_fire:'🔥 Огонь', frame_sun:'☀️ Солнце', frame_aurora:'🌌 Аврора', frame_emerald:'💚 Изумруд', frame_galaxy:'🌠 Галактика', frame_ruby:'❤️ Рубин', frame_ice:'❄️ Лёд', frame_royal:'👑 Королевская', frame_rainbow:'🌈 Радуга', frame_phoenix:'🔥 Феникс' };
+const GIFT_NAMES = { rose:'🌹 Роза', heart:'❤️ Сердце', star:'⭐ Звезда', crown:'👑 Корона', rocket:'🚀 Ракета', diamond:'💎 Алмаз', phoenix:'🔥 Феникс', galaxy:'🌌 Галактика', newyear:'🎄 Новогодний', snowman:'☃️ Снеговик', ginger:'🍪 Пряник', bell:'🔔 Колокольчик', snowglobe:'🔮 Снежный шар', sleigh:'🛷 Сани', firework:'🎆 Фейерверк', starnight:'🌟 Звёздная ночь', holidaybox:'🎁 Праздничная шкатулка', gift:'🎁 Подарок' };
+const FRAME_NAMES = { frame_rose:'🌸 Розовая', frame_ocean:'🌊 Океан', frame_mint:'🌿 Мята', frame_neon:'🟦 Неон', frame_violet:'💜 Фиолет', frame_gold:'🟡 Золотая', frame_fire:'🔥 Огонь', frame_sun:'☀️ Солнце', frame_aurora:'🌌 Аврора', frame_emerald:'💚 Изумруд', frame_galaxy:'🌠 Галактика', frame_ruby:'❤️ Рубин', frame_ice:'❄️ Лёд', frame_royal:'👑 Королевская', frame_rainbow:'🌈 Радуга', frame_phoenix:'🔥 Феникс', frame_silver:'🔘 Серебро', frame_coral:'🪸 Коралл', frame_wine:'🍷 Вино', frame_candy:'🍬 Карамель', frame_sapphire:'💙 Сапфир', frame_lemon:'🍋 Лимон', frame_angel:'👼 Ангел', frame_moon:'🌙 Луна', frame_mars:'🔴 Марс', frame_nebula:'🌫️ Туманность', frame_titanium:'⚙️ Титан', frame_jade:'🟢 Нефрит', frame_sungod:'☀️ Солнечный бог', frame_void:'🕳️ Бездна', frame_nova:'💥 Нова', frame_eternal:'♾️ Вечность' };
 function renderMarketAdmin(){
   const box = $('#market-list');
   if(!box) return;

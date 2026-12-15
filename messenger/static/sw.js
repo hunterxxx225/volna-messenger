@@ -1,10 +1,11 @@
 const BASE = self.registration.scope;
-const CACHE = 'volna-v8';
+const CACHE = 'volna-v9';
 const SHELL = [
   BASE,
   BASE + 'style.css',
   BASE + 'v2.css',
   BASE + 'v3.css',
+  BASE + 'v4.css',
   BASE + 'app.js',
   BASE + 'v2.js',
   BASE + 'v3.js',

@@ -1,7 +1,7 @@
 ﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="21965207">
+  <meta name="volna-build" content="877c5e31">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,9 +14,10 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=21965207">
-<link rel="stylesheet" href="v2.css?v=21965207">
-<link rel="stylesheet" href="v3.css?v=21965207">
+<link rel="stylesheet" href="style.css?v=877c5e31">
+<link rel="stylesheet" href="v2.css?v=877c5e31">
+<link rel="stylesheet" href="v3.css?v=877c5e31">
+<link rel="stylesheet" href="v4.css?v=877c5e31">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -105,7 +106,7 @@
           <path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/>
         </svg></span>
         <span class="brand-text"><b>Волна</b><small>мессенджер</small></span>
-        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 3.0">3.0</button>
+        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 2.1">2.1</button>
       </div>
       <div class="head-actions">
         <button id="btn-cmdk" class="round-btn v2-palette-btn" title="Панель команд (Ctrl+K)" aria-label="Панель команд">
@@ -332,6 +333,14 @@
             <option value="sunset">Закат · VIP</option>
             <option value="night">Ночь · VIP</option>
             <option value="forest">Лес · VIP</option>
+            <option value="winter">Зима · VIP</option>
+            <option value="candy">Карамель · VIP</option>
+            <option value="galaxy">Галактика · VIP</option>
+            <option value="ocean">Океан · VIP</option>
+            <option value="fire">Огонь · VIP</option>
+            <option value="royal">Королевский · VIP</option>
+            <option value="neon">Неон · VIP</option>
+            <option value="sakura">Сакура · VIP</option>
           </select>
         </label>
         <div id="edit-cover-note" class="muted" style="font-size:12px">VIP-фоны открываются с подпиской «Волна Премиум».</div>
@@ -486,6 +495,12 @@
         <button data-bg="forest" title="Лес"></button>
         <button data-bg="neon" title="Неон"></button>
         <button data-bg="paper" title="Бумага"></button>
+        <button data-bg="winter" title="Зима"></button>
+        <button data-bg="candy" title="Карамель"></button>
+        <button data-bg="galaxy" title="Галактика"></button>
+        <button data-bg="ember" title="Угли"></button>
+        <button data-bg="mint" title="Мята"></button>
+        <button data-bg="sakura" title="Сакура"></button>
       </div>
     </div>
 
@@ -497,6 +512,19 @@
         <button data-accent="violet" title="Фиолетовый"></button>
         <button data-accent="orange" title="Оранжевый"></button>
         <button data-accent="pink" title="Розовый"></button>
+        <button data-accent="cyan" title="Циан"></button>
+        <button data-accent="teal" title="Бирюза"></button>
+        <button data-accent="red" title="Красный"></button>
+        <button data-accent="gold" title="Золото"></button>
+        <button data-accent="lime" title="Лайм"></button>
+        <button data-accent="indigo" title="Индиго"></button>
+        <button data-accent="magenta" title="Маджента"></button>
+        <button data-accent="coral" title="Коралл"></button>
+        <button data-accent="steel" title="Сталь"></button>
+        <button data-accent="bronze" title="Бронза"></button>
+        <button data-accent="emerald" title="Изумруд"></button>
+        <button data-accent="wine" title="Вино"></button>
+        <button data-accent="sky" title="Небо"></button>
       </div>
     </div>
 
@@ -548,7 +576,7 @@
 
     <div class="settings-section">
       <div class="settings-title">Помощь и бета</div>
-      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 3.0 <span>›</span></button>
+      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 2.1 <span>›</span></button>
       <button class="settings-link" id="open-beta">Бета-тест <span>›</span></button>
       <button class="settings-link" id="open-bug">Сообщить о баге <span>›</span></button>
       <a class="settings-link" id="settings-install" href="install.html">Установить приложение <span>›</span></a>
@@ -1110,30 +1138,30 @@
       <span><kbd>↑</kbd><kbd>↓</kbd> навигация</span>
       <span><kbd>Enter</kbd> открыть</span>
       <span><kbd>Ctrl</kbd> + <kbd>K</kbd> панель команд</span>
-      <span style="margin-left:auto"><b id="v2-cmdk-ver">Волна 2.0</b></span>
+      <span style="margin-left:auto"><b id="v2-cmdk-ver">Волна 2.1</b></span>
     </div>
   </div>
 </div>
 
-<!-- ВОЛНА 3.0: ЧТО НОВОГО -->
-<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 3.0">
+<!-- ВОЛНА 2.1: ЧТО НОВОГО -->
+<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.1">
   <div class="modal-card">
     <div class="v2-wn-hero">
-      <div class="v2-wn-badge">✦ Версия 3.0 · Аврора Максимум</div>
-      <div class="v2-wn-title">Волна 3.0 — на полной волне</div>
-      <div class="v2-wn-sub">Витрина подарков как в Telegram, уведомления на телефон, новая админка, галочки каналам, экономика со стриком и ещё более быстрые чаты.</div>
+      <div class="v2-wn-badge">✦ Версия 2.1 · Праздничное издание</div>
+      <div class="v2-wn-title">Волна 2.1 — больше праздника</div>
+      <div class="v2-wn-sub">25 стилей подарков, три уровня прокачки для каждого подарка, новая новогодняя коллекция с лимитированными тиражами, 32 рамки, 18 акцентов и новые фоны.</div>
     </div>
     <div class="v2-wn-body">
       <div class="v2-wn-grid">
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎁</div><div><b>Подарки в профиле 2.0</b><span>Полная витрина в две колонки: все подарки, редкость, стиль, серийный номер, от кого и с какой подписью.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🔔</div><div><b>Уведомления на телефон</b><span>Push в браузере и фоновая проверка новых сообщений в Android-приложении — даже когда оно свёрнуто.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">✅</div><div><b>Галочки каналам</b><span>Администратор может отметить канал синей галочкой — она видна в списке чатов, шапке и карточке канала.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🛠</div><div><b>Новая админка</b><span>Современный дашборд в стиле Aurora: пользователи, чаты, рынок, заявки, экономика и галочки в одном месте.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🪙</div><div><b>Экономика со стриком</b><span>Ежедневный бонус растёт 7 дней подряд: 50 → 75 → 100 → 150 → 200 → 300 → 500 монет. Новым — 200 монет на старт.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">⚡</div><div><b>Отправка без задержек</b><span>Проверки перед отправкой объединены в один запрос, синхронизация быстрее, интерфейс стал ещё плавнее.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎨</div><div><b>25 стилей подарков</b><span>20 новых тем: Карамель, Снежная, Изумруд, Пузырьки, Закат, Аврора, Королевская, Сакура, Багровая, Мороз, Галактика, Кристалл, Гроза, Мистика, Божественная, Космос, Призма, Бесконечность и Праздничная.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">⭐</div><div><b>Три уровня подарков</b><span>Каждый подарок можно прокачать: базовый → улучшенный → максимум. Новогодняя ёлочка растёт от простого дерева до наряженной ёлки со звездой, а остальные подарки получают звезду, сияние и праздничный декор.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎄</div><div><b>Новая новогодняя коллекция</b><span>8 новых праздничных подарков: Снеговик, Пряник, Колокольчик, Снежный шар, Сани, Фейерверк, Звёздная ночь и Праздничная шкатулка.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎟</div><div><b>Лимитированные тиражи</b><span>Снежный шар и Фейерверк — по 1000 штук, Звёздная ночь и Праздничная шкатулка — по 100 штук. Остаток тиража виден в магазине, а когда он заканчивается — подарок распродан.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🖼</div><div><b>32 рамки и 18 акцентов</b><span>16 новых рамок (Серебро, Коралл, Вино, Карамель, Сапфир, Ангел, Луна, Марс, Туманность, Титан, Нефрит, Вечность и другие) и 13 новых цветов акцента.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🌌</div><div><b>Новые фоны и колесо</b><span>8 новых VIP-фонов профиля, 6 фонов чата (Зима, Карамель, Галактика, Угли, Мята, Сакура) и обновлённое колесо улучшений с новыми стилями.</span></div></div>
       </div>
       <div class="v2-wn-footer">
-        <div class="v2-wn-foot-note">Волна 3.0 · Аврора Максимум · сборка 2026</div>
+        <div class="v2-wn-foot-note">Волна 2.1 · Праздничное издание · сборка 2026</div>
         <div class="v2-wn-actions">
           <button id="v2-wn-settings" class="ghost-btn" type="button">Настройки</button>
           <button id="v2-wn-close" class="primary small" type="button">Начать общение</button>
@@ -1145,12 +1173,12 @@
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=21965207"></script>
-    <script src="config.js?v=21965207"></script>
-    <script src="cloud.js?v=21965207"></script>
-<script src="native.js?v=21965207"></script>
-<script src="app.js?v=21965207"></script>
-<script src="v2.js?v=21965207"></script>
-<script src="v3.js?v=21965207"></script>
+    <script src="supabase.js?v=877c5e31"></script>
+    <script src="config.js?v=877c5e31"></script>
+    <script src="cloud.js?v=877c5e31"></script>
+<script src="native.js?v=877c5e31"></script>
+<script src="app.js?v=877c5e31"></script>
+<script src="v2.js?v=877c5e31"></script>
+<script src="v3.js?v=877c5e31"></script>
 </body>
 </html>

@@ -1,0 +1,445 @@
+/* ============================================================
+   ВОЛНА 2.1 «ПРАЗДНИЧНОЕ ИЗДАНИЕ» — визуальный слой
+   25 стилей подарков, 3 уровня, 32 рамки, 18 акцентов, фоны
+   ============================================================ */
+
+/* ============================================================
+   1. СТИЛИ ПОДАРКОВ: переменные для всех 25 тем
+   ============================================================ */
+[class*="style-classic"], .style-badge-classic, .style-chip-classic {
+  --gl-bd: rgba(255,255,255,.16); --gl-bg1: rgba(124,155,255,.08); --gl-glow: rgba(124,155,255,.20);
+  --gl-sh: rgba(0,0,0,.12); --gl-a: #cfe0ff; --gl-b: #8fb8ff; --gl-tag: #a9bccf; --gl-tagbg: rgba(255,255,255,.06);
+}
+[class*="style-neon"], .style-badge-neon, .style-chip-neon {
+  --gl-bd: rgba(34,211,238,.55); --gl-bg1: rgba(34,211,238,.10); --gl-glow: rgba(34,211,238,.25);
+  --gl-sh: rgba(34,211,238,.16); --gl-a: #67e8f9; --gl-b: #a855f7; --gl-tag: #67e8f9; --gl-tagbg: rgba(34,211,238,.10);
+}
+[class*="style-candy"], .style-badge-candy, .style-chip-candy {
+  --gl-bd: rgba(255,143,199,.66); --gl-bg1: rgba(255,143,199,.13); --gl-glow: rgba(255,150,205,.26);
+  --gl-sh: rgba(255,143,199,.16); --gl-a: #ff9bcf; --gl-b: #ffe08a; --gl-tag: #ffd0e8; --gl-tagbg: rgba(255,143,199,.14);
+}
+[class*="style-snow"], .style-badge-snow, .style-chip-snow {
+  --gl-bd: rgba(191,232,255,.66); --gl-bg1: rgba(200,235,255,.12); --gl-glow: rgba(200,235,255,.28);
+  --gl-sh: rgba(190,230,255,.16); --gl-a: #e6f7ff; --gl-b: #9bd8ff; --gl-tag: #dff4ff; --gl-tagbg: rgba(190,228,255,.13);
+}
+[class*="style-emerald"], .style-badge-emerald, .style-chip-emerald {
+  --gl-bd: rgba(52,211,153,.66); --gl-bg1: rgba(52,211,153,.12); --gl-glow: rgba(52,211,153,.26);
+  --gl-sh: rgba(52,211,153,.16); --gl-a: #5eead4; --gl-b: #10b981; --gl-tag: #9ff0c8; --gl-tagbg: rgba(52,211,153,.12);
+}
+[class*="style-ocean"], .style-badge-ocean, .style-chip-ocean {
+  --gl-bd: rgba(56,189,248,.66); --gl-bg1: rgba(56,189,248,.12); --gl-glow: rgba(56,189,248,.26);
+  --gl-sh: rgba(56,189,248,.16); --gl-a: #7dd3fc; --gl-b: #0ea5e9; --gl-tag: #bae6fd; --gl-tagbg: rgba(56,189,248,.12);
+}
+[class*="style-bubble"], .style-badge-bubble, .style-chip-bubble {
+  --gl-bd: rgba(165,180,252,.66); --gl-bg1: rgba(165,180,252,.13); --gl-glow: rgba(165,180,252,.28);
+  --gl-sh: rgba(165,180,252,.16); --gl-a: #c7d2fe; --gl-b: #818cf8; --gl-tag: #dbe3ff; --gl-tagbg: rgba(165,180,252,.14);
+}
+[class*="style-gold"], .style-badge-gold, .style-chip-gold {
+  --gl-bd: rgba(233,200,107,.55); --gl-bg1: rgba(233,200,107,.14); --gl-glow: rgba(233,200,107,.28);
+  --gl-sh: rgba(233,200,107,.16); --gl-a: #ffd86b; --gl-b: #fff2b0; --gl-tag: #f1d27a; --gl-tagbg: rgba(233,200,107,.10);
+}
+[class*="style-sunset"], .style-badge-sunset, .style-chip-sunset {
+  --gl-bd: rgba(255,154,106,.66); --gl-bg1: rgba(255,130,90,.13); --gl-glow: rgba(255,140,90,.28);
+  --gl-sh: rgba(255,130,90,.17); --gl-a: #ffb36b; --gl-b: #ff6b9d; --gl-tag: #ffd1b8; --gl-tagbg: rgba(255,130,90,.13);
+}
+[class*="style-aurora"], .style-badge-aurora, .style-chip-aurora {
+  --gl-bd: rgba(126,247,196,.66); --gl-bg1: rgba(126,247,196,.12); --gl-glow: rgba(110,168,255,.28);
+  --gl-sh: rgba(110,200,255,.18); --gl-a: #7ef7c4; --gl-b: #a78bfa; --gl-tag: #c9ffe8; --gl-tagbg: linear-gradient(135deg,rgba(126,247,196,.2),rgba(110,168,255,.2));
+}
+[class*="style-royal"], .style-badge-royal, .style-chip-royal {
+  --gl-bd: rgba(245,208,111,.66); --gl-bg1: rgba(139,92,246,.16); --gl-glow: rgba(139,92,246,.28);
+  --gl-sh: rgba(160,90,255,.20); --gl-a: #f5d06f; --gl-b: #8b5cf6; --gl-tag: #ffe9a8; --gl-tagbg: rgba(139,92,246,.16);
+}
+[class*="style-sakura"], .style-badge-sakura, .style-chip-sakura {
+  --gl-bd: rgba(255,158,205,.66); --gl-bg1: rgba(255,158,205,.13); --gl-glow: rgba(255,170,215,.28);
+  --gl-sh: rgba(255,158,205,.17); --gl-a: #ffb7dd; --gl-b: #ff7fb5; --gl-tag: #ffd6ea; --gl-tagbg: rgba(255,158,205,.14);
+}
+[class*="style-crimson"], .style-badge-crimson, .style-chip-crimson {
+  --gl-bd: rgba(244,63,104,.66); --gl-bg1: rgba(244,63,94,.14); --gl-glow: rgba(244,63,94,.28);
+  --gl-sh: rgba(244,63,94,.18); --gl-a: #ff6b81; --gl-b: #be123c; --gl-tag: #ffc1cc; --gl-tagbg: rgba(244,63,94,.14);
+}
+[class*="style-ice"], .style-badge-ice, .style-chip-ice {
+  --gl-bd: rgba(160,220,255,.55); --gl-bg1: rgba(140,210,255,.12); --gl-glow: rgba(160,220,255,.28);
+  --gl-sh: rgba(160,220,255,.16); --gl-a: #bfe9ff; --gl-b: #7cc8ff; --gl-tag: #bfe9ff; --gl-tagbg: rgba(140,210,255,.12);
+}
+[class*="style-frost"], .style-badge-frost, .style-chip-frost {
+  --gl-bd: rgba(147,197,253,.66); --gl-bg1: rgba(147,197,253,.13); --gl-glow: rgba(191,233,255,.30);
+  --gl-sh: rgba(147,197,253,.18); --gl-a: #dbeafe; --gl-b: #60a5fa; --gl-tag: #e0f2ff; --gl-tagbg: rgba(147,197,253,.14);
+}
+[class*="style-galaxy"], .style-badge-galaxy, .style-chip-galaxy {
+  --gl-bd: rgba(167,139,250,.66); --gl-bg1: rgba(139,92,246,.16); --gl-glow: rgba(192,132,252,.30);
+  --gl-sh: rgba(139,124,255,.20); --gl-a: #c084fc; --gl-b: #22d3ee; --gl-tag: #e4d5ff; --gl-tagbg: linear-gradient(135deg,rgba(139,92,246,.22),rgba(34,211,238,.18));
+}
+[class*="style-crystal"], .style-badge-crystal, .style-chip-crystal {
+  --gl-bd: rgba(103,232,249,.66); --gl-bg1: rgba(103,232,249,.12); --gl-glow: rgba(165,243,252,.30);
+  --gl-sh: rgba(103,232,249,.18); --gl-a: #a5f3fc; --gl-b: #38bdf8; --gl-tag: #cffafe; --gl-tagbg: rgba(103,232,249,.13);
+}
+[class*="style-storm"], .style-badge-storm, .style-chip-storm {
+  --gl-bd: rgba(129,140,248,.66); --gl-bg1: rgba(99,102,241,.14); --gl-glow: rgba(129,140,248,.28);
+  --gl-sh: rgba(99,102,241,.18); --gl-a: #a5b4fc; --gl-b: #6366f1; --gl-tag: #c7d2fe; --gl-tagbg: rgba(99,102,241,.15);
+}
+[class*="style-mystic"], .style-badge-mystic, .style-chip-mystic {
+  --gl-bd: rgba(192,132,252,.66); --gl-bg1: rgba(168,85,247,.14); --gl-glow: rgba(232,121,249,.28);
+  --gl-sh: rgba(168,85,247,.20); --gl-a: #e879f9; --gl-b: #8b5cf6; --gl-tag: #f0d5ff; --gl-tagbg: rgba(168,85,247,.16);
+}
+[class*="style-legend"], .style-badge-legend, .style-chip-legend {
+  --gl-bd: rgba(220,160,255,.65); --gl-bg1: rgba(255,120,220,.14); --gl-glow: rgba(255,120,220,.30);
+  --gl-sh: rgba(180,120,255,.22); --gl-a: #ff7ad9; --gl-b: #7c9cff; --gl-tag: #fff; --gl-tagbg: linear-gradient(135deg,rgba(255,120,220,.24),rgba(124,156,255,.24));
+}
+[class*="style-divine"], .style-badge-divine, .style-chip-divine {
+  --gl-bd: rgba(253,230,138,.66); --gl-bg1: rgba(253,230,138,.13); --gl-glow: rgba(255,255,255,.30);
+  --gl-sh: rgba(253,230,138,.22); --gl-a: #fff7cc; --gl-b: #fbbf24; --gl-tag: #fff3c4; --gl-tagbg: rgba(253,230,138,.15);
+}
+[class*="style-cosmos"], .style-badge-cosmos, .style-chip-cosmos {
+  --gl-bd: rgba(129,140,248,.66); --gl-bg1: rgba(49,46,129,.30); --gl-glow: rgba(99,102,241,.32);
+  --gl-sh: rgba(99,102,241,.22); --gl-a: #a5b4fc; --gl-b: #f472b6; --gl-tag: #d9d6ff; --gl-tagbg: rgba(79,70,229,.20);
+}
+[class*="style-prism"], .style-badge-prism, .style-chip-prism {
+  --gl-bd: rgba(240,171,252,.66); --gl-bg1: rgba(240,171,252,.13); --gl-glow: rgba(34,211,238,.28);
+  --gl-sh: rgba(240,171,252,.20); --gl-a: #f0abfc; --gl-b: #67e8f9; --gl-tag: #ffe0ff; --gl-tagbg: linear-gradient(135deg,rgba(240,171,252,.22),rgba(34,211,238,.2),rgba(250,204,21,.18));
+}
+[class*="style-infinity"], .style-badge-infinity, .style-chip-infinity {
+  --gl-bd: rgba(251,191,36,.66); --gl-bg1: rgba(251,191,36,.12); --gl-glow: rgba(251,191,36,.28);
+  --gl-sh: rgba(251,146,60,.20); --gl-a: #fde68a; --gl-b: #fb923c; --gl-tag: #fff0c2; --gl-tagbg: linear-gradient(135deg,rgba(251,191,36,.22),rgba(251,146,60,.18));
+}
+[class*="style-holiday"], .style-badge-holiday, .style-chip-holiday {
+  --gl-bd: rgba(255,154,213,.66); --gl-bg1: rgba(255,120,180,.14); --gl-glow: rgba(120,220,255,.30);
+  --gl-sh: rgba(255,120,200,.20); --gl-a: #ff9ad5; --gl-b: #7dd3fc; --gl-tag: #ffe3f4; --gl-tagbg: linear-gradient(135deg,rgba(255,154,213,.24),rgba(125,211,252,.2));
+}
+
+/* общие карточки и бейджи для новых и существующих стилей */
+.market-item[class*="style-"]:not(.gift-newyear) {
+  border-color: var(--gl-bd, rgba(255,255,255,.18));
+  background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%), linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel));
+  box-shadow: 0 0 18px var(--gl-sh, rgba(0,0,0,.12));
+}
+.shop-item[class*="style-"]:not(.gift-newyear) {
+  border-color: var(--gl-bd, rgba(255,255,255,.18));
+  background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%), linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel2));
+  box-shadow: 0 0 14px var(--gl-sh, rgba(0,0,0,.12));
+}
+.pg-card[class*="style-"]:not(.gift-newyear) {
+  border-color: var(--gl-bd, rgba(255,255,255,.18));
+  background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(124,155,255,.18)), transparent 72%), linear-gradient(165deg, var(--gl-bg1, rgba(124,155,255,.08)), var(--panel));
+  box-shadow: inset 0 0 26px var(--gl-bg1, rgba(124,155,255,.06)), 0 10px 24px var(--gl-sh, rgba(0,0,0,.12));
+}
+.pg-card[class*="style-"] .pg-glow {
+  background: radial-gradient(circle, var(--gl-glow, rgba(124,155,255,.85)), transparent 72%);
+}
+.gift-chip[class*="style-"]:not(.gift-newyear) {
+  border-color: var(--gl-bd, rgba(255,255,255,.2));
+  background: linear-gradient(135deg, var(--gl-bg1, rgba(124,155,255,.1)), var(--gl-bg2, rgba(255,255,255,.03)));
+  box-shadow: 0 0 10px var(--gl-sh, transparent);
+}
+.market-item[class*="style-"] .market-name, .shop-item[class*="style-"] .shop-name { color: #f4f7ff; }
+.rarity-tag.style-badge {
+  color: var(--gl-tag, #a9bccf);
+  border-color: var(--gl-bd, rgba(255,255,255,.2));
+  background: var(--gl-tagbg, rgba(255,255,255,.06));
+  font-weight: 650;
+}
+.pg-tag[class*="style-"] {
+  color: var(--gl-tag, #dfe7ff);
+  border-color: var(--gl-bd, rgba(255,255,255,.2));
+  background: var(--gl-tagbg, rgba(255,255,255,.06));
+}
+.wheel-chance[class*="style-chip-"] {
+  color: var(--gl-tag, #dfe7ff);
+  border-color: var(--gl-bd, rgba(255,255,255,.2));
+  background: var(--gl-tagbg, rgba(255,255,255,.06));
+}
+.wheel-chance[class*="style-chip-"] span { color: inherit; opacity: .85; }
+[data-theme="light"] .rarity-tag.style-badge,
+[data-theme="light"] .rarity-tag[class*="style-badge-"] { color: #2f3d5f; border-color: rgba(15,27,51,.16); background: rgba(15,27,51,.05); }
+[data-theme="light"] .pg-card[class*="style-"]:not(.gift-newyear) { background: radial-gradient(85% 70% at 50% 0%, var(--gl-glow, rgba(91,124,250,.14)), transparent 72%), linear-gradient(165deg,#ffffff,#f4f7ff); }
+[data-theme="light"] .pg-tag[class*="style-"] { color: #2f3d5f; border-color: rgba(15,27,51,.14); background: rgba(15,27,51,.05); }
+[data-theme="light"] .market-item[class*="style-"]:not(.gift-newyear) .market-name,
+[data-theme="light"] .shop-item[class*="style-"]:not(.gift-newyear) .shop-name { color: #17203a; }
+
+/* анимации новых стилей (цвета берутся из переменных стиля) */
+@keyframes v4Float { 0%,100% { transform: translateY(0) rotate(-2deg); filter: drop-shadow(0 0 7px var(--gl-a)); } 50% { transform: translateY(-6px) rotate(2deg); filter: drop-shadow(0 0 16px var(--gl-b)); } }
+@keyframes v4Pulse { 0%,100% { transform: scale(1); filter: drop-shadow(0 0 7px var(--gl-a)); } 50% { transform: scale(1.09); filter: drop-shadow(0 0 18px var(--gl-b)) drop-shadow(0 0 26px var(--gl-a)); } }
+@keyframes v4Shimmer { 0%,100% { transform: rotate(-4deg) scale(1); filter: drop-shadow(0 0 8px var(--gl-a)) brightness(1); } 50% { transform: rotate(4deg) scale(1.08); filter: drop-shadow(0 0 18px var(--gl-b)) brightness(1.2); } }
+
+.style-candy .market-emoji, .style-candy .shop-emoji, .style-candy .pg-emoji,
+.style-snow .market-emoji, .style-snow .shop-emoji, .style-snow .pg-emoji,
+.style-emerald .market-emoji, .style-emerald .shop-emoji, .style-emerald .pg-emoji,
+.style-ocean .market-emoji, .style-ocean .shop-emoji, .style-ocean .pg-emoji,
+.style-bubble .market-emoji, .style-bubble .shop-emoji, .style-bubble .pg-emoji,
+.style-sakura .market-emoji, .style-sakura .shop-emoji, .style-sakura .pg-emoji,
+.style-frost .market-emoji, .style-frost .shop-emoji, .style-frost .pg-emoji,
+.style-divine .market-emoji, .style-divine .shop-emoji, .style-divine .pg-emoji,
+.gift-chip.style-candy .gift-emoji, .gift-chip.style-snow .gift-emoji, .gift-chip.style-emerald .gift-emoji,
+.gift-chip.style-ocean .gift-emoji, .gift-chip.style-bubble .gift-emoji, .gift-chip.style-sakura .gift-emoji,
+.gift-chip.style-frost .gift-emoji, .gift-chip.style-divine .gift-emoji { animation: v4Float 3s ease-in-out infinite; }
+
+.style-sunset .market-emoji, .style-sunset .shop-emoji, .style-sunset .pg-emoji,
+.style-crimson .market-emoji, .style-crimson .shop-emoji, .style-crimson .pg-emoji,
+.style-galaxy .market-emoji, .style-galaxy .shop-emoji, .style-galaxy .pg-emoji,
+.style-mystic .market-emoji, .style-mystic .shop-emoji, .style-mystic .pg-emoji,
+.style-cosmos .market-emoji, .style-cosmos .shop-emoji, .style-cosmos .pg-emoji,
+.style-infinity .market-emoji, .style-infinity .shop-emoji, .style-infinity .pg-emoji,
+.gift-chip.style-sunset .gift-emoji, .gift-chip.style-crimson .gift-emoji, .gift-chip.style-galaxy .gift-emoji,
+.gift-chip.style-mystic .gift-emoji, .gift-chip.style-cosmos .gift-emoji, .gift-chip.style-infinity .gift-emoji { animation: v4Pulse 2.2s ease-in-out infinite; }
+
+.style-royal .market-emoji, .style-royal .shop-emoji, .style-royal .pg-emoji,
+.style-aurora .market-emoji, .style-aurora .shop-emoji, .style-aurora .pg-emoji,
+.style-crystal .market-emoji, .style-crystal .shop-emoji, .style-crystal .pg-emoji,
+.style-storm .market-emoji, .style-storm .shop-emoji, .style-storm .pg-emoji,
+.style-prism .market-emoji, .style-prism .shop-emoji, .style-prism .pg-emoji,
+.style-holiday .market-emoji, .style-holiday .shop-emoji, .style-holiday .pg-emoji,
+.gift-chip.style-royal .gift-emoji, .gift-chip.style-aurora .gift-emoji, .gift-chip.style-crystal .gift-emoji,
+.gift-chip.style-storm .gift-emoji, .gift-chip.style-prism .gift-emoji, .gift-chip.style-holiday .gift-emoji { animation: v4Shimmer 2.5s ease-in-out infinite; }
+
+/* ============================================================
+   2. УРОВНИ ПОДАРКОВ: звёзды, сияние, полностью наряженная ёлка
+   ============================================================ */
+.gift-visual { position: relative; display: inline-flex; align-items: center; justify-content: center; line-height: 1; vertical-align: middle; }
+.gift-visual .gift-emoji-main { display: inline-block; line-height: 1; }
+.gift-visual.glvl-2 .gift-emoji-main { filter: drop-shadow(0 0 .16em rgba(255,216,77,.65)); }
+.gift-visual.glvl-3 .gift-emoji-main { filter: drop-shadow(0 0 .22em rgba(255,216,77,.9)) drop-shadow(0 0 .42em rgba(255,120,220,.38)); }
+.glvl-star {
+  position: absolute; top: -.36em; right: -.36em;
+  font-size: .42em; line-height: 1; color: #ffd84d;
+  text-shadow: 0 0 8px rgba(255,216,77,.95), 0 0 16px rgba(255,216,77,.55);
+  animation: glvlStar 1.9s ease-in-out infinite; pointer-events: none;
+}
+.glvl-3 .glvl-star { top: -.28em; right: -.42em; font-size: .46em; }
+.glvl-crown {
+  position: absolute; top: -.58em; left: 50%; transform: translateX(-50%) rotate(-8deg);
+  font-size: .44em; line-height: 1; color: #ffd84d;
+  text-shadow: 0 0 9px rgba(255,216,77,.95), 0 0 18px rgba(255,150,220,.5);
+  animation: glvlCrown 2.3s ease-in-out infinite; pointer-events: none;
+}
+.glvl-spark {
+  position: absolute; font-size: .32em; line-height: 1; color: #fff3b0;
+  text-shadow: 0 0 8px #ffd84d; animation: glvlSpark 1.7s ease-in-out infinite; pointer-events: none;
+}
+.glvl-s1 { top: -.08em; left: -.42em; }
+.glvl-s2 { top: .24em; right: -.48em; animation-delay: .35s; color: #d6f4ff; text-shadow: 0 0 8px #7dd3fc; }
+.glvl-s3 { bottom: -.1em; left: -.3em; animation-delay: .7s; color: #ffd0ec; text-shadow: 0 0 8px #ff8ad4; }
+@keyframes glvlStar { 0%,100% { transform: scale(.94) rotate(-8deg); opacity: .88; } 50% { transform: scale(1.18) rotate(8deg); opacity: 1; } }
+@keyframes glvlCrown { 0%,100% { transform: translateX(-50%) rotate(-10deg) translateY(0); opacity: .9; } 50% { transform: translateX(-50%) rotate(6deg) translateY(-2px); opacity: 1; } }
+@keyframes glvlSpark { 0%,100% { transform: scale(.6) rotate(0); opacity: .25; } 50% { transform: scale(1.25) rotate(25deg); opacity: 1; } }
+
+.gift-tree { width: 1.4em; height: 1.4em; }
+.gift-tree svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.ny-tree-1 { filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
+.ny-tree-2 { filter: drop-shadow(0 0 8px rgba(255,216,77,.55)) drop-shadow(0 4px 9px rgba(0,0,0,.3)); }
+.ny-tree-3 { filter: drop-shadow(0 0 10px rgba(255,216,77,.8)) drop-shadow(0 0 18px rgba(125,211,252,.45)); animation: nyTreeGlow 2.6s ease-in-out infinite; }
+@keyframes nyTreeGlow { 0%,100% { filter: drop-shadow(0 0 9px rgba(255,216,77,.7)) drop-shadow(0 0 16px rgba(125,211,252,.35)); } 50% { filter: drop-shadow(0 0 15px rgba(255,216,77,.95)) drop-shadow(0 0 24px rgba(255,130,205,.5)); } }
+
+.rarity-tag.glvl-tag, .pg-tag.glvl-tag { font-weight: 700; }
+.rarity-tag.glvl-tag-1, .pg-tag.glvl-tag-1 { color: #c7d4e6; border-color: rgba(199,212,230,.3); background: rgba(199,212,230,.08); }
+.rarity-tag.glvl-tag-2, .pg-tag.glvl-tag-2 { color: #ffe08a; border-color: rgba(255,216,77,.45); background: rgba(255,216,77,.12); }
+.rarity-tag.glvl-tag-3, .pg-tag.glvl-tag-3 { color: #fff; border-color: rgba(255,160,230,.6); background: linear-gradient(135deg,rgba(255,120,220,.32),rgba(124,156,255,.32)); }
+.pg-card.pg-lvl-3 .pg-emoji { filter: drop-shadow(0 8px 16px rgba(0,0,0,.32)) drop-shadow(0 0 14px rgba(255,216,77,.4)); }
+.pg-card.pg-lvl-3 .pg-glow { opacity: .5; }
+
+/* остатки и лимитированные тиражи */
+.rarity-tag.stock-tag { color: #9ff0b8; border-color: rgba(143,212,139,.4); background: rgba(143,212,139,.12); font-weight: 650; }
+.rarity-tag.stock-tag.low { color: #ffd08a; border-color: rgba(255,190,100,.45); background: rgba(255,190,100,.12); }
+.rarity-tag.stock-tag.soldout { color: #ffb3c0; border-color: rgba(240,120,140,.45); background: rgba(120,30,50,.22); }
+.market-stock { font-size: 11px; font-weight: 650; color: #9ff0b8; margin: 1px 0 2px; line-height: 1.25; }
+.market-stock.soldout { color: #ffb3c0; }
+.shop-item.soldout { opacity: .55; filter: grayscale(.55); cursor: not-allowed; }
+.shop-item.soldout .shop-price { text-decoration: line-through; }
+.glvl-up-btn { border-color: rgba(255,216,77,.5) !important; background: linear-gradient(135deg,rgba(255,216,77,.2),rgba(124,156,255,.18)) !important; color: #fff5d1 !important; font-weight: 650; }
+.glvl-up-btn:disabled { opacity: .45; }
+
+/* ============================================================
+   3. НОВЫЕ РАМКИ (16 → всего 32)
+   ============================================================ */
+.avatar.frame_silver { box-shadow: 0 0 0 3px #cbd5e1, 0 0 16px rgba(203,213,225,.6); }
+.avatar.frame_coral { box-shadow: 0 0 0 3px #ff8a73, 0 0 18px rgba(255,138,115,.65); }
+.avatar.frame_wine { box-shadow: 0 0 0 3px #b91c5c, 0 0 18px rgba(185,28,92,.65); }
+.avatar.frame_candy { animation: frameCandy 3s ease-in-out infinite; }
+.avatar.frame_sapphire { box-shadow: 0 0 0 3px #3b82f6, 0 0 0 6px rgba(30,64,175,.45), 0 0 22px rgba(59,130,246,.7); }
+.avatar.frame_lemon { box-shadow: 0 0 0 3px #facc15, 0 0 18px rgba(250,204,21,.65); }
+.avatar.frame_angel { animation: frameAngel 2.8s ease-in-out infinite; }
+.avatar.frame_moon { box-shadow: 0 0 0 3px #e2e8f0, 0 0 0 6px rgba(148,163,184,.35), 0 0 22px rgba(226,232,240,.65); }
+.avatar.frame_mars { box-shadow: 0 0 0 3px #ff5a3c, 0 0 0 6px rgba(168,50,30,.45), 0 0 22px rgba(255,90,60,.65); }
+.avatar.frame_nebula { animation: frameNebula 3.6s ease-in-out infinite; }
+.avatar.frame_titanium { box-shadow: 0 0 0 3px #9ca3af, 0 0 0 6px #4b5563, 0 0 20px rgba(156,163,175,.6); }
+.avatar.frame_jade { box-shadow: 0 0 0 3px #34d399, 0 0 0 6px rgba(6,95,70,.4), 0 0 22px rgba(52,211,153,.65); }
+.avatar.frame_sungod { animation: frameSungod 2.8s ease-in-out infinite; }
+.avatar.frame_void { animation: frameVoid 3.2s ease-in-out infinite; }
+.avatar.frame_nova { animation: frameNova 2.2s ease-in-out infinite; }
+.avatar.frame_eternal { animation: frameEternal 4.2s linear infinite; }
+@keyframes frameCandy {
+  0%,100% { box-shadow: 0 0 0 3px #ff8fc7, 0 0 18px rgba(255,143,199,.65); }
+  50% { box-shadow: 0 0 0 3px #ffe08a, 0 0 0 6px rgba(125,211,252,.35), 0 0 24px rgba(255,224,138,.7); }
+}
+@keyframes frameAngel {
+  0%,100% { box-shadow: 0 0 0 3px #ffffff, 0 0 18px rgba(255,255,255,.6); }
+  50% { box-shadow: 0 0 0 3px #fff3c4, 0 0 0 6px rgba(255,236,170,.4), 0 0 28px rgba(255,243,196,.85); }
+}
+@keyframes frameNebula {
+  0%,100% { box-shadow: 0 0 0 3px #a855f7, 0 0 20px rgba(168,85,247,.65); }
+  33% { box-shadow: 0 0 0 3px #ec4899, 0 0 22px rgba(236,72,153,.65); }
+  66% { box-shadow: 0 0 0 3px #38bdf8, 0 0 22px rgba(56,189,248,.65); }
+}
+@keyframes frameSungod {
+  0%,100% { box-shadow: 0 0 0 3px #ffd166, 0 0 0 6px rgba(255,140,26,.35), 0 0 20px rgba(255,209,102,.65); }
+  50% { box-shadow: 0 0 0 3px #ff8c1a, 0 0 0 6px rgba(255,209,102,.45), 0 0 30px rgba(255,160,50,.85); }
+}
+@keyframes frameVoid {
+  0%,100% { box-shadow: 0 0 0 3px #1e1b4b, 0 0 0 6px rgba(139,92,246,.45), 0 0 22px rgba(76,29,149,.85); }
+  50% { box-shadow: 0 0 0 3px #4c1d95, 0 0 0 6px rgba(30,27,75,.65), 0 0 30px rgba(139,92,246,.85); }
+}
+@keyframes frameNova {
+  0%,100% { box-shadow: 0 0 0 3px #f0abfc, 0 0 18px rgba(240,171,252,.65); }
+  50% { box-shadow: 0 0 0 3px #22d3ee, 0 0 0 6px rgba(240,171,252,.35), 0 0 28px rgba(34,211,238,.75); }
+}
+@keyframes frameEternal {
+  0% { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 6px #7dd3fc, 0 0 22px rgba(255,216,77,.7); }
+  33% { box-shadow: 0 0 0 3px #7dd3fc, 0 0 0 6px #c084fc, 0 0 22px rgba(125,211,252,.7); }
+  66% { box-shadow: 0 0 0 3px #c084fc, 0 0 0 6px #ffd84d, 0 0 22px rgba(192,132,252,.7); }
+  100% { box-shadow: 0 0 0 3px #ffd84d, 0 0 0 6px #7dd3fc, 0 0 22px rgba(255,216,77,.7); }
+}
+
+/* ============================================================
+   4. АКЦЕНТЫ: 18 цветов
+   ============================================================ */
+.accent-switch { flex-wrap: wrap; gap: 7px; }
+.accent-switch button[data-accent=blue] { background: #4a9eff; }
+.accent-switch button[data-accent=green] { background: #2fbf71; }
+.accent-switch button[data-accent=violet] { background: #a06bff; }
+.accent-switch button[data-accent=orange] { background: #ff9f43; }
+.accent-switch button[data-accent=pink] { background: #ff6fa5; }
+.accent-switch button[data-accent=cyan] { background: #22d3ee; }
+.accent-switch button[data-accent=teal] { background: #2dd4bf; }
+.accent-switch button[data-accent=red] { background: #f43f5e; }
+.accent-switch button[data-accent=gold] { background: #f0b429; }
+.accent-switch button[data-accent=lime] { background: #84cc16; }
+.accent-switch button[data-accent=indigo] { background: #6366f1; }
+.accent-switch button[data-accent=magenta] { background: #e879f9; }
+.accent-switch button[data-accent=coral] { background: #ff7a59; }
+.accent-switch button[data-accent=steel] { background: #94a3b8; }
+.accent-switch button[data-accent=bronze] { background: #cd7f32; }
+.accent-switch button[data-accent=emerald] { background: #10b981; }
+.accent-switch button[data-accent=wine] { background: #b91c5c; }
+.accent-switch button[data-accent=sky] { background: #38bdf8; }
+
+/* ============================================================
+   5. ФОНЫ ЧАТА: 6 новых
+   ============================================================ */
+.bg-switch { flex-wrap: wrap; }
+.bg-switch button[data-bg=winter] { background: linear-gradient(135deg,#0b1f3a,#1e4f8a 50%,#dbeafe); }
+.bg-switch button[data-bg=candy] { background: linear-gradient(135deg,#ff8fc7,#ffe08a 50%,#7dd3fc); }
+.bg-switch button[data-bg=galaxy] { background: linear-gradient(135deg,#0b0725,#3b1e8a 50%,#0b3a5a); background-image: radial-gradient(#fff 1px,transparent 1px),linear-gradient(135deg,#0b0725,#3b1e8a 50%,#0b3a5a); background-size: 5px 5px,100% 100%; }
+.bg-switch button[data-bg=ember] { background: linear-gradient(135deg,#1a0b0b,#7a2410 55%,#e07020); }
+.bg-switch button[data-bg=mint] { background: linear-gradient(135deg,#0c2a2a,#1a6a5a 50%,#a7f3d0); }
+.bg-switch button[data-bg=sakura] { background: linear-gradient(135deg,#2a1024,#a84a7a 55%,#ffd1e8); }
+
+.chat-bg[data-bg=winter] {
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, rgba(255,255,255,.5), transparent 60%),
+    radial-gradient(2px 2px at 90px 80px, rgba(255,255,255,.35), transparent 60%),
+    radial-gradient(60% 55% at 15% 0%, rgba(147,197,253,.24), transparent 70%),
+    radial-gradient(55% 50% at 85% 75%, rgba(191,233,255,.18), transparent 70%),
+    linear-gradient(180deg, rgba(10,30,60,.35), rgba(20,60,100,.2));
+  background-size: 140px 140px, 180px 180px, 100% 100%, 100% 100%, 100% 100%;
+}
+.chat-bg[data-bg=candy] {
+  background-image:
+    radial-gradient(60% 55% at 10% 5%, rgba(255,143,199,.24), transparent 70%),
+    radial-gradient(55% 50% at 90% 20%, rgba(125,211,252,.22), transparent 70%),
+    radial-gradient(60% 55% at 50% 100%, rgba(255,224,138,.2), transparent 70%);
+  background-size: 100% 100%;
+}
+.chat-bg[data-bg=galaxy] {
+  background-image:
+    radial-gradient(1.5px 1.5px at 24px 36px, rgba(255,255,255,.65), transparent 60%),
+    radial-gradient(1.2px 1.2px at 110px 90px, rgba(190,220,255,.55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 170px 24px, rgba(255,220,250,.5), transparent 60%),
+    radial-gradient(65% 55% at 15% 0%, rgba(124,58,237,.28), transparent 70%),
+    radial-gradient(55% 50% at 88% 70%, rgba(34,211,238,.18), transparent 70%),
+    linear-gradient(180deg, rgba(8,8,35,.4), rgba(20,15,60,.22));
+  background-size: 150px 150px, 190px 190px, 220px 220px, 100% 100%, 100% 100%, 100% 100%;
+}
+.chat-bg[data-bg=ember] {
+  background-image:
+    radial-gradient(65% 55% at 15% 0%, rgba(255,120,60,.26), transparent 70%),
+    radial-gradient(55% 50% at 88% 30%, rgba(244,63,94,.2), transparent 70%),
+    radial-gradient(70% 60% at 50% 100%, rgba(251,146,60,.22), transparent 70%);
+  background-size: 100% 100%;
+}
+.chat-bg[data-bg=mint] {
+  background-image:
+    radial-gradient(60% 55% at 10% 10%, rgba(45,212,191,.22), transparent 70%),
+    radial-gradient(55% 50% at 90% 80%, rgba(110,231,183,.2), transparent 70%),
+    radial-gradient(60% 55% at 50% 0%, rgba(56,189,248,.14), transparent 70%);
+  background-size: 100% 100%;
+}
+.chat-bg[data-bg=sakura] {
+  background-image:
+    radial-gradient(60% 55% at 12% 0%, rgba(255,158,205,.24), transparent 70%),
+    radial-gradient(55% 50% at 88% 25%, rgba(192,132,252,.2), transparent 70%),
+    radial-gradient(65% 55% at 50% 100%, rgba(255,190,220,.18), transparent 70%);
+  background-size: 100% 100%;
+}
+[data-theme="light"] .chat-bg[data-bg=winter] {
+  background-image:
+    radial-gradient(2px 2px at 20px 30px, rgba(56,130,220,.25), transparent 60%),
+    radial-gradient(2px 2px at 90px 80px, rgba(56,130,220,.18), transparent 60%),
+    radial-gradient(60% 55% at 15% 0%, rgba(147,197,253,.24), transparent 70%),
+    radial-gradient(55% 50% at 85% 75%, rgba(56,189,248,.12), transparent 70%);
+  background-size: 140px 140px, 180px 180px, 100% 100%, 100% 100%;
+}
+[data-theme="light"] .chat-bg[data-bg=candy] {
+  background-image:
+    radial-gradient(60% 55% at 10% 5%, rgba(255,143,199,.2), transparent 70%),
+    radial-gradient(55% 50% at 90% 20%, rgba(125,211,252,.18), transparent 70%),
+    radial-gradient(60% 55% at 50% 100%, rgba(255,224,138,.2), transparent 70%);
+}
+[data-theme="light"] .chat-bg[data-bg=galaxy] {
+  background-image:
+    radial-gradient(1.5px 1.5px at 24px 36px, rgba(99,102,241,.4), transparent 60%),
+    radial-gradient(1.2px 1.2px at 110px 90px, rgba(139,92,246,.32), transparent 60%),
+    radial-gradient(65% 55% at 15% 0%, rgba(139,92,246,.14), transparent 70%),
+    radial-gradient(55% 50% at 88% 70%, rgba(34,211,238,.12), transparent 70%);
+  background-size: 150px 150px, 190px 190px, 100% 100%, 100% 100%;
+}
+[data-theme="light"] .chat-bg[data-bg=ember] {
+  background-image:
+    radial-gradient(65% 55% at 15% 0%, rgba(255,120,60,.18), transparent 70%),
+    radial-gradient(55% 50% at 88% 30%, rgba(244,63,94,.12), transparent 70%),
+    radial-gradient(70% 60% at 50% 100%, rgba(251,146,60,.16), transparent 70%);
+}
+[data-theme="light"] .chat-bg[data-bg=mint] {
+  background-image:
+    radial-gradient(60% 55% at 10% 10%, rgba(45,212,191,.18), transparent 70%),
+    radial-gradient(55% 50% at 90% 80%, rgba(110,231,183,.16), transparent 70%);
+}
+[data-theme="light"] .chat-bg[data-bg=sakura] {
+  background-image:
+    radial-gradient(60% 55% at 12% 0%, rgba(255,158,205,.2), transparent 70%),
+    radial-gradient(55% 50% at 88% 25%, rgba(192,132,252,.13), transparent 70%),
+    radial-gradient(65% 55% at 50% 100%, rgba(255,190,220,.16), transparent 70%);
+}
+
+/* ============================================================
+   6. ФОНЫ ПРОФИЛЯ: 8 новых VIP-обложек
+   ============================================================ */
+.profile-card[data-cover="winter"] .profile-cover { background: linear-gradient(135deg,#0b1f3a,#1e4f8a 45%,#9bc9ff 80%,#e8f4ff); }
+.profile-card[data-cover="candy"] .profile-cover { background: linear-gradient(135deg,#ff8fc7,#ffe08a 50%,#7dd3fc); }
+.profile-card[data-cover="galaxy"] .profile-cover { background: linear-gradient(135deg,#12082e,#4c1d95 42%,#0e4a8a 75%,#22d3ee); }
+.profile-card[data-cover="ocean"] .profile-cover { background: linear-gradient(135deg,#052b3a,#0e6a8a 50%,#5eead4); }
+.profile-card[data-cover="fire"] .profile-cover { background: linear-gradient(135deg,#1f0707,#9a1c0c 45%,#ff7a1a 80%,#ffd166); }
+.profile-card[data-cover="royal"] .profile-cover { background: linear-gradient(135deg,#1a1038,#5b21b6 45%,#b8860b 80%,#fde68a); }
+.profile-card[data-cover="neon"] .profile-cover { background: linear-gradient(135deg,#160b2a,#7c3aed 40%,#ec4899 70%,#22d3ee); }
+.profile-card[data-cover="sakura"] .profile-cover { background: linear-gradient(135deg,#2a1024,#a84a7a 45%,#ffb7dd 80%,#ffe4f1); }
+
+/* ============================================================
+   7. ПРАВИЛА ЭКОНОМИИ АНИМАЦИЙ
+   ============================================================ */
+html.v2-fx-off .glvl-star, html.v2-fx-off .glvl-crown, html.v2-fx-off .glvl-spark,
+html.v2-paused .glvl-star, html.v2-paused .glvl-crown, html.v2-paused .glvl-spark,
+html.v2-fx-off .ny-tree-3, html.v2-paused .ny-tree-3,
+html.v2-fx-off .avatar[class*="frame_"], html.v2-paused .avatar[class*="frame_"] { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .gift-visual, .glvl-star, .glvl-crown, .glvl-spark, .ny-tree-3,
+  [class*="style-"] .market-emoji, [class*="style-"] .shop-emoji, [class*="style-"] .pg-emoji,
+  .avatar[class*="frame_"] { animation: none !important; }
+}
