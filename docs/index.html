@@ -1,7 +1,7 @@
 ﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta name="volna-build" content="9cf83114">
+  <meta name="volna-build" content="21965207">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Волна</title>
@@ -14,8 +14,9 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://gukddyjsyumxwqgkgnuo.supabase.co" crossorigin>
 <link rel="dns-prefetch" href="https://gukddyjsyumxwqgkgnuo.supabase.co">
-<link rel="stylesheet" href="style.css?v=9cf83114">
-<link rel="stylesheet" href="v2.css?v=9cf83114">
+<link rel="stylesheet" href="style.css?v=21965207">
+<link rel="stylesheet" href="v2.css?v=21965207">
+<link rel="stylesheet" href="v3.css?v=21965207">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%232563eb'/%3E%3Cg fill='%23fff'%3E%3Crect x='13' y='27' width='5' height='10' rx='2.5'/%3E%3Crect x='22' y='20' width='5' height='24' rx='2.5'/%3E%3Crect x='31' y='13' width='5' height='38' rx='2.5'/%3E%3Crect x='40' y='22' width='5' height='20' rx='2.5'/%3E%3Crect x='49' y='28' width='5' height='8' rx='2.5'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -27,6 +28,11 @@
       <stop offset="0" stop-color="#7cc4ff"/>
       <stop offset="0.55" stop-color="#3b82f6"/>
       <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="volnaVerifyGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7c9bff"/>
+      <stop offset="0.55" stop-color="#5b7cfa"/>
+      <stop offset="1" stop-color="#22d3ee"/>
     </linearGradient>
   </defs>
 </svg>
@@ -99,7 +105,7 @@
           <path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/>
         </svg></span>
         <span class="brand-text"><b>Волна</b><small>мессенджер</small></span>
-        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 2.0">2.0</button>
+        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 3.0">3.0</button>
       </div>
       <div class="head-actions">
         <button id="btn-cmdk" class="round-btn v2-palette-btn" title="Панель команд (Ctrl+K)" aria-label="Панель команд">
@@ -156,7 +162,7 @@
         <button id="btn-back" class="round-btn back" title="Назад">‹</button>
         <div id="chat-avatar" class="avatar"></div>
         <div class="chat-meta">
-          <div class="chat-title-row"><span id="chat-title"></span><span id="chat-official" class="official-ic hidden" title="Официальный канал Волны"></span><span id="chat-badge" class="badges"></span></div>
+          <div class="chat-title-row"><span id="chat-title"></span><span id="chat-verified" class="official-ic channel-verified hidden" title="Подтверждённый канал"></span><span id="chat-official" class="official-ic hidden" title="Официальный канал Волны"></span><span id="chat-badge" class="badges"></span></div>
           <div id="chat-sub" class="muted"></div>
         </div>
         <div class="chat-actions">
@@ -533,14 +539,16 @@
     <div class="settings-section">
       <div class="settings-title">Уведомления</div>
       <div class="settings-row">
-        <span>Push-уведомления</span>
+        <span>Уведомления на телефон</span>
         <button class="ghost-btn" id="push-toggle" type="button">Включить</button>
       </div>
+      <div id="push-hint" class="v3-push-hint"></div>
+      <button class="settings-link" id="push-test" type="button">Проверить уведомления <span>›</span></button>
     </div>
 
     <div class="settings-section">
       <div class="settings-title">Помощь и бета</div>
-      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 2.0 <span>›</span></button>
+      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 3.0 <span>›</span></button>
       <button class="settings-link" id="open-beta">Бета-тест <span>›</span></button>
       <button class="settings-link" id="open-bug">Сообщить о баге <span>›</span></button>
       <a class="settings-link" id="settings-install" href="install.html">Установить приложение <span>›</span></a>
@@ -1107,25 +1115,25 @@
   </div>
 </div>
 
-<!-- ВОЛНА 2.0: ЧТО НОВОГО -->
-<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.0">
+<!-- ВОЛНА 3.0: ЧТО НОВОГО -->
+<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 3.0">
   <div class="modal-card">
     <div class="v2-wn-hero">
-      <div class="v2-wn-badge">✦ Версия 2.0 · Аврора</div>
-      <div class="v2-wn-title">Волна стала другой</div>
-      <div class="v2-wn-sub">Полный редизайн, панель команд, режим фокуса и ускоренная работа — всё, чтобы общаться было ещё приятнее.</div>
+      <div class="v2-wn-badge">✦ Версия 3.0 · Аврора Максимум</div>
+      <div class="v2-wn-title">Волна 3.0 — на полной волне</div>
+      <div class="v2-wn-sub">Витрина подарков как в Telegram, уведомления на телефон, новая админка, галочки каналам, экономика со стриком и ещё более быстрые чаты.</div>
     </div>
     <div class="v2-wn-body">
       <div class="v2-wn-grid">
-        <div class="v2-wn-card"><div class="v2-wn-ic">🌌</div><div><b>Аврора-дизайн</b><span>Глубокие сине-фиолетовые оттенки, живое свечение фона, стеклянные панели и плавные анимации.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">⌘</div><div><b>Панель команд</b><span>Одно окно для чатов и действий: нажмите Ctrl+K (или кнопку ✦ в шапке) и найдите всё сразу.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎯</div><div><b>Режим фокуса</b><span>Скрывает список чатов и оставляет только переписку. Включается из панели команд.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">💬</div><div><b>Новые сообщения</b><span>Обновлённые пузыри с мягкими тенями, реакции-пилюли, стеклянные панели и композер.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">⚡</div><div><b>Быстрее и экономнее</b><span>Ленивые изображения, пауза анимаций в фоне и при прокрутке, оптимизированные тени и размытие.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎛</div><div><b>Компактный режим</b><span>Больше чатов на экране и меньше отступов. Плюс переключатель плавных эффектов в настройках.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎁</div><div><b>Подарки в профиле 2.0</b><span>Полная витрина в две колонки: все подарки, редкость, стиль, серийный номер, от кого и с какой подписью.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🔔</div><div><b>Уведомления на телефон</b><span>Push в браузере и фоновая проверка новых сообщений в Android-приложении — даже когда оно свёрнуто.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">✅</div><div><b>Галочки каналам</b><span>Администратор может отметить канал синей галочкой — она видна в списке чатов, шапке и карточке канала.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🛠</div><div><b>Новая админка</b><span>Современный дашборд в стиле Aurora: пользователи, чаты, рынок, заявки, экономика и галочки в одном месте.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🪙</div><div><b>Экономика со стриком</b><span>Ежедневный бонус растёт 7 дней подряд: 50 → 75 → 100 → 150 → 200 → 300 → 500 монет. Новым — 200 монет на старт.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">⚡</div><div><b>Отправка без задержек</b><span>Проверки перед отправкой объединены в один запрос, синхронизация быстрее, интерфейс стал ещё плавнее.</span></div></div>
       </div>
       <div class="v2-wn-footer">
-        <div class="v2-wn-foot-note">Волна 2.0 · Аврора · сборка 2026</div>
+        <div class="v2-wn-foot-note">Волна 3.0 · Аврора Максимум · сборка 2026</div>
         <div class="v2-wn-actions">
           <button id="v2-wn-settings" class="ghost-btn" type="button">Настройки</button>
           <button id="v2-wn-close" class="primary small" type="button">Начать общение</button>
@@ -1137,11 +1145,12 @@
 
 <div id="toast" class="toast hidden"></div>
 
-    <script src="supabase.js?v=9cf83114"></script>
-    <script src="config.js?v=9cf83114"></script>
-    <script src="cloud.js?v=9cf83114"></script>
-<script src="native.js?v=9cf83114"></script>
-<script src="app.js?v=9cf83114"></script>
-<script src="v2.js?v=9cf83114"></script>
+    <script src="supabase.js?v=21965207"></script>
+    <script src="config.js?v=21965207"></script>
+    <script src="cloud.js?v=21965207"></script>
+<script src="native.js?v=21965207"></script>
+<script src="app.js?v=21965207"></script>
+<script src="v2.js?v=21965207"></script>
+<script src="v3.js?v=21965207"></script>
 </body>
 </html>

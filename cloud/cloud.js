@@ -79,6 +79,22 @@
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+  var DAILY_REWARDS = [50, 75, 100, 150, 200, 300, 500];
+  function dailyBonusInfo(p) {
+    var last = p && p.last_bonus ? Date.parse(p.last_bonus) : 0;
+    var gap = last ? Date.now() - last : 1e15;
+    var streak = Number((p && p.bonus_streak) || 0);
+    if (streak > 7) streak = streak % 7 || 7;
+    var claimStreak = (last && gap < 44 * 3600000) ? (streak % 7) + 1 : 1;
+    var available = !last || gap > 20 * 3600000;
+    return {
+      available: available,
+      streak: available ? claimStreak : (streak || 1),
+      nextStreak: claimStreak,
+      amount: DAILY_REWARDS[claimStreak - 1] || 50
+    };
+  }
+
   function fail(message) {
     var e = new Error(message || 'Ошибка');
     e.status = 400;
@@ -438,7 +454,7 @@
     var ids = chats.filter(function (c) { return c.type !== 'dm'; }).map(function (c) { return c.id; });
     if (ids.length) {
       try {
-        var ur = await sb.from('chats').select('id,username,is_private,is_official').in('id', ids);
+        var ur = await sb.from('chats').select('id,username,is_private,is_official,verified').in('id', ids);
         if (!ur.error && ur.data) {
           var byId = {};
           ur.data.forEach(function (x) { byId[x.id] = x; });
@@ -448,6 +464,7 @@
               c.username = x.username || '';
               c.is_private = x.is_private !== false;
               c.is_official = !!x.is_official || !!c.is_official;
+              c.verified = !!x.verified;
             }
           });
         }
@@ -575,11 +592,12 @@
     chat = Object.assign({}, chat);
     chat.pinned = null;
     try {
-      var pr = await sb.from('chats').select('pinned_id,ttl_hours,username,is_private,is_official').eq('id', cid).maybeSingle();
+      var pr = await sb.from('chats').select('pinned_id,ttl_hours,username,is_private,is_official,verified').eq('id', cid).maybeSingle();
       chat.ttl_hours = pr.data && pr.data.ttl_hours ? Number(pr.data.ttl_hours) : 0;
       chat.username = (pr.data && pr.data.username) || chat.username || '';
       chat.is_private = pr.data ? pr.data.is_private !== false : chat.is_private;
       chat.is_official = !!(pr.data && pr.data.is_official) || !!chat.is_official;
+      chat.verified = !!(pr.data && pr.data.verified) || !!chat.verified;
       var pid = pr.data && pr.data.pinned_id;
       if (pid) {
         var pm = await sb.from('messages').select(MSG).eq('id', pid).maybeSingle();
@@ -634,13 +652,19 @@
     if (res.error) fail(res.error.message);
     var row = res.data && res.data[0];
     if (!row) return { channel: null };
+    var ver = false;
+    try {
+      var cv = await sb.from('chats').select('verified').eq('id', row.id).maybeSingle();
+      ver = !!(cv.data && cv.data.verified);
+    } catch (e) {}
     return {
       channel: {
         id: row.id,
         title: row.title || 'Канал',
         about: row.about || '',
         members: row.members,
-        joined: row.joined
+        joined: row.joined,
+        verified: ver
       }
     };
   }
@@ -683,10 +707,10 @@
     var ins = await sb.from('messages').insert(row).select(MSG).single();
     if (ins.error) fail(ins.error.message);
     await withAuthors(ins.data, true);
-    await sb.from('reads').upsert(
+    sb.from('reads').upsert(
       { chat_id: cid, user_id: row.user_id, last_id: ins.data.id },
       { onConflict: 'chat_id,user_id' }
-    );
+    ).catch(function () {});
     return msgJson(ins.data);
   }
 
@@ -978,6 +1002,14 @@
     var chats = await loadChats();
     var mine = {};
     chats.forEach(function (c) { if (c.type === 'channel') mine[c.id] = true; });
+    var chIds = (res.data || []).map(function (c) { return c.id; });
+    var verifiedById = {};
+    if (chIds.length) {
+      try {
+        var cv = await sb.from('chats').select('id,verified').in('id', chIds);
+        (cv.data || []).forEach(function (x) { verifiedById[x.id] = !!x.verified; });
+      } catch (e) {}
+    }
     return { channels: (res.data || []).map(function (c) {
       return {
         id: c.id,
@@ -986,7 +1018,8 @@
         members: c.members,
         joined: c.joined || !!mine[c.id],
         private: !!c.is_private,
-        official: !!c.is_official
+        official: !!c.is_official,
+        verified: !!verifiedById[c.id]
       };
     }) };
   }
@@ -998,6 +1031,11 @@
     if (res.error) fail(res.error.message);
     var row = res.data && res.data[0];
     if (!row) fail('Канал не найден');
+    var ver = false;
+    try {
+      var cv = await sb.from('chats').select('verified').eq('id', row.id).maybeSingle();
+      ver = !!(cv.data && cv.data.verified);
+    } catch (e) {}
     return {
       preview: {
         id: row.id,
@@ -1007,6 +1045,7 @@
         private: !!row.is_private,
         joined: !!row.joined,
         official: !!row.is_official,
+        verified: ver || !!row.verified,
         owner_name: row.owner_name || '',
         owner_id: row.owner_id || null
       }
@@ -1291,25 +1330,34 @@
   async function apiSend(body, me) {
     var text = String(body.text || '').trim();
     if (!text) fail('Пустое сообщение');
-    await ensureCanPost(body.chat_id, me);
 
-    // антиспам: не больше 15 сообщений за 10 секунд
+    // проверки параллельно: антиспам, тип/ttl чата, reply — один сетевой раунд
     var since = new Date(Date.now() - 10000).toISOString();
-    var flood = await sb.from('messages').select('id', { count: 'exact', head: true })
-      .eq('user_id', me.id).gte('created_at', since);
+    var replyId = Number(body.reply_to || 0) || null;
+    var checks = await Promise.all([
+      sb.from('messages').select('id', { count: 'exact', head: true })
+        .eq('user_id', me.id).gte('created_at', since),
+      sb.from('chats').select('type,ttl_hours').eq('id', body.chat_id).maybeSingle(),
+      replyId ? sb.from('messages').select('chat_id,deleted').eq('id', replyId).maybeSingle() : Promise.resolve({ data: null })
+    ]);
+    var flood = checks[0], cht = checks[1], chk = checks[2];
     if (!flood.error && (flood.count || 0) >= 15) {
       fail('Слишком часто — подождите пару секунд');
+    }
+    if (!cht.data) fail('Чат не найден');
+    if (cht.data.type === 'channel') {
+      var mr = await sb.from('chat_members').select('role')
+        .eq('chat_id', body.chat_id).eq('user_id', me.id).maybeSingle();
+      var role = mr.data && mr.data.role;
+      if (role !== 'owner' && role !== 'admin') fail('В канале пишут только администраторы');
     }
 
     // срок жизни сообщения в чате с автоудалением
     var expiresAt = null;
-    var cht = await sb.from('chats').select('ttl_hours').eq('id', body.chat_id).maybeSingle();
-    var ttl = cht.data ? Number(cht.data.ttl_hours || 0) : 0;
+    var ttl = Number(cht.data.ttl_hours || 0);
     if (ttl > 0) expiresAt = new Date(Date.now() + ttl * 3600000).toISOString();
 
-    var replyId = Number(body.reply_to || 0) || null;
     if (replyId) {
-      var chk = await sb.from('messages').select('chat_id,deleted').eq('id', replyId).maybeSingle();
       if (!chk.data || chk.data.chat_id !== body.chat_id || chk.data.deleted) replyId = null;
     }
     var msg = await insertAndReturn(body.chat_id, {
@@ -1928,7 +1976,7 @@ var counts = {}, seen = {}, cmts = {};
     var buys = await sb.from('purchases').select('item_id').eq('user_id', me.id);
     var recv = await sb.from('gift_sends').select('id,gift_id,from_id,note,created_at')
       .eq('to_id', me.id).order('id', { ascending: false }).limit(30);
-    var prof = await sb.from('profiles').select('coins,frame,last_bonus,premium,premium_until')
+    var prof = await sb.from('profiles').select('coins,frame,last_bonus,bonus_streak,premium,premium_until')
       .eq('id', me.id).maybeSingle();
 
     var giftById = {};
@@ -1944,6 +1992,7 @@ var counts = {}, seen = {}, cmts = {};
     var p = prof.data || {};
     var last = p.last_bonus ? Date.parse(p.last_bonus) : 0;
     var vip = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
+    var dailyInfo = dailyBonusInfo(p);
 
     meCache = Object.assign({}, meCache, {
       coins: Number(p.coins || 0),
@@ -1956,8 +2005,10 @@ var counts = {}, seen = {}, cmts = {};
       coins: Number(p.coins || 0),
       frame: p.frame || '',
       vip: vip,
-      daily_available: !last || (Date.now() - last) > 20 * 3600000,
-      daily_amount: vip ? 100 : 50,
+      daily_available: dailyInfo.available,
+      daily_amount: dailyInfo.amount,
+      daily_streak: dailyInfo.streak,
+      daily_next_streak: dailyInfo.nextStreak,
       styles: styles,
       gifts: (g.data || []).map(function (x) {
         return {
@@ -2011,10 +2062,10 @@ var counts = {}, seen = {}, cmts = {};
   async function apiBonus(me) {
     var res = await sb.rpc('claim_daily');
     if (res.error) fail(ruErr(res.error.message));
-    var prof = await sb.from('profiles').select('coins').eq('id', me.id).maybeSingle();
+    var prof = await sb.from('profiles').select('coins,bonus_streak,last_bonus').eq('id', me.id).maybeSingle();
     var coins = Number((prof.data && prof.data.coins) || 0);
     meCache = Object.assign({}, meCache, { coins: coins });
-    return { coins: coins, amount: Number(res.data) };
+    return { coins: coins, amount: Number(res.data), streak: Number((prof.data && prof.data.bonus_streak) || 0) };
   }
 
   async function apiFrame(me, body) {
@@ -2089,9 +2140,10 @@ var counts = {}, seen = {}, cmts = {};
 
 
   async function apiMarket(me) {
-    var prof = await sb.from('profiles').select('coins,frame,premium,premium_until').eq('id', me.id).maybeSingle();
+    var prof = await sb.from('profiles').select('coins,frame,premium,premium_until,last_bonus,bonus_streak').eq('id', me.id).maybeSingle();
     var p = prof.data || {};
     var vip = !!p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now());
+    var dailyInfo = dailyBonusInfo(p);
 
     var gifts = await sb.from('gifts').select('id,code,price,vip_only,tier,description,emoji,upgrade_to').eq('active', true).order('price');
     var catalog = (gifts.data || []).map(function (g) {
@@ -2180,6 +2232,10 @@ var counts = {}, seen = {}, cmts = {};
       coins: Number(p.coins || 0),
       frame: p.frame || '',
       vip: vip,
+      daily_available: dailyInfo.available,
+      daily_amount: dailyInfo.amount,
+      daily_streak: dailyInfo.streak,
+      daily_next_streak: dailyInfo.nextStreak,
       catalog: catalog,
       styles: styles,
       listings: listingsRaw.map(function (l) {

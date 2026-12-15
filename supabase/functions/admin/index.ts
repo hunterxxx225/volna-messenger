@@ -58,7 +58,7 @@ Deno.serve(async (req) => {
     revoke?: boolean; report_id?: number; status?: string;
     amount?: number; request_id?: number; approve?: boolean; gift_code?: string;
     frame_code?: string; title?: string; username?: string; is_private?: boolean; is_official?: boolean;
-    listing_id?: number; on?: boolean;
+    listing_id?: number; on?: boolean; verified?: boolean;
   } = {};
   try { body = await req.json(); } catch (_e) { body = {}; }
 
@@ -437,7 +437,7 @@ Deno.serve(async (req) => {
   }
 
   if (action === 'chats') {
-    const chats = await rest('chats?select=id,type,title,created_at,username,is_private,is_official,created_by&order=created_at.desc');
+    const chats = await rest('chats?select=id,type,title,created_at,username,is_private,is_official,verified,created_by&order=created_at.desc');
     const members = await rest('chat_members?select=chat_id,user_id');
     const profs = await rest('profiles?select=id,display_name');
     const nameById = new Map<string, string>();
@@ -467,7 +467,8 @@ Deno.serve(async (req) => {
         msgs: msgCount.get(String(c.id)) || 0,
         username: c.username || '',
         is_private: c.is_private !== false,
-        is_official: !!c.is_official
+        is_official: !!c.is_official,
+        verified: !!c.verified
       };
     });
     return json({ chats: list });
@@ -494,6 +495,7 @@ Deno.serve(async (req) => {
     }
     if (body.is_private !== undefined) patch.is_private = !!body.is_private;
     if (body.is_official !== undefined) patch.is_official = !!body.is_official;
+    if (body.verified !== undefined) patch.verified = !!body.verified;
     if (!Object.keys(patch).length) return json({ error: 'Нечего менять' }, 400);
     const upd = await rest('chats?id=eq.' + cid, {
       method: 'PATCH',

@@ -85,7 +85,7 @@ def main():
 
     with open(index_path, encoding="utf-8") as f:
         html = f.read()
-    for name in ("style.css", "v2.css", "app.js", "v2.js", "native.js", "supabase.js", "config.js", "cloud.js"):
+    for name in ("style.css", "v2.css", "v3.css", "app.js", "v2.js", "v3.js", "native.js", "supabase.js", "config.js", "cloud.js"):
         html = re.sub(r'(["\'])%s(["\'])' % re.escape(name),
                       lambda m: m.group(1) + name + "?v=" + ver + m.group(2), html)
     with open(index_path, "w", encoding="utf-8", newline="\n") as f:

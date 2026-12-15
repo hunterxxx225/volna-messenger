@@ -1,0 +1,296 @@
+/* ============================================================
+   ВОЛНА 3.0 «АВРОРА МАКСИМУМ» — финальный слой
+   Подарки в профиле, галочки каналов, полировка интерфейса
+   ============================================================ */
+
+:root{
+  --v3-gold:#ffd76e;
+  --v3-blue:#7c9bff;
+  --v3-cyan:#22d3ee;
+  --v3-pink:#ff8ad4;
+  --v3-grad:linear-gradient(135deg,#7c9bff 0%,#5b7cfa 45%,#22d3ee 100%);
+}
+
+/* ============================================================
+   ВИТРИНА ПОДАРКОВ В ПРОФИЛЕ (2 КОЛОНКИ, КАК В TELEGRAM)
+   ============================================================ */
+.profile-card{max-width:520px}
+.profile-gifts{
+  display:block !important;
+  margin:14px -4px 2px;
+  text-align:left;
+}
+.profile-gifts.hidden{display:none !important}
+.pg-wrap{display:flex;flex-direction:column;gap:10px}
+.pg-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:0 4px;
+}
+.pg-title{
+  font-size:12px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);
+}
+.pg-count{
+  min-width:24px;height:22px;padding:0 8px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:800;color:#dfe8ff;
+  background:linear-gradient(135deg,rgba(124,155,255,.28),rgba(34,211,238,.18));
+  border:1px solid rgba(124,155,255,.35);
+}
+.pg-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.pg-card{
+  position:relative;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  min-height:168px;padding:16px 10px 12px;
+  border-radius:20px;
+  border:1px solid var(--v2-stroke);
+  background:
+    radial-gradient(80% 70% at 50% 0%, rgba(124,155,255,.22), transparent 70%),
+    linear-gradient(170deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+  text-align:center;
+  cursor:default;
+  transition:transform .2s var(--v2-ease),border-color .2s,box-shadow .2s;
+  animation:v3CardIn .3s var(--v2-ease) both;
+}
+[data-theme="light"] .pg-card{
+  background:
+    radial-gradient(80% 70% at 50% 0%, rgba(91,124,250,.14), transparent 70%),
+    linear-gradient(170deg,#ffffff,#f4f7ff);
+  border-color:rgba(15,27,51,.08);
+  box-shadow:0 6px 18px rgba(30,50,120,.07);
+}
+.pg-card:hover{
+  transform:translateY(-3px);
+  border-color:rgba(124,155,255,.5);
+  box-shadow:0 16px 36px rgba(24,52,180,.28);
+}
+.pg-card .pg-glow{
+  position:absolute;left:50%;top:20%;width:120px;height:120px;
+  transform:translate(-50%,-30%);
+  border-radius:50%;filter:blur(26px);opacity:.35;pointer-events:none;
+  background:radial-gradient(circle,rgba(124,155,255,.85),transparent 70%);
+}
+.pg-card.style-neon .pg-glow{background:radial-gradient(circle,rgba(34,211,238,.9),rgba(168,85,247,.4) 55%,transparent 75%)}
+.pg-card.style-gold .pg-glow{background:radial-gradient(circle,rgba(233,200,107,.95),transparent 70%)}
+.pg-card.style-ice .pg-glow{background:radial-gradient(circle,rgba(159,227,255,.95),transparent 70%)}
+.pg-card.style-legend .pg-glow{background:radial-gradient(circle,rgba(255,120,220,.85),rgba(124,156,255,.7) 50%,transparent 75%)}
+.pg-emoji{
+  position:relative;z-index:1;
+  font-size:46px;line-height:1;
+  margin-bottom:10px;
+  filter:drop-shadow(0 8px 14px rgba(0,0,0,.35));
+  will-change:transform;
+}
+.pg-card.style-classic .pg-emoji{animation:giftFloat 3.2s ease-in-out infinite}
+.pg-card.style-neon .pg-emoji{animation:giftNeonPulse 1.8s ease-in-out infinite}
+.pg-card.style-gold .pg-emoji{animation:giftGoldShine 2.5s ease-in-out infinite}
+.pg-card.style-ice .pg-emoji{animation:giftIceFloat 3s ease-in-out infinite}
+.pg-card.style-legend .pg-emoji{animation:giftLegendAura 2.8s ease-in-out infinite}
+.pg-card.gift-newyear .pg-emoji{animation:giftNewYear 2.8s ease-in-out infinite}
+.pg-info{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:5px;width:100%;min-width:0}
+.pg-name{font-size:13.5px;font-weight:750;line-height:1.2;letter-spacing:-.01em;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-meta{display:flex;flex-wrap:wrap;gap:3px;justify-content:center}
+.pg-tag{
+  font-size:9.5px;font-weight:650;line-height:1;
+  padding:4px 7px;border-radius:999px;
+  background:rgba(255,255,255,.075);
+  border:1px solid var(--v2-stroke);
+  color:var(--muted);
+  white-space:nowrap;
+}
+[data-theme="light"] .pg-tag{background:rgba(15,27,51,.045)}
+.pg-tag.serial{color:#9ff0b8;border-color:rgba(143,212,139,.35);background:rgba(143,212,139,.10)}
+.pg-tag.rarity{color:#dfe7ff}
+.pg-tag.style-neon{color:#7ee8fa;border-color:rgba(34,211,238,.4);background:rgba(34,211,238,.10)}
+.pg-tag.style-gold{color:#ffe29a;border-color:rgba(233,200,107,.45);background:rgba(233,200,107,.10)}
+.pg-tag.style-ice{color:#d4f2ff;border-color:rgba(159,227,255,.45);background:rgba(159,227,255,.10)}
+.pg-tag.style-legend{color:#fff;border-color:rgba(220,160,255,.55);background:linear-gradient(135deg,rgba(255,120,220,.24),rgba(124,156,255,.24))}
+.pg-from{font-size:10.5px;color:var(--muted);line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-note{
+  font-size:10.5px;line-height:1.3;color:var(--text);opacity:.82;
+  font-style:italic;max-width:100%;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+/* фирменные фоны карточек по стилю */
+.pg-card.style-neon{border-color:rgba(34,211,238,.45);box-shadow:inset 0 0 26px rgba(34,211,238,.08),0 10px 24px rgba(34,211,238,.10)}
+.pg-card.style-gold{border-color:rgba(233,200,107,.5);background:radial-gradient(80% 70% at 50% 0%,rgba(233,200,107,.28),transparent 72%),linear-gradient(170deg,rgba(233,200,107,.10),rgba(255,255,255,.03))}
+.pg-card.style-ice{border-color:rgba(159,227,255,.5);background:radial-gradient(80% 70% at 50% 0%,rgba(140,210,255,.28),transparent 72%),linear-gradient(170deg,rgba(140,210,255,.09),rgba(255,255,255,.03))}
+.pg-card.style-legend{border-color:rgba(220,160,255,.58);background:radial-gradient(80% 70% at 50% 0%,rgba(255,120,220,.26),transparent 70%),linear-gradient(160deg,rgba(124,156,255,.14),rgba(120,255,220,.08))}
+.pg-card.gift-newyear{border-color:rgba(160,220,255,.55);background:radial-gradient(80% 70% at 50% 0%,rgba(34,120,200,.32),transparent 72%),linear-gradient(160deg,rgba(120,40,90,.25),rgba(20,40,80,.25))}
+.pg-card.style-gold .pg-name,.pg-card.style-legend .pg-name{color:#fff5d1}
+.pg-card.style-legend .pg-name{background:linear-gradient(120deg,#fff,#ffb8f0 50%,#a5d8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+[data-theme="light"] .pg-tag{color:#46557a}
+[data-theme="light"] .pg-tag.rarity{color:#2f3d5f;border-color:rgba(15,27,51,.14);background:rgba(15,27,51,.05)}
+[data-theme="light"] .pg-tag.serial{color:#0f7a42;border-color:rgba(15,122,66,.3);background:rgba(15,122,66,.08)}
+[data-theme="light"] .pg-tag.style-neon{color:#087f95;border-color:rgba(8,127,149,.35);background:rgba(34,211,238,.12)}
+[data-theme="light"] .pg-tag.style-gold{color:#8a5a00;border-color:rgba(180,120,0,.35);background:rgba(255,200,80,.18)}
+[data-theme="light"] .pg-tag.style-ice{color:#1f6e99;border-color:rgba(31,110,153,.32);background:rgba(120,200,255,.16)}
+[data-theme="light"] .pg-tag.style-legend{color:#6b2a9c;border-color:rgba(140,80,200,.38);background:rgba(180,130,255,.16)}
+[data-theme="light"] .pg-card.style-gold .pg-name,
+[data-theme="light"] .pg-card.style-legend .pg-name{color:#2a1c08;-webkit-text-fill-color:#2a1c08;background:none}
+[data-theme="light"] .pg-card.style-gold .pg-from,
+[data-theme="light"] .pg-card.style-legend .pg-from,
+[data-theme="light"] .pg-card.style-gold .pg-note,
+[data-theme="light"] .pg-card.style-legend .pg-note{color:#3a2a12;opacity:.85}
+[data-theme="light"] .pg-card.style-gold .pg-emoji,
+[data-theme="light"] .pg-card.style-legend .pg-emoji{filter:drop-shadow(0 6px 10px rgba(60,40,10,.25))}
+
+@keyframes v3CardIn{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+
+@media (max-width:520px){
+  .profile-card{max-width:100%}
+  .pg-grid{gap:8px}
+  .pg-card{min-height:148px;padding:13px 8px 10px;border-radius:17px}
+  .pg-emoji{font-size:38px;margin-bottom:8px}
+  .pg-name{font-size:12.5px}
+  .pg-tag{font-size:9px;padding:3px 6px}
+}
+
+/* ============================================================
+   ГАЛОЧКИ КАНАЛОВ
+   ============================================================ */
+.channel-check,.channel-verified{
+  display:inline-flex;align-items:center;justify-content:center;
+  flex:0 0 auto;margin-left:2px;vertical-align:-2px;
+  filter:drop-shadow(0 0 5px rgba(108,139,255,.65));
+  animation:v3CheckPop .35s var(--v2-ease) both;
+}
+.channel-check svg,.channel-verified svg{display:block}
+@keyframes v3CheckPop{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}
+
+/* ============================================================
+   ПОЛИРОВКА 3.0
+   ============================================================ */
+.brand-ver{
+  color:#17203a !important;
+  background:linear-gradient(135deg,#ffe08a 0%,#ffb3e6 48%,#9bb8ff 100%) !important;
+  border-color:rgba(255,255,255,.55) !important;
+  box-shadow:0 0 18px rgba(255,210,120,.38) !important;
+  font-weight:900 !important;
+  text-shadow:0 1px 0 rgba(255,255,255,.35);
+}
+.brand-ver:hover{box-shadow:0 0 24px rgba(255,210,120,.6) !important}
+
+/* шапка чата: заголовок + галочка */
+.chat-title-row{gap:5px}
+.chat-title-row .channel-check svg,.chat-title-row .channel-verified svg{width:17px;height:17px}
+
+/* сообщения: лёгкий подъём и мягкое свечение */
+.msg-row{content-visibility:auto;contain-intrinsic-size:auto 54px}
+.msg-row.own .bubble{
+  background:linear-gradient(135deg,#6f8cff 0%,#5676ff 42%,#2aa6ee 100%) !important;
+  box-shadow:0 10px 26px rgba(66,112,255,.34);
+}
+.bubble.media .photo{border-radius:16px !important}
+.msg-row .bubble:hover{transform:translateY(-1px)}
+.msg-row.own .bubble:hover{box-shadow:0 14px 32px rgba(66,112,255,.44)}
+
+/* композер: усиленное свечение при фокусе */
+.composer{position:relative}
+.composer:focus-within{
+  border-color:rgba(124,155,255,.7) !important;
+  box-shadow:0 20px 56px rgba(0,0,0,.42), 0 0 0 3px rgba(124,155,255,.2), 0 0 34px rgba(34,211,238,.12) !important;
+}
+.composer .send-btn::after{
+  content:'';position:absolute;inset:-2px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.45),transparent 65%);
+  opacity:0;transform:scale(.6);transition:opacity .25s,transform .3s;
+  pointer-events:none;
+}
+.composer .send-btn:hover::after{opacity:.7;transform:scale(1.25)}
+.composer .send-btn.pulse{animation:v3SendPulse .42s var(--v2-ease)}
+@keyframes v3SendPulse{0%{transform:scale(1)}40%{transform:scale(1.16)}100%{transform:scale(1)}}
+
+/* чат-лист: плавнее и заметнее активный чат */
+.chat-item{transition:background .18s,transform .18s var(--v2-ease),border-color .18s,box-shadow .18s}
+.chat-item.active{
+  background:linear-gradient(105deg, rgba(124,155,255,.26) 0%, rgba(34,211,238,.10) 100%) !important;
+  border-color:rgba(124,155,255,.48) !important;
+  box-shadow:0 12px 30px rgba(48,84,255,.22), inset 0 1px 0 rgba(255,255,255,.1) !important;
+}
+.chat-item.active::before{box-shadow:0 0 16px rgba(124,155,255,.95)}
+.chat-item .avatar{transition:transform .2s var(--v2-ease),box-shadow .2s}
+.chat-item:hover .avatar{transform:scale(1.04)}
+
+/* кнопка бонуса дня */
+#shop-bonus{
+  border-radius:999px !important;
+  border:1px solid var(--v2-stroke-strong) !important;
+  transition:transform .15s,box-shadow .2s,filter .2s,opacity .2s;
+}
+#shop-bonus.v3-bonus-ready{
+  background:linear-gradient(135deg,#ffd76e 0%,#ffb347 55%,#ff8ad4 100%) !important;
+  color:#2b1a08 !important;
+  border-color:transparent !important;
+  font-weight:800;
+  box-shadow:0 8px 22px rgba(255,183,71,.42);
+  animation:v3BonusGlow 2.8s ease-in-out infinite;
+}
+#shop-bonus.v3-bonus-ready:hover{transform:translateY(-1px);filter:brightness(1.05)}
+#shop-bonus:disabled{opacity:.72;cursor:default}
+@keyframes v3BonusGlow{0%,100%{box-shadow:0 8px 22px rgba(255,183,71,.35)}50%{box-shadow:0 10px 28px rgba(255,183,71,.62)}}
+.market-balance b{color:var(--v3-gold)}
+
+/* уведомления в настройках */
+.v3-push-hint{
+  font-size:11.5px;line-height:1.4;color:var(--muted);
+  padding:2px 8px 8px;
+}
+.v3-push-hint b{color:var(--text);font-weight:650}
+.v3-push-hint .ok{color:#8fd48b}
+.v3-push-hint .warn{color:#ffc46b}
+
+/* профиль: больше воздуха и крупнее акценты */
+.profile-card .profile-name{font-size:24px;letter-spacing:-.02em}
+.profile-card .profile-cover{height:128px}
+.profile-card .profile-actions{gap:8px}
+.profile-coins{
+  display:inline-flex;align-items:center;justify-content:center;
+  padding:8px 14px;border-radius:999px;
+  background:linear-gradient(135deg,rgba(255,215,110,.16),rgba(255,138,212,.10));
+  border:1px solid rgba(255,215,110,.35);
+  color:var(--v3-gold);font-weight:700;font-size:13px;cursor:pointer;
+  transition:transform .15s,box-shadow .2s;
+}
+.profile-coins:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(255,215,110,.25)}
+
+/* панель команд / окно новинок — акценты 3.0 */
+.v2-wn-badge{border-color:rgba(255,215,110,.55) !important;color:#ffe7ad !important;background:rgba(255,215,110,.14) !important}
+[data-theme="light"] .v2-wn-badge{color:#8a5a00 !important}
+.v2-cmdk-foot b{
+  background:linear-gradient(120deg,#ffe08a,#ffb3e6 50%,#9bb8ff);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  font-weight:800;
+}
+
+/* аккуратные разделители дат */
+#messages > .row > span{backdrop-filter:blur(12px)}
+
+/* мобильные улучшения */
+@media (max-width:780px){
+  .profile-card{padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  .chat-head{backdrop-filter:blur(18px)}
+  .composer{box-shadow:0 8px 26px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06)}
+  .composer:focus-within{box-shadow:0 10px 30px rgba(0,0,0,.32), 0 0 0 2px rgba(124,155,255,.22) !important}
+  .msg-row{content-visibility:visible}
+}
+@media (max-width:420px){
+  .pg-emoji{font-size:34px}
+  .pg-card{min-height:136px}
+  .pg-tag.rarity{display:none}
+}
+
+/* экономия ресурсов */
+html.v2-fx-off .pg-emoji,
+html.v2-paused .pg-emoji,
+html.v2-fx-off #shop-bonus.v3-bonus-ready{animation:none !important}
+html.v2-fx-off .pg-card:hover{transform:none}
+
+@media (prefers-reduced-motion:reduce){
+  .pg-emoji,.pg-card,#shop-bonus.v3-bonus-ready,.channel-check,.channel-verified{animation:none !important}
+}

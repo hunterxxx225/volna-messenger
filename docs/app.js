@@ -87,6 +87,13 @@ function officialHTML(size){
     'stroke-linecap="round" stroke-linejoin="round"/></svg>';
 }
 
+function verifiedHTML(size){
+  const s = size || 14;
+  return '<svg class="verified-svg" viewBox="0 0 24 24" width="' + s + '" height="' + s + '" aria-hidden="true">' +
+    '<path d="M12 1.8l2.5 1.8 3-.2 1.1 2.8 2.5 1.6-.7 2.9.7 2.9-2.5 1.6-1.1 2.8-3-.2L12 22.2l-2.5-1.8-3 .2-1.1-2.8-2.5-1.6.7-2.9-.7-2.9 2.5-1.6 1.1-2.8 3 .2L12 1.8z" fill="url(#volnaVerifyGrad)"/>' +
+    '<path d="M7.8 12.4l2.8 2.8 5.6-5.7" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
 const BADGE_INFO = {
   owner: {
     icon: '👑',
@@ -957,6 +964,13 @@ function renderChatsNow(){
       oc.innerHTML = officialHTML(13);
       nameWrap.append(oc);
     }
+    if(c.type === 'channel' && c.verified){
+      const vc = document.createElement('span');
+      vc.className = 'channel-check';
+      vc.title = 'Подтверждённый канал';
+      vc.innerHTML = verifiedHTML(14);
+      nameWrap.append(vc);
+    }
     const nameBadges = document.createElement('span'); nameBadges.className = 'badges';
     applyBadges(nameBadges, c.peer_badges);
     nameWrap.append(nameBadges);
@@ -1510,6 +1524,12 @@ function updateHeader(){
   av.classList.toggle('online', current.type === 'dm' && !!current.peer_online);
   $('#chat-title').textContent = current.title;
   applyBadges($('#chat-badge'), current.peer_badges);
+  const ver = $('#chat-verified');
+  if(ver){
+    const isVerified = current.type === 'channel' && !!current.verified;
+    ver.classList.toggle('hidden', !isVerified);
+    if(isVerified){ ver.innerHTML = verifiedHTML(16); ver.title = 'Подтверждённый канал'; }
+  }
   const off = $('#chat-official');
   if(off){
     const isOff = current.type === 'channel' && current.is_official;
@@ -2212,7 +2232,7 @@ function notifyFresh(list){
     && (nativeApp || hidden || !current || String(m.chat_id) !== String(current.id)));
   if(!external.length) return;
 
-  const nativeNotify = !!(n && (n.notifyChat || n.notify));
+  const nativeNotify = !!(n && (n.notifyChat || n.notify) && !window.__volnaNativePoller);
   if(!nativeNotify) beep();
 
   const groups = new Map();
@@ -2230,8 +2250,10 @@ function notifyFresh(list){
     const body = (last.author ? last.author + ': ' : '') + notifyText(last);
 
     try{
-      if(n && n.notifyChat){ n.notifyChat(chatTitle, body, chatId); continue; }
-      if(n && n.notify){ n.notify(chatTitle, body); continue; }
+      if(!window.__volnaNativePoller){
+        if(n && n.notifyChat){ n.notifyChat(chatTitle, body, chatId); continue; }
+        if(n && n.notify){ n.notify(chatTitle, body); continue; }
+      }
     }catch(e){}
 
     try{
@@ -2417,7 +2439,7 @@ async function syncLoop(){
       applySync(data, first);
       first = false;
       setNetBanner(true);
-      await sleep(1200);
+      await sleep(200);
     }catch(e){
       setNetBanner(false);
       await sleep(1500);
@@ -4984,7 +5006,10 @@ function syncAdminVisibility(){
   btn.classList.toggle('hidden', !isOwner);
 }
 
-document.querySelector('#profile-admin').addEventListener('click', openAdmin);
+document.querySelector('#profile-admin').addEventListener('click', () => {
+  closeModal('profile');
+  location.href = 'admin.html';
+});
 document.querySelector('#admin-close').addEventListener('click', () => {
   document.querySelector('#admin').classList.add('hidden');
 });
@@ -5239,6 +5264,15 @@ function renderMarket() {
     if (coins) coins.textContent = marketCache.coins;
     const mc = $('#me-coins');
     if (mc && me) mc.textContent = (me.premium ? '★ VIP · ' : '') + (Number(marketCache.coins) || 0) + ' монет';
+    const bonus = $('#shop-bonus');
+    if (bonus) {
+      const st = Number(marketCache.daily_streak || 1);
+      const amt = Number(marketCache.daily_amount || 50);
+      const avail = marketCache.daily_available !== false;
+      bonus.textContent = avail ? ('Бонус дня +' + amt + ' · день ' + st + '/7') : ('Серия ' + st + '/7 · уже получен');
+      bonus.classList.toggle('v3-bonus-ready', avail);
+      bonus.disabled = !avail;
+    }
   }
   renderListings();
   renderInventory();
@@ -6034,7 +6068,7 @@ $('#shop-bonus').addEventListener('click', async () => {
   try {
     const r = await api('/api/bonus', { method: 'POST', body: {} });
     if (me) me.coins = r.coins;
-    toast('+' + r.amount + ' монет');
+    toast('+' + r.amount + ' монет' + (r.streak ? ' · серия ' + r.streak + '/7' : ''));
     await loadMarket(true);
     await loadShop(true);
     renderMarket();
@@ -6124,24 +6158,46 @@ async function loadProfileGifts(userId) {
   box.innerHTML = '';
   try {
     const d = await api('/api/user/gifts?user_id=' + encodeURIComponent(userId));
-    const list = (d.gifts || []).slice(0, 8);
+    const list = d.gifts || [];
     if (!list.length) return;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'pg-wrap';
+
+    const head = document.createElement('div');
+    head.className = 'pg-head';
+    head.innerHTML = '<span class="pg-title">Подарки</span><span class="pg-count">' + list.length + '</span>';
+    wrap.append(head);
+
+    const grid = document.createElement('div');
+    grid.className = 'pg-grid';
+    grid.id = 'profile-gifts-grid';
+
     list.forEach(g => {
       const meta = giftMeta(g.code);
       const st = g.style || 'classic';
       const stm = styleMeta(st);
-      const chip = document.createElement('span');
-      chip.className = 'gift-chip ' + styleClass(st);
-      const em = document.createElement('span');
-      em.className = 'gift-emoji';
-      em.textContent = meta.e;
-      chip.append(em);
-      const txt = document.createElement('span');
-      txt.textContent = (g.serial ? ' №' + g.serial : '') + ' · ' + stm.name + (g.from ? ' · ' + g.from : '');
-      chip.append(txt);
-      chip.title = meta.n + (g.serial ? ' №' + g.serial : '') + ' · стиль ' + stm.name + ' (' + stm.rarity_name + ')' + (g.note ? ' · ' + g.note : '');
-      box.append(chip);
+      const card = document.createElement('div');
+      card.className = 'pg-card ' + styleClass(st) + (g.code === 'newyear' ? ' gift-newyear' : '');
+      card.title = meta.n + (g.serial ? ' №' + g.serial : '') + ' · ' + stm.name + ' (' + stm.rarity_name + ')' + (g.from ? ' · от ' + g.from : '') + (g.note ? ' · ' + g.note : '');
+      card.innerHTML =
+        '<div class="pg-glow"></div>' +
+        '<div class="pg-emoji">' + meta.e + '</div>' +
+        '<div class="pg-info">' +
+          '<div class="pg-name">' + escHtml(meta.n) + '</div>' +
+          '<div class="pg-meta">' +
+            (g.serial ? '<span class="pg-tag serial">№' + escHtml(String(g.serial)) + '</span>' : '') +
+            '<span class="pg-tag style-' + escHtml(st) + '">' + escHtml(stm.name) + '</span>' +
+            '<span class="pg-tag rarity">' + escHtml(stm.rarity_name) + '</span>' +
+          '</div>' +
+          (g.from ? '<div class="pg-from">от ' + escHtml(g.from) + '</div>' : '') +
+          (g.note ? '<div class="pg-note">«' + escHtml(g.note) + '»</div>' : '') +
+        '</div>';
+      grid.append(card);
     });
+
+    wrap.append(grid);
+    box.append(wrap);
     box.classList.remove('hidden');
   } catch (e) {}
 }

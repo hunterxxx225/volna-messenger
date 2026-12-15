@@ -76,6 +76,11 @@ public class MainActivity extends Activity {
     private String pendingChatId;
     private boolean pageReady;
     private boolean inForeground;
+    private static volatile boolean foregroundFlag = false;
+
+    public static boolean isForegroundNow() {
+        return foregroundFlag;
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -771,6 +776,28 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setPushSession(final String url, final String key,
+                                   final String token, final String uid) {
+            if (url == null || url.isEmpty() || token == null || token.isEmpty()) return;
+            prefs.edit()
+                    .putString("push_url", url)
+                    .putString("push_key", key == null ? "" : key)
+                    .putString("push_token", token)
+                    .putString("push_uid", uid == null ? "" : uid)
+                    .apply();
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    startKeepAlive();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearPushSession() {
+            prefs.edit().remove("push_token").remove("push_uid").remove("push_last").apply();
+        }
+
+        @JavascriptInterface
         public void requestNotifPerm() {
             runOnUiThread(new Runnable() {
                 public void run() {
@@ -885,11 +912,13 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         inForeground = true;
+        foregroundFlag = true;
     }
 
     @Override
     protected void onPause() {
         inForeground = false;
+        foregroundFlag = false;
         super.onPause();
     }
 
