@@ -505,6 +505,7 @@
 
     <div class="settings-row">
       <span>Цвет акцента</span>
+      <div class="accent-control">
       <div class="accent-switch" id="accent-switch">
         <button data-accent="blue" title="Синий"></button>
         <button data-accent="green" title="Зелёный"></button>
@@ -524,6 +525,16 @@
         <button data-accent="emerald" title="Изумруд"></button>
         <button data-accent="wine" title="Вино"></button>
         <button data-accent="sky" title="Небо"></button>
+        <label class="accent-custom" id="accent-custom-wrap" title="Свой цвет — выберите любой">
+          <input type="color" id="accent-custom" value="#4a9eff" aria-label="Свой цвет акцента">
+          <span class="accent-custom-inner" aria-hidden="true">＋</span>
+        </label>
+      </div>
+      <div class="accent-custom-row">
+        <span class="accent-custom-label">Свой цвет:</span>
+        <input id="accent-custom-hex" class="accent-custom-hex" maxlength="7" placeholder="#4A9EFF" autocomplete="off" spellcheck="false" aria-label="HEX-код цвета акцента">
+        <button type="button" id="accent-custom-apply" class="accent-custom-apply">ОК</button>
+      </div>
       </div>
     </div>
 

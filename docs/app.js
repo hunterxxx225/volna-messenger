@@ -8471,6 +8471,7 @@ $('#bg-switch').addEventListener('click', e => {
 
 // ---------- акцентные цвета ----------
 const ACCENT_KEY = 'volna.accent';
+const ACCENT_CUSTOM_KEY = 'volna.accent.custom';
 const ACCENTS = {
   blue:    { a: '#4a9eff', a2: '#2563eb', soft: 'rgba(74,158,255,.14)' },
   green:   { a: '#2fbf71', a2: '#159a55', soft: 'rgba(47,191,113,.14)' },
@@ -8492,18 +8493,63 @@ const ACCENTS = {
   sky:     { a: '#38bdf8', a2: '#0284c7', soft: 'rgba(56,189,248,.16)' }
 };
 
-function applyAccent(name){
-  const a = ACCENTS[name] ? name : 'blue';
-  const c = ACCENTS[a];
+function normalizeHexColor(v){
+  let h = String(v || '').trim();
+  if(!h) return null;
+  if(h.charAt(0) !== '#') h = '#' + h;
+  if(/^#[0-9a-f]{3}$/i.test(h)){
+    h = '#' + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2) + h.charAt(3) + h.charAt(3);
+  }
+  if(!/^#[0-9a-f]{6}$/i.test(h)) return null;
+  return h.toLowerCase();
+}
+function hexToRgb(hex){
+  const h = normalizeHexColor(hex) || '#4a9eff';
+  return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+}
+function accentFromHex(hex){
+  const h = normalizeHexColor(hex) || '#4a9eff';
+  const rgb = hexToRgb(h);
+  const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  const k = lum > 0.62 ? 0.55 : 0.76;
+  const a2 = '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v * k))).toString(16).padStart(2, '0')).join('');
+  return { a: h, a2: a2, soft: 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',.17)' };
+}
+let customAccent = '#4a9eff';
+try{ customAccent = normalizeHexColor(localStorage.getItem(ACCENT_CUSTOM_KEY)) || '#4a9eff'; }catch(e){}
+
+function applyAccent(name, customHex){
+  let a = name;
+  let c;
+  if(a === 'custom'){
+    const hx = normalizeHexColor(customHex) || normalizeHexColor(customAccent) || '#4a9eff';
+    customAccent = hx;
+    c = accentFromHex(hx);
+    try{ localStorage.setItem(ACCENT_CUSTOM_KEY, hx); }catch(e){}
+  } else {
+    a = ACCENTS[a] ? a : 'blue';
+    c = ACCENTS[a];
+  }
   const root = document.documentElement;
   root.dataset.accent = a;
   root.style.setProperty('--accent', c.a);
   root.style.setProperty('--accent-strong', c.a2);
   root.style.setProperty('--accent-soft', c.soft);
+  root.style.setProperty('--v2-a', c.a);
   try{ localStorage.setItem(ACCENT_KEY, a); }catch(e){}
-  document.querySelectorAll('#accent-switch button').forEach(b => {
+  document.querySelectorAll('#accent-switch button[data-accent]').forEach(b => {
     b.classList.toggle('active', b.dataset.accent === a);
   });
+  const customInput = document.getElementById('accent-custom');
+  if(customInput) customInput.value = customAccent;
+  const customWrap = document.getElementById('accent-custom-wrap');
+  if(customWrap){
+    customWrap.classList.toggle('active', a === 'custom');
+    customWrap.style.setProperty('--accent-custom', customAccent);
+    customWrap.title = a === 'custom' ? ('Свой цвет: ' + customAccent.toUpperCase()) : 'Свой цвет — выберите любой';
+  }
+  const hexInput = document.getElementById('accent-custom-hex');
+  if(hexInput) hexInput.value = c.a.toUpperCase();
 }
 let accentPref = 'blue';
 try{ accentPref = localStorage.getItem(ACCENT_KEY) || 'blue'; }catch(e){}
@@ -8512,6 +8558,35 @@ $('#accent-switch').addEventListener('click', e => {
   const b = e.target.closest('[data-accent]');
   if(b) applyAccent(b.dataset.accent);
 });
+const accentCustomInput = document.getElementById('accent-custom');
+if(accentCustomInput){
+  const applyCustomColor = () => applyAccent('custom', accentCustomInput.value);
+  accentCustomInput.addEventListener('input', applyCustomColor);
+  accentCustomInput.addEventListener('change', applyCustomColor);
+}
+const accentHexInput = document.getElementById('accent-custom-hex');
+const accentCustomApply = document.getElementById('accent-custom-apply');
+function applyAccentFromHex(){
+  const h = normalizeHexColor(accentHexInput ? accentHexInput.value : '');
+  if(!h){
+    if(accentHexInput){
+      const cur = normalizeHexColor(getComputedStyle(document.documentElement).getPropertyValue('--accent'));
+      accentHexInput.value = (cur || customAccent).toUpperCase();
+    }
+    toast('Введите цвет в формате #RRGGBB');
+    return;
+  }
+  applyAccent('custom', h);
+  toast('Свой цвет акцента: ' + h.toUpperCase());
+}
+if(accentHexInput){
+  accentHexInput.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){ e.preventDefault(); applyAccentFromHex(); accentHexInput.blur(); }
+  });
+}
+if(accentCustomApply){
+  accentCustomApply.addEventListener('click', applyAccentFromHex);
+}
 
 // ---------- свайп-ответ ----------
 function attachSwipeReply(bubble, m){
