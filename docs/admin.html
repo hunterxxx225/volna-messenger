@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Волна 2.1 — админ-панель</title>
+<title>Волна 2.2 — админ-панель</title>
 <style>
   :root{
     --bg:#070b14;--bg2:#0c1426;--panel:rgba(15,24,44,.82);--panel2:rgba(255,255,255,.055);
@@ -200,7 +200,7 @@
   <div class="brand">
     <span class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="18" fill="url(#wg)"/><path d="M8 33c6-10 12-10 18 0s12 10 18 0 10-10 16 0" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/></svg></span>
     <div>Волна<small>админ-панель</small></div>
-    <span class="ver">2.1</span>
+    <span class="ver">2.2</span>
   </div>
   <nav class="nav">
     <div class="nav-title">Панель</div>
@@ -211,10 +211,7 @@
     <button data-tab="orders"><span class="ic">🛒</span><span class="lbl">Заказы</span><span class="lbl-m">Заказы</span><em id="cnt-orders"></em></button>
     <button data-tab="reports"><span class="ic">🚩</span><span class="lbl">Жалобы</span><span class="lbl-m">Жалобы</span><em id="cnt-reports"></em></button>
     <button data-tab="beta"><span class="ic">🧪</span><span class="lbl">Бета-тест</span><span class="lbl-m">Бета</span><em id="cnt-beta"></em></button>
-    <div class="nav-title">Экономика</div>
-    <button data-tab="market"><span class="ic">🏪</span><span class="lbl">Рынок</span><span class="lbl-m">Рынок</span><em id="cnt-market"></em></button>
     <button data-tab="requests"><span class="ic">📨</span><span class="lbl">Заявки</span><span class="lbl-m">Заявки</span><em id="cnt-requests"></em></button>
-    <button data-tab="economy"><span class="ic">🪙</span><span class="lbl">Экономика</span><span class="lbl-m">Монеты</span></button>
   </nav>
   <div class="side-foot">
     <a href="./">← В приложение</a>
@@ -241,7 +238,7 @@
         <div class="sub" id="subtitle">Сводка по мессенджеру</div>
       </div>
       <div class="head-actions">
-        <span class="pill">Волна <b>2.1</b></span>
+        <span class="pill">Волна <b>2.2</b></span>
         <button class="btn" id="reload-all" type="button">⟳ Обновить</button>
       </div>
     </div>
@@ -253,10 +250,10 @@
         <div class="panel"><h3>Новые пользователи за 7 дней <small>рост</small></h3><div class="chart" id="chart-users"></div></div>
       </div>
       <div class="grid2">
-        <div class="panel"><h3>Топ по монетам <small>богатейшие</small></h3><div class="list" id="top-users"></div></div>
+        <div class="panel"><h3>Топ пользователей</h3><div class="list" id="top-users"></div></div>
         <div class="panel"><h3>Быстрые действия</h3>
           <div class="list">
-            <div class="row"><div class="row-body"><div class="row-title">Пользователи и монеты</div><div class="row-sub">Начислить монеты, выдать галочку, VIP или бан</div></div><button class="btn primary" data-goto="users">Открыть</button></div>
+            <div class="row"><div class="row-body"><div class="row-title">Пользователи</div><div class="row-sub">Выдать галочку, VIP или бан</div></div><button class="btn primary" data-goto="users">Открыть</button></div>
             <div class="row"><div class="row-body"><div class="row-title">Чаты и каналы</div><div class="row-sub">Галочки каналам, адреса, настройки и модерация</div></div><button class="btn primary" data-goto="chats">Открыть</button></div>
             <div class="row"><div class="row-body"><div class="row-title">Бета-заявки</div><div class="row-sub">Одобрение доступа новым участникам</div></div><button class="btn primary" data-goto="beta">Открыть</button></div>
           </div>
@@ -312,30 +309,11 @@
       <div class="list" id="beta-list"></div>
     </section>
 
-    <section id="p-market" class="hidden">
-      <input class="search" id="market-search-admin" placeholder="Поиск лота: название, продавец, цена">
-      <div class="list" id="market-list"></div>
-    </section>
 
     <section id="p-requests" class="hidden">
       <div class="list" id="requests-list"></div>
     </section>
 
-    <section id="p-economy" class="hidden">
-      <div class="cards" id="economy-cards"></div>
-      <div class="grid2">
-        <div class="panel"><h3>Топ по монетам</h3><div class="list" id="economy-top"></div></div>
-        <div class="panel"><h3>Баланс экономики 2.1</h3>
-          <div class="list">
-            <div class="row"><div class="row-body"><div class="row-title">Ежедневный бонус со стриком (только VIP)</div><div class="row-sub">50 → 75 → 100 → 150 → 200 → 300 → 500 монет за 7 дней подряд, доступно только VIP-подписке</div></div><span class="tag vip">VIP · 7 дней</span></div>
-            <div class="row"><div class="row-body"><div class="row-title">Старт новичка</div><div class="row-sub">200 монет при создании профиля</div></div><span class="tag on">welcome</span></div>
-            <div class="row"><div class="row-body"><div class="row-title">Колесо стилей</div><div class="row-sub">Цена вращения равна базовой цене подарка</div></div><span class="tag">баланс</span></div>
-            <div class="row"><div class="row-body"><div class="row-title">16 рамок</div><div class="row-sub">От 120 до 4500 монет, покупка, улучшение и рынок</div></div><span class="tag">коллекция</span></div>
-          </div>
-          <div style="margin-top:12px"><button class="btn primary" id="goto-users">Перейти к пользователям →</button></div>
-        </div>
-      </div>
-    </section>
   </div>
 </main>
 
@@ -347,7 +325,7 @@
 const cfg = window.VOLNA_CLOUD || {};
 const sb = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true } });
 const ADMIN_KEY = 'volna.admin.pass';
-let state = { tab:'overview', users:[], chats:[], orders:[], reports:[], beta:[], market:[], requests:[], dashboard:null, q:'', userFilter:'all', chatFilter:'all', reportFilter:'new' };
+let state = { tab:'overview', users:[], chats:[], orders:[], reports:[], beta:[], requests:[], dashboard:null, q:'', userFilter:'all', chatFilter:'all', reportFilter:'new' };
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
@@ -418,20 +396,18 @@ $('#reload-all').addEventListener('click', () => { loadAll(); toast('Данны�
 function switchTab(tab){
   state.tab = tab;
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  ['overview','users','chats','orders','reports','beta','market','requests','economy'].forEach(t => {
+  ['overview','users','chats','orders','reports','beta','requests'].forEach(t => {
     const p = $('#p-' + t);
     if(p) p.classList.toggle('hidden', t !== tab);
   });
   const titles = {
     overview:['Обзор','Сводка по мессенджеру и быстрые действия'],
-    users:['Пользователи','Аккаунты, монеты, VIP, подарки и галочки'],
+    users:['Пользователи','Аккаунты, VIP, рамки и галочки'],
     chats:['Чаты и каналы','Приватные чаты, адреса, галочки и сообщения'],
     orders:['Заказы','Подписка «Волна Премиум»'],
     reports:['Жалобы','Сообщения, пользователи и баги'],
     beta:['Бета-тест','Заявки из приложения и с сайта'],
-    market:['Рынок','Активные лоты подарков и рамок'],
     requests:['Заявки на вступление','Группы и каналы — вход по заявке'],
-    economy:['Экономика','Монеты, подарки и рынок']
   };
   $('#title').textContent = titles[tab][0];
   $('#subtitle').textContent = titles[tab][1];
@@ -441,9 +417,7 @@ function switchTab(tab){
   if(tab === 'orders') renderOrders();
   if(tab === 'reports') renderReports();
   if(tab === 'beta') renderBeta();
-  if(tab === 'market') renderMarketAdmin();
   if(tab === 'requests') renderRequests();
-  if(tab === 'economy') renderEconomy();
 }
 
 async function loadAll(){
@@ -451,7 +425,6 @@ async function loadAll(){
     const d = await adminApi('dashboard');
     state.dashboard = d.dashboard || {};
     renderOverview();
-    if(state.tab === 'economy') renderEconomy();
   }catch(e){ toast(e.message); }
   adminApi('users').then(d => {
     state.users = d.users || [];
@@ -478,11 +451,6 @@ async function loadAll(){
     count('cnt-beta', state.beta.filter(r => r.status === 'new').length);
     if(state.tab === 'beta') renderBeta();
   }).catch(() => {});
-  adminApi('market').then(d => {
-    state.market = d.listings || [];
-    count('cnt-market', state.market.length);
-    if(state.tab === 'market') renderMarketAdmin();
-  }).catch(() => {});
   adminApi('join-requests').then(d => {
     state.requests = d.requests || [];
     count('cnt-requests', state.requests.length);
@@ -505,8 +473,6 @@ function renderOverview(){
     statCard(d.chats ?? '—', 'чатов и каналов', '', '💬'),
     statCard(d.messages ?? '—', 'сообщений', '', '✉️'),
     statCard(d.vip ?? '—', 'VIP', 'gold', '★'),
-    statCard(d.coins_total ?? '—', 'монет в обороте', 'gold', '🪙'),
-    statCard(d.gifts_sent ?? '—', 'подарков', '', '🎁'),
     statCard(d.orders_open ?? '—', 'заказов в работе', 'bad', '🛒'),
     statCard(d.orders_paid ?? '—', 'оплачено заказов', 'ok', '✅')
   ].join('');
@@ -516,8 +482,7 @@ function renderOverview(){
   $('#top-users').innerHTML = top.length
     ? top.map(u => '<div class="row"><div class="ava" style="background:linear-gradient(135deg,#4f6ef7,#22c9e6)">' +
         esc((u.display_name || u.username || '?').slice(0,2).toUpperCase()) + '</div><div class="row-body"><div class="row-title">' +
-        esc(u.display_name || u.username) + ' <span class="tag">@' + esc(u.username) + '</span></div></div><b style="color:var(--gold)">' +
-        (u.coins || 0) + '</b></div>').join('')
+        esc(u.display_name || u.username) + ' <span class="tag">@' + esc(u.username) + '</span></div></div></div>').join('')
     : '<div class="empty">Пока нет данных</div>';
 }
 function drawChart(id, series){
@@ -573,7 +538,7 @@ function renderUsers(){
       (u.beta_pending ? ' <span class="tag bad">ждёт бету</span>' : '') +
       (hasVerified ? ' <span class="tag chk">' + V_SVG + 'галочка</span>' : '') +
       (u.banned ? '' : '') +
-      '</div><div class="row-sub">@' + esc(u.username || '') + ' · ' + (u.coins || 0) + ' монет' +
+      '</div><div class="row-sub">@' + esc(u.username || '') +
       (u.frame ? ' · ' + esc(u.frame) : '') + (u.email ? ' · ' + esc(u.email) : '') + '</div>';
     const btns = document.createElement('div');
     btns.className = 'btns';
@@ -584,24 +549,6 @@ function renderUsers(){
       b.onclick = fn;
       btns.append(b);
     };
-    mk('Монеты', '', async () => {
-      const v = window.prompt('Сколько монет начислить (можно минус):', '100');
-      if(v === null) return;
-      const amount = parseInt(v, 10);
-      if(!amount){ toast('Укажите сумму'); return; }
-      try{
-        const r = await adminApi('coins', { user_id:u.id, amount });
-        u.coins = r.coins;
-        toast('Баланс: ' + r.coins + ' монет');
-        renderUsers(); loadAll();
-      }catch(e){ toast(e.message); }
-    });
-    mk('Подарок', '', async () => {
-      const code = (window.prompt('Подарок: rose, heart, star, crown, rocket, diamond, phoenix, galaxy, newyear', 'rose') || '').trim();
-      if(!code) return;
-      try{ await adminApi('gift', { user_id:u.id, gift_code:code }); toast('Подарок выдан'); }
-      catch(e){ toast(e.message); }
-    });
     mk('Рамка', '', async () => {
       const code = (window.prompt('Рамка: frame_rose, frame_ocean, frame_neon, frame_gold, frame_fire, frame_phoenix (пусто — снять все)', 'frame_neon') || '').trim();
       if(!code){
@@ -919,45 +866,6 @@ function renderBeta(){
   });
 }
 
-// ---------------- РЫНОК ----------------
-const GIFT_NAMES = { rose:'🌹 Роза', heart:'❤️ Сердце', star:'⭐ Звезда', crown:'👑 Корона', rocket:'🚀 Ракета', diamond:'💎 Алмаз', phoenix:'🔥 Феникс', galaxy:'🌌 Галактика', newyear:'🎄 Новогодний', snowman:'☃️ Снеговик', ginger:'🍪 Пряник', bell:'🔔 Колокольчик', snowglobe:'🔮 Снежный шар', sleigh:'🛷 Сани', firework:'🎆 Фейерверк', starnight:'🌟 Звёздная ночь', holidaybox:'🎁 Праздничная шкатулка', gift:'🎁 Подарок' };
-const FRAME_NAMES = { frame_rose:'🌸 Розовая', frame_ocean:'🌊 Океан', frame_mint:'🌿 Мята', frame_neon:'🟦 Неон', frame_violet:'💜 Фиолет', frame_gold:'🟡 Золотая', frame_fire:'🔥 Огонь', frame_sun:'☀️ Солнце', frame_aurora:'🌌 Аврора', frame_emerald:'💚 Изумруд', frame_galaxy:'🌠 Галактика', frame_ruby:'❤️ Рубин', frame_ice:'❄️ Лёд', frame_royal:'👑 Королевская', frame_rainbow:'🌈 Радуга', frame_phoenix:'🔥 Феникс', frame_silver:'🔘 Серебро', frame_coral:'🪸 Коралл', frame_wine:'🍷 Вино', frame_candy:'🍬 Карамель', frame_sapphire:'💙 Сапфир', frame_lemon:'🍋 Лимон', frame_angel:'👼 Ангел', frame_moon:'🌙 Луна', frame_mars:'🔴 Марс', frame_nebula:'🌫️ Туманность', frame_titanium:'⚙️ Титан', frame_jade:'🟢 Нефрит', frame_sungod:'☀️ Солнечный бог', frame_void:'🕳️ Бездна', frame_nova:'💥 Нова', frame_eternal:'♾️ Вечность' };
-function renderMarketAdmin(){
-  const box = $('#market-list');
-  if(!box) return;
-  const q = (($('#market-search-admin') || {}).value || '').trim().toLowerCase();
-  let list = state.market || [];
-  if(q){
-    list = list.filter(l => {
-      const nm = l.kind === 'frame' ? (FRAME_NAMES[l.code] || l.code) : (GIFT_NAMES[l.code] || l.code);
-      return (nm + ' ' + l.code + ' ' + (l.seller || '') + ' ' + l.price + ' №' + (l.serial || '')).toLowerCase().indexOf(q) >= 0;
-    });
-  }
-  box.innerHTML = '';
-  if(!list.length){ box.innerHTML = '<div class="empty">Лотов нет</div>'; return; }
-  list.forEach(l => {
-    const nm = l.kind === 'frame' ? (FRAME_NAMES[l.code] || l.code) : (GIFT_NAMES[l.code] || l.code);
-    const row = document.createElement('div');
-    row.className = 'row';
-    const body = document.createElement('div');
-    body.className = 'row-body';
-    body.innerHTML = '<div class="row-title">' + esc(nm) +
-      (l.serial ? ' <span class="tag">№' + l.serial + '</span>' : '') +
-      ' <span class="tag ' + (l.kind === 'frame' ? '' : 'vip') + '">' + (l.kind === 'frame' ? 'рамка' : 'подарок') + '</span></div>' +
-      '<div class="row-sub">#' + l.id + ' · продавец ' + esc(l.seller || '—') + ' · ' + l.price + ' монет</div>';
-    const del = document.createElement('button');
-    del.className = 'btn danger';
-    del.textContent = 'Снять лот';
-    del.onclick = async () => {
-      try{ await adminApi('market-cancel', { listing_id:l.id }); toast('Лот снят'); state.market = state.market.filter(x => x.id !== l.id); count('cnt-market', state.market.length); renderMarketAdmin(); }
-      catch(e){ toast(e.message); }
-    };
-    row.append(body, del);
-    box.append(row);
-  });
-}
-$('#market-search-admin').addEventListener('input', renderMarketAdmin);
-
 // ---------------- ЗАЯВКИ ----------------
 function renderRequests(){
   const box = $('#requests-list');
@@ -991,24 +899,6 @@ function renderRequests(){
   });
 }
 
-// ---------------- ЭКОНОМИКА ----------------
-function renderEconomy(){
-  const d = state.dashboard || {};
-  $('#economy-cards').innerHTML = [
-    statCard(d.coins_total ?? '—', 'монет в обороте', 'gold', '🪙'),
-    statCard(d.gifts_sent ?? '—', 'подарков выдано', '', '🎁'),
-    statCard(d.listings_active ?? '—', 'лотов на рынке', '', '🏪'),
-    statCard(d.users ?? '—', 'пользователей', '', '👥')
-  ].join('');
-  const top = d.top_users || [];
-  const box = $('#economy-top');
-  if(box) box.innerHTML = top.length
-    ? top.map((u, i) => '<div class="row"><span class="tag ' + (i === 0 ? 'vip' : '') + '">#' + (i + 1) + '</span><div class="row-body"><div class="row-title">' +
-        esc(u.display_name || u.username) + ' <span class="tag">@' + esc(u.username) + '</span></div></div><b style="color:var(--gold)">' +
-        (u.coins || 0) + '</b></div>').join('')
-    : '<div class="empty">Пока нет данных</div>';
-}
-$('#goto-users').addEventListener('click', () => switchTab('users'));
 
 boot();
 </script>

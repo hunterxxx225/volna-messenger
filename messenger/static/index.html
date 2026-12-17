@@ -51,7 +51,7 @@
     <h1>Волна</h1>
     <p class="auth-sub">Мессенджер для своих</p>
     <div class="auth-features">
-      <span>💬 Чаты и каналы</span><span>🎁 Подарки и рынок</span><span>📱 Телефон и ПК</span>
+      <span>💬 Чаты и каналы</span><span>🔒 Приватность</span><span>📱 Телефон и ПК</span>
     </div>
 
     <div class="tabs">
@@ -137,7 +137,6 @@
       <div class="me-info" id="me-info">
         <div id="me-name"></div>
         <div id="me-username" class="muted"></div>
-        <div id="me-coins" class="me-coins"></div>
       </div>
       <button id="btn-install" class="ghost-btn hidden" title="Установить приложение">Установить</button>
     </div>
@@ -289,11 +288,9 @@
       <div id="profile-status" class="profile-status"></div>
       <div id="profile-badges" class="profile-badges"></div>
       <div id="profile-username" class="profile-username"></div>
-      <div id="profile-coins" class="profile-coins hidden"></div>
       <div id="profile-bio" class="profile-bio"></div>
       <div id="profile-meta" class="profile-meta"></div>
       <div id="profile-stats" class="profile-stats"></div>
-      <div id="profile-gifts" class="profile-gifts hidden"></div>
 
       <button id="profile-channel" class="profile-channel hidden" type="button"></button>
 
@@ -308,8 +305,6 @@
       <div class="profile-actions">
         <button id="profile-write" class="primary small hidden">Написать</button>
         <button id="profile-edit-btn" class="ghost-btn hidden">Изменить профиль</button>
-        <button id="profile-gift" class="ghost-btn hidden">Подарить</button>
-        <button id="profile-inventory" class="ghost-btn hidden">Мои подарки</button>
         <button id="profile-notif" class="ghost-btn hidden">Включить уведомления</button>
         <button id="profile-report" class="ghost-btn hidden">Пожаловаться</button>
         <button id="profile-admin" class="ghost-btn">Админка</button>
@@ -825,7 +820,6 @@
       <button class="ghost-btn" data-close="app-menu">Закрыть</button>
     </div>
     <button class="menu-link" id="am-profile"><span>👤</span>Профиль</button>
-    <button class="menu-link" id="am-shop"><span>🎁</span>Подарки и рынок</button>
     <button class="menu-link" id="am-stickers"><span>🧩</span>Мои стикеры</button>
     <button class="menu-link" id="am-beta"><span>🧪</span>Бета-тест</button>
     <button class="menu-link" id="am-bug"><span>🐞</span>Сообщить о баге</button>
@@ -834,103 +828,6 @@
     <button class="menu-link" id="am-settings"><span>⚙</span>Настройки</button>
     <button class="menu-link hidden" id="am-admin"><span>🛡</span>Админка</button>
     <button class="menu-link danger" id="am-logout"><span>⎋</span>Выйти</button>
-  </div>
-</div>
-
-<!-- РЫНОК -->
-<div id="shop-modal" class="modal hidden">
-  <div class="modal-card market-card">
-    <div class="market-head">
-      <div>
-        <div class="market-title">Рынок «Волны»</div>
-        <div class="market-sub">Подарки, продажи и рамки</div>
-      </div>
-      <button class="close-x" data-close="shop-modal">×</button>
-    </div>
-    <div class="market-top">
-      <div class="market-balance"><span class="mb-ic">👛</span><b id="shop-coins">0</b><span>монет</span></div>
-      <button class="ghost-btn market-bonus" id="shop-bonus" type="button">Бонус дня · только VIP</button>
-    </div>
-    <div class="market-tabs">
-      <button class="market-tab active" data-shop-tab="market">Витрина</button>
-      <button class="market-tab" data-shop-tab="inventory">Мои подарки</button>
-      <button class="market-tab" data-shop-tab="gifts">Магазин</button>
-      <button class="market-tab" data-shop-tab="frames">Рамки</button>
-    </div>
-    <div class="market-filters" id="market-filters">
-      <input id="market-search" class="modal-input market-search" placeholder="Поиск по названию, продавцу или номеру" autocomplete="off">
-      <select id="market-kind" class="modal-input" title="Тип лота">
-        <option value="all">Все лоты</option>
-        <option value="gift">Подарки</option>
-        <option value="frame">Рамки</option>
-      </select>
-      <select id="market-rarity" class="modal-input" title="Редкость стиля">
-        <option value="all">Любая редкость стиля</option>
-        <option value="common">Обычные и необычные</option>
-        <option value="rare">Редкие</option>
-        <option value="epic">Эпические</option>
-        <option value="legendary">Легендарные</option>
-        <option value="vip">Только VIP</option>
-      </select>
-      <select id="market-sort" class="modal-input" title="Сортировка">
-        <option value="new">Сначала новые</option>
-        <option value="cheap">Сначала дешёвые</option>
-        <option value="exp">Сначала дорогие</option>
-      </select>
-    </div>
-    <div id="shop-listings" class="market-body"></div>
-    <div id="shop-inventory" class="market-body hidden"></div>
-    <div id="shop-gifts" class="market-body hidden"></div>
-    <div id="shop-market" class="market-body hidden"></div>
-  </div>
-</div>
-
-<!-- ОТПРАВИТЬ ПОДАРОК -->
-<div id="gift-modal" class="modal hidden">
-  <div class="modal-card shop-card">
-    <div class="modal-head">
-      <b>Подарок</b>
-      <button class="ghost-btn" data-close="gift-modal">Закрыть</button>
-    </div>
-    <div id="gift-to" class="muted"></div>
-    <div class="market-note" style="margin-bottom:8px">В магазине можно купить и подарить только классический стиль. Уникальные стили выбиваются на колесе стилей или покупаются на рынке.</div>
-    <div id="gift-grid" class="shop-grid"></div>
-    <input id="gift-note" class="modal-input" maxlength="200" placeholder="Подпись к подарку (необязательно)">
-    <button id="gift-send" class="primary" type="button">Отправить подарок</button>
-  </div>
-</div>
-
-<!-- УЛУЧШЕНИЕ ПОДАРКА/РАМКИ -->
-<div id="upgrade-modal" class="modal hidden">
-  <div class="modal-card shop-card">
-    <div class="modal-head">
-      <b id="upgrade-title">Улучшение</b>
-      <button class="ghost-btn" data-close="upgrade-modal">Закрыть</button>
-    </div>
-    <div id="upgrade-info" class="muted" style="margin-bottom:8px"></div>
-    <div id="upgrade-list" class="shop-grid"></div>
-  </div>
-</div>
-
-<!-- КОЛЕСО СТИЛЕЙ -->
-<div id="wheel-modal" class="modal hidden">
-  <div class="modal-card wheel-card">
-    <div class="modal-head">
-      <b>Колесо стилей</b>
-      <button class="ghost-btn" data-close="wheel-modal">Закрыть</button>
-    </div>
-    <div id="wheel-current" class="wheel-current"></div>
-    <div class="wheel-stage">
-      <div class="wheel-pointer" aria-hidden="true">▼</div>
-      <div id="wheel-disc" class="wheel-disc">
-        <canvas id="wheel-canvas" width="440" height="440"></canvas>
-      </div>
-      <div id="wheel-hub" class="wheel-hub">🎁</div>
-    </div>
-    <div id="wheel-chances" class="wheel-chances"></div>
-    <div id="wheel-result" class="wheel-result"></div>
-    <button id="wheel-spin" class="primary" type="button">Крутить колесо</button>
-    <div id="wheel-cost-note" class="muted" style="font-size:12px;text-align:center"></div>
   </div>
 </div>
 
@@ -1158,20 +1055,19 @@
 <div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.2">
   <div class="modal-card">
     <div class="v2-wn-hero">
-      <div class="v2-wn-badge">✦ Версия 2.2 · Нарядные стили</div>
-      <div class="v2-wn-title">Волна 2.2 — подарки наряжаются</div>
-      <div class="v2-wn-sub">15 нарядных стилей, у каждого своя редкость и свой шанс на колесе. Редкость и уровни подарков убраны — остались только стили.</div>
+      <div class="v2-wn-badge">✦ Версия 2.2 · Чистый мессенджер</div>
+      <div class="v2-wn-title">Волна 2.2 — без лишнего</div>
+      <div class="v2-wn-sub">Подарки, рынок и монеты убраны — остались только чаты, каналы, стикеры, истории и VIP-оформление.</div>
     </div>
     <div class="v2-wn-body">
       <div class="v2-wn-grid">
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎨</div><div><b>15 нарядных стилей</b><span>Гирлянда, Снежинки, Колокольчики, Огоньки, Шары, Венок, Прянички, Мандарины, Подарочки, Звёздочка, Конфетти, Салют, Ленты, Хлопушка и Свечи. У каждого подарка свой наряд: роза собирается в букет от 1 до 29 цветков разного оттенка, корона меняет металл и число зубцов, колокольчиков от 1 до 5, снеговики, ракеты, сани, алмазы, шкатулки и феникс — все со своими вариантами и анимациями.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">👑</div><div><b>Ежедневный бонус — только для VIP</b><span>Ежедневные монеты теперь доступны только с VIP-подпиской: серия 50 → 75 → 100 → 150 → 200 → 300 → 500 за 7 дней подряд.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎡</div><div><b>Своя редкость у каждого стиля</b><span>Стили бывают Необычными, Редкими, Эпическими и Легендарными. На колесе редкость видна у каждой ячейки, а шанс выпадения разный: чем реже стиль — тем меньше шанс.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎟</div><div><b>У подарков нет редкости и уровней</b><span>Редкость теперь только у стилей, а платные улучшения убраны — выбить другой стиль можно только на колесе.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">✨</div><div><b>40 стилей всего</b><span>К 25 прежним стилям добавились 15 нарядных, у каждого свой узор, символ, палитра и анимация.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">💬</div><div><b>Только нужное</b><span>Без подарков, магазина и рынка. Интерфейс стал чище: профиль, меню и панель команд показывают только то, что нужно для общения.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">⚡</div><div><b>Быстрее и легче</b><span>Приложение больше не загружает витрину, колесо стилей и инвентарь — работает быстрее и не тратит трафик.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🔔</div><div><b>Уведомления и темы</b><span>Push-уведомления, тёмная и светлая темы, аватары фото или видео, стикеры, истории, голосовые сообщения и кружки.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">👑</div><div><b>VIP-оформление</b><span>VIP открывает фоны профиля, рамки и расширенные возможности оформления.</span></div></div>
       </div>
       <div class="v2-wn-footer">
-        <div class="v2-wn-foot-note">Волна 2.2 · Нарядные стили · сборка 2026</div>
+        <div class="v2-wn-foot-note">Волна 2.2 · Чистый мессенджер · сборка 2026</div>
         <div class="v2-wn-actions">
           <button id="v2-wn-settings" class="ghost-btn" type="button">Настройки</button>
           <button id="v2-wn-close" class="primary small" type="button">Начать общение</button>

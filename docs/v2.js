@@ -140,16 +140,15 @@
     { id:'new-chat', icon:'✏️', title:'Новое сообщение', sub:'Начать личный чат, группу или канал', kw:'написать создать чат диалог новый', run(){ closeCmdk(); click('#btn-new'); } },
     { id:'new-channel', icon:'📣', title:'Создать канал', sub:'Приватный канал с адресом volna://', kw:'канал создать новый', run(){ closeCmdk(); click('#btn-new'); setTimeout(() => click('[data-ntab="channel"]'), 60); } },
     { id:'search-msgs', icon:'🔎', title:'Поиск по сообщениям', sub:'Найти текст в чатах и медиа', kw:'поиск найти сообщения', run(){ closeCmdk(); setTimeout(() => click('#btn-search'), 40); } },
-    { id:'profile', icon:'👤', title:'Мой профиль', sub:'Аватар, статус, рамки и подарки', kw:'профиль аккаунт аватар', run(){ closeCmdk(); click('#me-info'); } },
-    { id:'shop', icon:'🎁', title:'Подарки и рынок', sub:'Магазин, инвентарь, витрина и рамки', kw:'рынок магазин подарки рамки колесо', run(){ closeCmdk(); if(typeof window.openShop === 'function') window.openShop(); else { click('#btn-settings'); setTimeout(() => click('#am-shop'), 80); } } },
+    { id:'profile', icon:'👤', title:'Мой профиль', sub:'Аватар, статус, рамки и о себе', kw:'профиль аккаунт аватар', run(){ closeCmdk(); click('#me-info'); } },
     { id:'settings', icon:'⚙️', title:'Настройки', sub:'Тема, фон, акценты и оформление 2.2', kw:'настройки тема оформление', run(){ closeCmdk(); openSettingsViaMenu(); } },
-    { id:'admin', icon:'🛡', title:'Админ-панель', sub:'Пользователи, чаты, галочки, рынок и экономика', kw:'админка админ панель управление', run(){ closeCmdk(); location.href = 'admin.html'; } },
+    { id:'admin', icon:'🛡', title:'Админ-панель', sub:'Пользователи, чаты, галочки и VIP', kw:'админка админ панель управление', run(){ closeCmdk(); location.href = 'admin.html'; } },
     { id:'push-test', icon:'🔔', title:'Проверить уведомления', sub:'Отправить тестовое уведомление на телефон', kw:'уведомления push тест телефон', run(){ closeCmdk(); try{ if(window.VolnaV3) window.VolnaV3.testPush(); }catch(e){} } },
     { id:'theme', icon:'🌗', title:'Сменить тему', sub:'Переключить тёмную и светлую тему', kw:'тема светлая тёмная ночь день', run(){ closeCmdk(); try{ if(typeof window.applyTheme === 'function') window.applyTheme(root.dataset.theme === 'light' ? 'dark' : 'light', true); }catch(e){} } },
     { id:'focus', icon:'🎯', title:'Режим фокуса', sub:'Скрыть список чатов и остаться в переписке', kw:'фокус режим скрыть сайдбар', run(){ closeCmdk(); setFocus(!focusOn()); } },
     { id:'compact', icon:'🪶', title:'Компактный режим', sub:'Больше чатов и сообщений на экране', kw:'компактный плотный размер', run(){ closeCmdk(); const on = toggleCompact(); notify(on ? 'Компактный режим включён' : 'Компактный режим выключен'); } },
     { id:'fx', icon:'✨', title:'Плавные эффекты', sub:'Аврора-фон, размытие и анимации', kw:'эффекты анимации фон аврора размытие', run(){ closeCmdk(); const on = toggleFx(); notify(on ? 'Плавные эффекты включены' : 'Плавные эффекты выключены'); } },
-    { id:'whatsnew', icon:'🚀', title:'Что нового в 2.2', sub:'Возможности обновления «Нарядные стили»', kw:'что нового обновление 2.2 релиз', run(){ closeCmdk(); openWhatsNew(); } },
+    { id:'whatsnew', icon:'🚀', title:'Что нового в 2.2', sub:'Возможности обновления «Чистый мессенджер»', kw:'что нового обновление 2.2 релиз', run(){ closeCmdk(); openWhatsNew(); } },
     { id:'install', icon:'⬇️', title:'Установить приложение', sub:'Volna для телефона и компьютера', kw:'установить скачать приложение apk пк', run(){ closeCmdk(); const b = $v2('#btn-install'); if(b && !b.classList.contains('hidden')) b.click(); else location.href = 'install.html'; } }
   ];
 
