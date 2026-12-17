@@ -5179,14 +5179,32 @@ const STYLE_META = {
   cosmos: { code: 'cosmos', name: 'Космос', rarity: 5, rarity_name: 'Легендарная', multiplier: 6, animation: 'cosmos' },
   prism: { code: 'prism', name: 'Призма', rarity: 5, rarity_name: 'Легендарная', multiplier: 6.5, animation: 'prism' },
   infinity: { code: 'infinity', name: 'Бесконечность', rarity: 5, rarity_name: 'Легендарная', multiplier: 8, animation: 'infinity' },
-  holiday: { code: 'holiday', name: 'Праздничная', rarity: 5, rarity_name: 'Легендарная', multiplier: 9, animation: 'holiday' }
+  holiday: { code: 'holiday', name: 'Праздничная', rarity: 5, rarity_name: 'Легендарная', multiplier: 9, animation: 'holiday' },
+  garland: { code: 'garland', name: 'Гирлянда', rarity: 2, rarity_name: 'Необычная', multiplier: 2, animation: 'garland' },
+  flakes: { code: 'flakes', name: 'Снежинки', rarity: 2, rarity_name: 'Необычная', multiplier: 2, animation: 'flakes' },
+  bells: { code: 'bells', name: 'Колокольчики', rarity: 2, rarity_name: 'Необычная', multiplier: 2, animation: 'bells' },
+  lights: { code: 'lights', name: 'Огоньки', rarity: 2, rarity_name: 'Необычная', multiplier: 2, animation: 'lights' },
+  baubles: { code: 'baubles', name: 'Шары', rarity: 3, rarity_name: 'Редкая', multiplier: 2.5, animation: 'baubles' },
+  ribbon: { code: 'ribbon', name: 'Ленты', rarity: 3, rarity_name: 'Редкая', multiplier: 2.5, animation: 'ribbon' },
+  gingerbread: { code: 'gingerbread', name: 'Прянички', rarity: 3, rarity_name: 'Редкая', multiplier: 2.5, animation: 'gingerbread' },
+  tangerine: { code: 'tangerine', name: 'Мандарины', rarity: 3, rarity_name: 'Редкая', multiplier: 2.5, animation: 'tangerine' },
+  giftboxes: { code: 'giftboxes', name: 'Подарочки', rarity: 4, rarity_name: 'Эпическая', multiplier: 3.5, animation: 'giftboxes' },
+  cracker: { code: 'cracker', name: 'Хлопушка', rarity: 4, rarity_name: 'Эпическая', multiplier: 3.5, animation: 'cracker' },
+  wreath: { code: 'wreath', name: 'Венок', rarity: 4, rarity_name: 'Эпическая', multiplier: 3.5, animation: 'wreath' },
+  candles: { code: 'candles', name: 'Свечи', rarity: 4, rarity_name: 'Эпическая', multiplier: 3.5, animation: 'candles' },
+  star: { code: 'star', name: 'Звёздочка', rarity: 5, rarity_name: 'Легендарная', multiplier: 5, animation: 'star' },
+  confetti: { code: 'confetti', name: 'Конфетти', rarity: 5, rarity_name: 'Легендарная', multiplier: 5, animation: 'confetti' },
+  salute: { code: 'salute', name: 'Салют', rarity: 5, rarity_name: 'Легендарная', multiplier: 5, animation: 'salute' }
 };
-const STYLE_ORDER = ['classic', 'neon', 'candy', 'snow', 'emerald', 'ocean', 'bubble', 'gold', 'sunset', 'aurora', 'royal', 'sakura', 'crimson', 'ice', 'frost', 'galaxy', 'crystal', 'storm', 'mystic', 'legend', 'divine', 'cosmos', 'prism', 'infinity', 'holiday'];
+const STYLE_ORDER = ['classic', 'neon', 'candy', 'snow', 'emerald', 'ocean', 'bubble', 'gold', 'sunset', 'aurora', 'royal', 'sakura', 'crimson', 'ice', 'frost', 'galaxy', 'crystal', 'storm', 'mystic', 'legend', 'divine', 'cosmos', 'prism', 'infinity', 'holiday', 'garland', 'flakes', 'bells', 'lights', 'baubles', 'ribbon', 'gingerbread', 'tangerine', 'giftboxes', 'cracker', 'wreath', 'candles', 'star', 'confetti', 'salute'];
 const STYLE_ICON = {
   classic: '✦', neon: '⚡', candy: '🍭', snow: '❄️', emerald: '💚', ocean: '🌊', bubble: '🫧',
   gold: '✨', sunset: '🌅', aurora: '🌌', royal: '👑', sakura: '🌸', crimson: '🔥',
   ice: '🧊', frost: '🌨️', galaxy: '🌠', crystal: '💎', storm: '⛈️', mystic: '🔮',
-  legend: '🏆', divine: '👼', cosmos: '🪐', prism: '🌈', infinity: '♾️', holiday: '🎁'
+  legend: '🏆', divine: '👼', cosmos: '🪐', prism: '🌈', infinity: '♾️', holiday: '🎁',
+  garland: '🎊', flakes: '❄', bells: '🔔', lights: '💡', baubles: '🔮', ribbon: '🎀',
+  gingerbread: '🍪', tangerine: '🍊', giftboxes: '🎁', cracker: '💥', wreath: '🎄', candles: '🕯️',
+  star: '⭐', confetti: '🎉', salute: '🎆'
 };
 function styleIcon(code) { return STYLE_ICON[code] || '✦'; }
 let SERVER_STYLES = null;
@@ -5238,65 +5256,142 @@ function giftMeta(code) {
   return GIFT_META[code] || { e: '🎁', n: code, tier: 0 };
 }
 
-const GIFT_LEVEL_NAMES = { 1: 'Базовый', 2: 'Улучшенный', 3: 'Максимум' };
-function giftLevel(level) {
-  const n = Number(level) || 1;
-  return n < 1 ? 1 : (n > 3 ? 3 : Math.floor(n));
+const STYLE_DECO = {
+  classic: [],
+  neon: ['spark'],
+  candy: ['confetti', 'ribbon'],
+  snow: ['flakes', 'star'],
+  emerald: ['baubles', 'spark'],
+  ocean: ['spark', 'flakes'],
+  bubble: ['baubles', 'spark'],
+  gold: ['star', 'spark'],
+  sunset: ['spark', 'ribbon'],
+  aurora: ['flakes', 'spark'],
+  royal: ['crown', 'ribbon'],
+  sakura: ['flakes', 'spark'],
+  crimson: ['spark', 'salute'],
+  ice: ['flakes', 'spark'],
+  frost: ['flakes', 'star'],
+  galaxy: ['star', 'spark'],
+  crystal: ['baubles', 'spark'],
+  storm: ['spark', 'light'],
+  mystic: ['star', 'spark'],
+  legend: ['crown', 'star', 'spark'],
+  divine: ['star', 'spark'],
+  cosmos: ['star', 'flakes'],
+  prism: ['confetti', 'spark'],
+  infinity: ['star', 'spark'],
+  holiday: ['flakes', 'star', 'giftbox', 'garland'],
+  garland: ['garland', 'light'],
+  flakes: ['flakes', 'star'],
+  bells: ['bell', 'ribbon'],
+  lights: ['light', 'spark'],
+  baubles: ['baubles', 'star'],
+  ribbon: ['ribbon', 'spark'],
+  gingerbread: ['ginger', 'ribbon'],
+  tangerine: ['tangerine', 'spark'],
+  giftboxes: ['giftbox', 'ribbon'],
+  cracker: ['confetti', 'spark'],
+  wreath: ['wreath', 'ribbon'],
+  candles: ['candle', 'star'],
+  star: ['star', 'spark', 'crown'],
+  confetti: ['confetti', 'spark'],
+  salute: ['salute', 'spark']
+};
+function styleDecoTokens(style) {
+  return STYLE_DECO[style] || STYLE_DECO[styleMeta(style).code] || [];
 }
-function giftLevelName(level) { return GIFT_LEVEL_NAMES[giftLevel(level)]; }
-function giftLevelCost(basePrice, level) {
-  const lvl = giftLevel(level);
-  if (lvl >= 3) return 0;
-  const price = Number(basePrice) || 0;
-  return lvl === 1 ? Math.max(5, Math.ceil(price * 0.5)) : Math.max(10, Math.ceil(price));
-}
-function newyearTreeSVG(level) {
-  const lvl = giftLevel(level);
-  const star = lvl >= 2
-    ? '<polygon points="50,3 55.5,14 67.5,15.5 58.5,24 61,36 50,29.5 39,36 41.5,24 32.5,15.5 44.5,14" fill="#ffd84d" stroke="#f0a500" stroke-width="1.5" stroke-linejoin="round"/>'
+function newyearTreeSVG(style) {
+  const st = STYLE_META[style] ? style : 'classic';
+  const tokens = styleDecoTokens(st);
+  const has = t => tokens.indexOf(t) >= 0;
+  const name = (STYLE_META[st] || {}).name || 'Классический';
+  let deco = '';
+  if (has('wreath')) deco += '<circle cx="50" cy="52" r="42" fill="none" stroke="#2fa55f" stroke-width="4" stroke-dasharray="7 5" opacity=".85"/>';
+  if (has('star') || has('crown')) {
+    deco += '<polygon points="50,3 55.5,14 67.5,15.5 58.5,24 61,36 50,29.5 39,36 41.5,24 32.5,15.5 44.5,14" fill="#ffd84d" stroke="#f0a500" stroke-width="1.5" stroke-linejoin="round"/>';
+  }
+  if (has('crown')) {
+    deco += '<path d="M34 22 L38 12 L44 19 L50 8 L56 19 L62 12 L66 22 Z" fill="#ffe58a" stroke="#f0a500" stroke-width="1.5" stroke-linejoin="round"/>';
+  }
+  if (has('ribbon')) {
+    deco += '<path d="M50 34 C44 27 36 29 38 36 C41 40 46 38 50 34 Z" fill="#ff6b9d"/><path d="M50 34 C56 27 64 29 62 36 C59 40 54 38 50 34 Z" fill="#ff6b9d"/><circle cx="50" cy="34" r="3" fill="#ffd84d"/>';
+  }
+  if (has('garland') || has('light')) {
+    deco += '<polyline points="30,48 40,54 52,46 62,54 72,47" fill="none" stroke="#ffe58a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+    deco += '<polyline points="26,64 37,70 49,62 61,70 75,63" fill="none" stroke="#ffd84d" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>';
+    if (has('light')) {
+      deco += '<circle cx="30" cy="48" r="2" fill="#ff5d7a"/><circle cx="52" cy="46" r="2" fill="#6ec6ff"/><circle cx="72" cy="47" r="2" fill="#ffe58a"/><circle cx="26" cy="64" r="2" fill="#6ec6ff"/><circle cx="49" cy="62" r="2" fill="#ff5d7a"/><circle cx="75" cy="63" r="2" fill="#c79bff"/>';
+    }
+  }
+  if (has('baubles') || has('spark')) {
+    deco += '<circle cx="36" cy="56" r="3.2" fill="#ff5d7a"/><circle cx="60" cy="50" r="3" fill="#ffd84d"/><circle cx="50" cy="66" r="3.4" fill="#6ec6ff"/><circle cx="28" cy="73" r="3" fill="#c79bff"/><circle cx="68" cy="71" r="3.2" fill="#ff8f4d"/><circle cx="44" cy="79" r="2.8" fill="#fff"/><circle cx="59" cy="81" r="2.8" fill="#ff5d7a"/>';
+  }
+  if (has('ginger')) {
+    deco += '<circle cx="33" cy="68" r="4.5" fill="#c47a3a" stroke="#8a552b" stroke-width="1"/><circle cx="64" cy="76" r="4" fill="#c47a3a" stroke="#8a552b" stroke-width="1"/><circle cx="47" cy="57" r="3.6" fill="#d18a47" stroke="#8a552b" stroke-width="1"/>';
+  }
+  if (has('tangerine')) {
+    deco += '<circle cx="30" cy="56" r="4.5" fill="#ff9a2e" stroke="#d66a00" stroke-width="1"/><circle cx="65" cy="64" r="5" fill="#ff9a2e" stroke="#d66a00" stroke-width="1"/><circle cx="52" cy="78" r="4.2" fill="#ffb347" stroke="#d66a00" stroke-width="1"/>';
+  }
+  if (has('bell')) {
+    deco += '<path d="M66 60 C66 54 78 54 78 60 L81 70 L63 70 Z" fill="#ffd84d" stroke="#c9931a" stroke-width="1.2"/><circle cx="72" cy="73" r="2.2" fill="#ffd84d"/>';
+  }
+  if (has('flakes')) {
+    deco += '<circle cx="22" cy="27" r="1.8" fill="#fff" opacity=".95"/><circle cx="79" cy="33" r="1.5" fill="#dff4ff" opacity=".9"/><circle cx="70" cy="15" r="1.3" fill="#fff"/><circle cx="18" cy="58" r="1.2" fill="#dff4ff"/><circle cx="84" cy="52" r="1.2" fill="#fff"/>';
+  }
+  if (has('giftbox') || has('holiday')) {
+    deco += '<rect x="15" y="86" width="12" height="9" rx="2" fill="#ff5d7a"/><rect x="16.5" y="86" width="3" height="9" fill="#ffe58a"/><rect x="73" y="86" width="12" height="9" rx="2" fill="#5aa9ff"/><rect x="74.5" y="86" width="3" height="9" fill="#ffe58a"/>';
+  }
+  if (has('candle')) {
+    deco += '<rect x="18" y="76" width="6" height="13" rx="1.5" fill="#fff3c4"/><path d="M21 70 C18 74 24 74 21 70 Z" fill="#ffb347"/><rect x="77" y="78" width="6" height="11" rx="1.5" fill="#ffe08a"/><path d="M80 73 C77 77 83 77 80 73 Z" fill="#ff8f4d"/>';
+  }
+  if (has('salute') || has('confetti') || has('cracker')) {
+    deco += '<path d="M15 18 L22 23 M15 10 L22 13 M9 18 L13 25" stroke="#ff7ad9" stroke-width="1.8" stroke-linecap="round"/><path d="M85 18 L78 23 M85 10 L78 13 M91 18 L87 25" stroke="#67e8f9" stroke-width="1.8" stroke-linecap="round"/>';
+  }
+  const spark = has('spark')
+    ? '<circle cx="20" cy="34" r="1.3" fill="#fff"/><circle cx="80" cy="44" r="1.2" fill="#ffe58a"/><circle cx="63" cy="18" r="1" fill="#fff"/>'
     : '';
-  const ornaments = lvl >= 3
-    ? '<circle cx="36" cy="56" r="3.2" fill="#ff5d7a"/><circle cx="60" cy="50" r="3" fill="#ffd84d"/>' +
-      '<circle cx="50" cy="66" r="3.4" fill="#6ec6ff"/><circle cx="28" cy="73" r="3" fill="#c79bff"/>' +
-      '<circle cx="68" cy="71" r="3.2" fill="#ff8f4d"/><circle cx="44" cy="79" r="2.8" fill="#fff"/>' +
-      '<circle cx="59" cy="81" r="2.8" fill="#ff5d7a"/>' +
-      '<polyline points="30,62 40,68 52,60 62,68 72,61" fill="none" stroke="#ffe58a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".95"/>' +
-      '<rect x="15" y="86" width="12" height="9" rx="2" fill="#ff5d7a"/><rect x="16.5" y="86" width="3" height="9" fill="#ffe58a"/>' +
-      '<rect x="73" y="86" width="12" height="9" rx="2" fill="#5aa9ff"/><rect x="74.5" y="86" width="3" height="9" fill="#ffe58a"/>'
-    : '';
-  const sparkles = lvl >= 2
-    ? '<circle cx="23" cy="26" r="1.6" fill="#fff" opacity=".9"/><circle cx="78" cy="32" r="1.3" fill="#dff4ff" opacity=".85"/><circle cx="70" cy="16" r="1.1" fill="#ffe58a"/>'
-    : '';
-  const baseGlow = lvl >= 3 ? '<ellipse cx="50" cy="92" rx="34" ry="4" fill="#ffe58a" opacity=".25"/>' : '';
-  return '<svg class="ny-tree ny-tree-' + lvl + '" viewBox="0 0 100 100" role="img" aria-label="Ёлочка, уровень ' + lvl + '">' +
-    baseGlow +
+  return '<svg class="ny-tree ny-tree-style" viewBox="0 0 100 100" role="img" aria-label="Ёлочка · стиль ' + escHtml(name) + '">' +
     '<rect x="44" y="81" width="12" height="11" rx="2" fill="#8a552b"/>' +
     '<polygon points="50,24 34,48 66,48" fill="#2fa55f"/>' +
     '<polygon points="50,40 27,66 73,66" fill="#278f53"/>' +
     '<polygon points="50,56 18,86 82,86" fill="#1f7a46"/>' +
     '<path d="M50 24 L66 48 M50 40 L73 66 M50 56 L82 86" stroke="#1b6b3d" stroke-width="1.3" opacity=".5" fill="none"/>' +
-    star + ornaments + sparkles +
+    deco + spark +
     '</svg>';
 }
-function giftVisualHTML(code, level) {
-  const lvl = giftLevel(level);
+function styleDecoHTML(style) {
+  const tokens = styleDecoTokens(style);
+  if (!tokens.length) return '';
+  const has = t => tokens.indexOf(t) >= 0;
+  let h = '';
+  if (has('crown')) h += '<span class="gdeco gdeco-crown" aria-hidden="true">♛</span>';
+  if (has('star')) h += '<span class="gdeco gdeco-star" aria-hidden="true">★</span>';
+  if (has('garland')) h += '<span class="gdeco gdeco-garland" aria-hidden="true"></span>';
+  if (has('light')) h += '<span class="gdeco gdeco-lights" aria-hidden="true"><i></i><i></i><i></i></span>';
+  if (has('baubles')) h += '<span class="gdeco gdeco-baubles" aria-hidden="true"><i></i><i></i></span>';
+  if (has('flakes')) h += '<span class="gdeco gdeco-flakes" aria-hidden="true">❄</span>';
+  if (has('ribbon')) h += '<span class="gdeco gdeco-ribbon" aria-hidden="true">🎀</span>';
+  if (has('bell')) h += '<span class="gdeco gdeco-bell" aria-hidden="true">🔔</span>';
+  if (has('ginger')) h += '<span class="gdeco gdeco-ginger" aria-hidden="true">🍪</span>';
+  if (has('tangerine')) h += '<span class="gdeco gdeco-tangerine" aria-hidden="true">🍊</span>';
+  if (has('giftbox')) h += '<span class="gdeco gdeco-giftbox" aria-hidden="true">🎁</span>';
+  if (has('candle')) h += '<span class="gdeco gdeco-candle" aria-hidden="true">🕯️</span>';
+  if (has('wreath')) h += '<span class="gdeco gdeco-wreath" aria-hidden="true"></span>';
+  if (has('confetti')) h += '<span class="gdeco gdeco-confetti" aria-hidden="true">✦</span>';
+  if (has('salute')) h += '<span class="gdeco gdeco-salute" aria-hidden="true">🎆</span>';
+  if (has('cracker')) h += '<span class="gdeco gdeco-cracker" aria-hidden="true">🎉</span>';
+  if (has('spark')) h += '<span class="gdeco gdeco-spark s1" aria-hidden="true">✦</span><span class="gdeco gdeco-spark s2" aria-hidden="true">✧</span>';
+  return h;
+}
+function giftVisualHTML(code, style) {
+  const st = STYLE_META[style] ? style : 'classic';
+  const tokens = styleDecoTokens(st);
   if (code === 'newyear') {
-    return '<span class="gift-visual gift-tree glvl-' + lvl + '">' + newyearTreeSVG(lvl) + '</span>';
+    return '<span class="gift-visual gift-tree ' + styleClass(st) + (tokens.length ? ' has-deco' : '') + '">' + newyearTreeSVG(st) + '</span>';
   }
   const meta = giftMeta(code);
-  let html = '<span class="gift-emoji-main">' + meta.e + '</span>';
-  if (lvl >= 2) html += '<span class="glvl-star" aria-hidden="true">★</span>';
-  if (lvl >= 3) {
-    html += '<span class="glvl-crown" aria-hidden="true">♛</span>' +
-      '<span class="glvl-spark glvl-s1" aria-hidden="true">✦</span>' +
-      '<span class="glvl-spark glvl-s2" aria-hidden="true">✧</span>' +
-      '<span class="glvl-spark glvl-s3" aria-hidden="true">✦</span>';
-  }
-  return '<span class="gift-visual glvl-' + lvl + '">' + html + '</span>';
-}
-function giftLevelTag(level) {
-  const lvl = giftLevel(level);
-  return '<span class="rarity-tag glvl-tag glvl-tag-' + lvl + '">Ур. ' + lvl + '/3</span>';
+  return '<span class="gift-visual ' + styleClass(st) + (tokens.length ? ' has-deco' : '') + '"><span class="gift-emoji-main">' + meta.e + '</span>' + styleDecoHTML(st) + '</span>';
 }
 function stockTag(item) {
   if (!item || !item.stock_total) return '';
@@ -5363,12 +5458,11 @@ function marketCard(item) {
   if (item.kind === 'frame') tags += '<span class="rarity-tag frame">рамка</span>';
   else {
     tags += '<span class="rarity-tag style-badge style-badge-' + st + '">' + escHtml(styleIcon(st) + ' ' + stMeta.name) + '</span>';
-    if (item.tier) tags += '<span class="rarity-tag tier-' + item.tier + '">' + tierName(item.tier) + '</span>';
-    tags += giftLevelTag(item.level);
+    tags += '<span class="rarity-tag tier-' + Number(stMeta.rarity || 1) + '">' + escHtml(stMeta.rarity_name || tierName(stMeta.rarity)) + '</span>';
     tags += stockTag(item);
   }
   if (item.serial) tags += '<span class="rarity-tag serial">№' + item.serial + '</span>';
-  el.innerHTML = '<div class="market-emoji">' + (item.kind === 'frame' ? meta.e : giftVisualHTML(item.code, item.level)) + '</div>' +
+  el.innerHTML = '<div class="market-emoji">' + (item.kind === 'frame' ? meta.e : giftVisualHTML(item.code, item.style || 'classic')) + '</div>' +
     '<div class="market-name">' + escHtml(meta.n) + '</div>' +
     (tags ? '<div class="market-badges">' + tags + '</div>' : '') +
     (item.seller ? '<div class="market-seller">' + escHtml(item.seller) + '</div>' : '') +
@@ -5416,12 +5510,16 @@ function filteredListings() {
   let out = list.filter(l => {
     if (marketFilter.kind !== 'all' && l.kind !== marketFilter.kind) return false;
     if (marketFilter.rarity !== 'all') {
-      const t = Number(l.tier || 0);
-      if (marketFilter.rarity === 'common' && !(t >= 1 && t <= 2)) return false;
-      if (marketFilter.rarity === 'rare' && t !== 3) return false;
-      if (marketFilter.rarity === 'epic' && t !== 4) return false;
-      if (marketFilter.rarity === 'legendary' && t !== 5) return false;
-      if (marketFilter.rarity === 'vip' && !l.vip_only) return false;
+      if (marketFilter.rarity === 'vip') {
+        if (!l.vip_only) return false;
+      } else {
+        if (l.kind === 'frame') return false;
+        const stR = Number(styleMeta(l.style || 'classic').rarity || 1);
+        if (marketFilter.rarity === 'common' && !(stR >= 1 && stR <= 2)) return false;
+        if (marketFilter.rarity === 'rare' && stR !== 3) return false;
+        if (marketFilter.rarity === 'epic' && stR !== 4) return false;
+        if (marketFilter.rarity === 'legendary' && stR !== 5) return false;
+      }
     }
     if (q) {
       const meta = itemMeta(l.code, l.kind);
@@ -5455,7 +5553,7 @@ function renderListings() {
   const grid = document.createElement('div');
   grid.className = 'market-grid';
   list.forEach(l => {
-    const card = marketCard({ code: l.code, kind: l.kind, tier: l.tier, serial: l.serial, style: l.style, level: l.level, vip_only: l.vip_only, price: l.price, seller: l.seller });
+    const card = marketCard({ code: l.code, kind: l.kind, serial: l.serial, style: l.style, vip_only: l.vip_only, price: l.price, seller: l.seller });
     if (l.mine) {
       const tag = document.createElement('div');
       tag.className = 'market-tag mine';
@@ -5500,10 +5598,8 @@ function renderInventory() {
   list.forEach(g => {
     const meta = giftMeta(g.code);
     const st = g.style || 'classic';
-    const lvl = giftLevel(g.level);
-    const canUpGift = catalog.some(x => x.price > (g.base_price || 0) && !x.sold_out);
     const canUpStyle = styleOrder().some(s => s.code !== st);
-    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, serial: g.serial, style: st, level: lvl, price: g.listed ? g.listing_price : 0, seller: g.from ? 'от ' + g.from : '' });
+    const card = marketCard({ code: g.code, kind: 'gift', serial: g.serial, style: st, price: g.listed ? g.listing_price : 0, seller: g.from ? 'от ' + g.from : '' });
     const priceEl = card.querySelector('.market-price');
     priceEl.textContent = g.listed ? (g.listing_price + ' монет · продаётся') : ('обмен: +' + (g.exchange_price || 0) + ' монет');
     if (g.listed) {
@@ -5522,16 +5618,6 @@ function renderInventory() {
     exch.onclick = () => exchangeGift(g.id);
     acts.append(exch);
 
-    if (lvl < 3) {
-      const upLvl = document.createElement('button');
-      upLvl.className = 'buy glvl-up-btn';
-      upLvl.textContent = 'Ур. + · ' + giftLevelCost(g.base_price, lvl) + ' монет';
-      upLvl.title = 'Прокачать: ' + giftLevelName(lvl) + ' → ' + giftLevelName(lvl + 1) + ' за ' + giftLevelCost(g.base_price, lvl) + ' монет';
-      upLvl.disabled = !!g.listed;
-      upLvl.onclick = () => upgradeGiftLevel(g);
-      acts.append(upLvl);
-    }
-
     const wheelBtn = document.createElement('button');
     wheelBtn.className = 'buy';
     wheelBtn.textContent = '🎡 Колесо';
@@ -5539,12 +5625,6 @@ function renderInventory() {
     wheelBtn.disabled = !canUpStyle || !!g.listed;
     wheelBtn.onclick = () => openWheel(g.id);
     acts.append(wheelBtn);
-
-    const up = document.createElement('button');
-    up.textContent = 'Улучшить';
-    up.disabled = !canUpGift;
-    up.onclick = () => startUpgrade('gift', g);
-    acts.append(up);
 
     const sell = document.createElement('button');
     sell.textContent = g.listed ? 'Снять' : 'Продать';
@@ -5583,7 +5663,7 @@ function renderCatalog() {
   grid.className = 'market-grid catalog-grid';
   list.forEach(g => {
     const soldOut = !!g.sold_out;
-    const card = marketCard({ code: g.code, kind: 'gift', tier: g.tier, vip_only: g.vip_only, price: g.price, style: 'classic', level: 1, stock_total: g.stock_total, stock_used: g.stock_used, stock_left: g.stock_left, sold_out: soldOut });
+    const card = marketCard({ code: g.code, kind: 'gift', vip_only: g.vip_only, price: g.price, style: 'classic', stock_total: g.stock_total, stock_used: g.stock_used, stock_left: g.stock_left, sold_out: soldOut });
     if (g.description) {
       const desc = document.createElement('div');
       desc.className = 'market-desc';
@@ -5597,11 +5677,6 @@ function renderCatalog() {
       st.textContent = soldOut ? 'Тираж распродан' : ('В наличии: ' + left + ' из ' + g.stock_total);
       card.insertBefore(st, card.querySelector('.market-price'));
     }
-    const locked = document.createElement('div');
-    locked.className = 'style-locked-note glvl-hint';
-    locked.textContent = 'Уровни: Базовый → Улучшенный → Максимум';
-    locked.title = 'Подарок можно прокачать в «Моих подарках»: базовый → улучшенный → максимум';
-    card.append(locked);
     const acts = document.createElement('div');
     acts.className = 'market-actions';
     const buy = document.createElement('button');
@@ -5786,25 +5861,6 @@ async function exchangeGift(giftSendId) {
   } catch (e) { toast(e.message); }
 }
 
-async function upgradeGiftLevel(g) {
-  if (!g) return;
-  const lvl = giftLevel(g.level);
-  if (lvl >= 3) { toast('У подарка уже максимальный уровень'); return; }
-  const cost = giftLevelCost(g.base_price, lvl);
-  const meta = giftMeta(g.code);
-  if (!window.confirm('Прокачать «' + meta.n + '» до уровня «' + giftLevelName(lvl + 1) + '» за ' + cost + ' монет?')) return;
-  try {
-    const r = await api('/api/gift/level', { method: 'POST', body: { gift_send_id: g.id } });
-    if (me && r.coins != null) me.coins = r.coins;
-    toast('«' + meta.n + '» улучшен до уровня «' + giftLevelName(r.level) + '»');
-    await Promise.all([loadMarket(true), loadShop(true)]);
-    renderMarket();
-    if (typeof profileTarget !== 'undefined' && profileTarget && profileTarget.id) {
-      try { loadProfileGifts(profileTarget.id); } catch (e) {}
-    }
-  } catch (e) { toast(e.message); }
-}
-
 function upgradeCard(opts) {
   const m = itemMeta(opts.code, opts.kind);
   const el = document.createElement('div');
@@ -5824,99 +5880,34 @@ function upgradeCard(opts) {
 }
 
 function startUpgrade(kind, item) {
+  if (kind !== 'frame') return;
   upgradeCtx = { kind, item };
-  const meta = itemMeta(item.code, kind);
-  $('#upgrade-title').textContent = 'Улучшить: ' + meta.n + (kind === 'gift' ? (' · ' + styleMeta(item.style || 'classic').name) : '');
-  $('#upgrade-info').textContent = kind === 'frame'
-    ? 'Доплатите разницу и получите рамку выше уровнем.'
-    : 'Улучшение до более ценного подарка — стиль и уровень сохраняются. Для смены стиля открой Колесо стилей.';
+  const meta = itemMeta(item.code, 'frame');
+  $('#upgrade-title').textContent = 'Улучшить: ' + meta.n;
+  $('#upgrade-info').textContent = 'Доплатите разницу и получите рамку выше уровнем.';
   const box = $('#upgrade-list');
   box.innerHTML = '';
-
-  if (kind === 'frame') {
-    const base = Number(item.price || 0);
-    const options = ((marketCache && marketCache.frames) || [])
-      .filter(f => f.price > base && !f.owned)
-      .sort((a, b) => a.price - b.price);
-    if (!options.length) box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
-    options.forEach(f => {
-      box.append(upgradeCard({
-        kind: 'frame', code: f.code, diff: f.price - base, vipOnly: f.vip_only,
-        onClick: () => doUpgrade({ mode: 'frame', code: f.code })
-      }));
-    });
-    $('#upgrade-modal').classList.remove('hidden');
-    return;
-  }
-
-  const curStyle = item.style || 'classic';
-  const curSm = styleMeta(curStyle);
-  const curEffective = giftStylePrice(item.base_price, curStyle);
-
-  const higherGifts = ((marketCache && marketCache.catalog) || [])
-    .filter(g => g.price > Number(item.base_price || 0) && !g.sold_out)
+  const base = Number(item.price || 0);
+  const options = ((marketCache && marketCache.frames) || [])
+    .filter(f => f.price > base && !f.owned)
     .sort((a, b) => a.price - b.price);
-  if (higherGifts.length) {
-    const t = document.createElement('div');
-    t.className = 'upgrade-section';
-    t.textContent = 'Более ценный подарок · стиль «' + curSm.name + '» сохранится';
-    box.append(t);
-    higherGifts.forEach(g => {
-      const price = giftStylePrice(g.price, curStyle);
-      box.append(upgradeCard({
-        kind: 'gift', code: g.code, style: curStyle, diff: price - curEffective, vipOnly: g.vip_only,
-        sub: styleIcon(curStyle) + ' ' + curSm.name,
-        btn: 'Улучшить подарок',
-        onClick: () => doUpgrade({ mode: 'gift', id: g.id, style: curStyle })
-      }));
-    });
-  }
-  const hasStyles = styleOrder().some(s => s.code !== curStyle);
-  if (hasStyles) {
-    const note = document.createElement('div');
-    note.className = 'upgrade-section wheel-hint';
-    note.textContent = 'Сменить стиль этого подарка можно на Колесе стилей — выбить любой другой уникальный стиль, с шансами и риском потерять подарок.';
-    box.append(note);
-  }
-  if (!box.children.length) box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
+  if (!options.length) box.innerHTML = '<div class="muted">Дальше улучшать некуда</div>';
+  options.forEach(f => {
+    box.append(upgradeCard({
+      kind: 'frame', code: f.code, diff: f.price - base, vipOnly: f.vip_only,
+      onClick: () => doUpgrade({ mode: 'frame', code: f.code })
+    }));
+  });
   $('#upgrade-modal').classList.remove('hidden');
 }
 
 async function doUpgrade(opt) {
-  if (!upgradeCtx) return;
+  if (!upgradeCtx || upgradeCtx.kind !== 'frame') return;
   try {
-    if (upgradeCtx.kind === 'frame' || opt.mode === 'frame') {
-      const r = await api('/api/frame/upgrade', { method: 'POST', body: { from_code: upgradeCtx.item.code, to_code: opt.code } });
-      if (me && r.coins != null) me.coins = r.coins;
-      if (me && r.frame) { me.frame = r.frame; applyFrameClass($('#me-avatar'), me.frame); }
-      toast('Рамка улучшена: ' + itemMeta(r.frame || opt.code, 'frame').n);
-      $('#upgrade-modal').classList.add('hidden');
-      await Promise.all([loadMarket(true), loadShop(true)]);
-      renderMarket();
-      return;
-    }
-    if (opt.mode === 'style') {
-      const r = await api('/api/gift/upgrade-style', {
-        method: 'POST',
-        body: { gift_send_id: upgradeCtx.item.id, style: opt.style }
-      });
-      if (me && r.coins != null) me.coins = r.coins;
-      const sm = styleMeta(r.style || opt.style);
-      toast('Новый стиль: ' + sm.name);
-      $('#upgrade-modal').classList.add('hidden');
-      await Promise.all([loadMarket(true), loadShop(true)]);
-      renderMarket();
-      return;
-    }
-    const r = await api('/api/gift/upgrade', {
-      method: 'POST',
-      body: { gift_send_id: upgradeCtx.item.id, to_gift_id: opt.id }
-    });
+    const r = await api('/api/frame/upgrade', { method: 'POST', body: { from_code: upgradeCtx.item.code, to_code: opt.code } });
     if (me && r.coins != null) me.coins = r.coins;
-    const sm = styleMeta(r.style || opt.style || 'classic');
-    let msg = 'Подарок улучшен: ' + giftMeta(r.code).n + ' · ' + sm.name + (r.serial ? ' №' + r.serial : '');
-    if (r.bonus_frame) msg += ' · бонус: рамка ' + ((FRAME_META[r.bonus_frame] || {}).n || r.bonus_frame);
-    toast(msg);
+    if (me && r.frame) { me.frame = r.frame; applyFrameClass($('#me-avatar'), me.frame); }
+    toast('Рамка улучшена: ' + itemMeta(r.frame || opt.code, 'frame').n);
     $('#upgrade-modal').classList.add('hidden');
     await Promise.all([loadMarket(true), loadShop(true)]);
     renderMarket();
@@ -5925,9 +5916,14 @@ async function doUpgrade(opt) {
 
 // ---------- колесо стилей ----------
 function wheelPlan(info) {
-  const outcomes = (info && info.outcomes ? info.outcomes : []).map(o => ({
-    code: o.code, name: o.name || styleMeta(o.code).name, weight: Number(o.weight || 0)
-  }));
+  const outcomes = (info && info.outcomes ? info.outcomes : []).map(o => {
+    const sm = styleMeta(o.code);
+    return {
+      code: o.code, name: o.name || sm.name, weight: Number(o.weight || 0),
+      rarity: Number(o.rarity || sm.rarity || 1),
+      rarity_name: o.rarity_name || sm.rarity_name || tierName(o.rarity || sm.rarity)
+    };
+  });
   const lossW = Number(info && info.loss_weight || 0);
   const sum = outcomes.reduce((s, o) => s + o.weight, 0);
   const total = Number(info && info.total_weight || 0) || (sum + lossW) || 1;
@@ -5963,7 +5959,22 @@ const WHEEL_COLORS = {
   cosmos: ['#12082e', '#f472b6'],
   prism: ['#5a1a5a', '#67e8f9'],
   infinity: ['#5a2a0a', '#fb923c'],
-  holiday: ['#5a103a', '#ff9ad5']
+  holiday: ['#5a103a', '#ff9ad5'],
+  garland: ['#123a1a', '#ffd84d'],
+  flakes: ['#1e3a5a', '#dff4ff'],
+  bells: ['#4a2a0a', '#ffd84d'],
+  lights: ['#2a2a4a', '#ffe58a'],
+  baubles: ['#4a1a3a', '#ff8ad4'],
+  ribbon: ['#5a1a3a', '#ff7fb5'],
+  gingerbread: ['#4a2a14', '#e0a15a'],
+  tangerine: ['#5a2a0a', '#ffa63d'],
+  giftboxes: ['#3a1a4a', '#ff6b9d'],
+  cracker: ['#4a1a2a', '#ffd84d'],
+  wreath: ['#0b3a2a', '#4ade80'],
+  candles: ['#3a2a1a', '#ffd98a'],
+  star: ['#4a4a10', '#fff3a0'],
+  confetti: ['#3a1a4a', '#ff7ad9'],
+  salute: ['#2a1a4a', '#67e8f9']
 };
 function wheelColor(seg) {
   if (seg.loss) return ['#4a1e2e', '#241019'];
@@ -6039,14 +6050,14 @@ function drawWheel(segs) {
 function wheelCurrentNode(info) {
   const meta = giftMeta(info.code);
   const st = styleMeta(info.style || 'classic');
-  const lvl = giftLevel(info.level);
+  const stRar = Number(st.rarity || 1);
   const el = document.createElement('div');
   el.className = 'wheel-current-card ' + styleClass(info.style || 'classic') + ' gift-' + info.code;
-  el.innerHTML = '<div class="wheel-current-emoji">' + giftVisualHTML(info.code, lvl) + '</div>' +
+  el.innerHTML = '<div class="wheel-current-emoji">' + giftVisualHTML(info.code, info.style || 'classic') + '</div>' +
     '<div><div class="wheel-current-name">' + escHtml(meta.n) +
     ' <span class="rarity-tag serial">№' + (info.serial || '—') + '</span></div>' +
-    '<div class="style-line"><span class="rarity-tag tier-' + Number(meta.tier || 0) + '">' + escHtml(tierName(meta.tier)) + '</span> · Стиль: ' +
-      escHtml(styleIcon(st.code) + ' ' + st.name) + ' · Ур. ' + lvl + '/3</div></div>';
+    '<div class="style-line"><span class="rarity-tag tier-' + stRar + '">' + escHtml(st.rarity_name || tierName(stRar)) + '</span> · Стиль: ' +
+      escHtml(styleIcon(st.code) + ' ' + st.name) + '</div></div>';
   return el;
 }
 
@@ -6058,8 +6069,13 @@ function renderWheelChances(segs) {
     const el = document.createElement('div');
     el.className = 'wheel-chance ' + (s.loss ? 'loss' : ('style-chip-' + s.code));
     const sm = s.loss ? null : styleMeta(s.code);
+    const rar = s.loss ? 0 : Number(s.rarity || (sm && sm.rarity) || 1);
+    const rname = s.loss ? '' : (s.rarity_name || (sm && sm.rarity_name) || tierName(rar));
     el.innerHTML = '<b>' + (s.loss ? '💀 Потерять подарок' : (escHtml(styleIcon(s.code)) + ' ' + escHtml(sm.name))) + '</b>' +
-      '<span>' + s.chance.toFixed(1) + '%</span>';
+      '<span class="wheel-chance-meta">' +
+        (s.loss ? '' : '<span class="rarity-tag tier-' + rar + '">' + escHtml(rname) + '</span>') +
+        '<span class="wheel-chance-pct">' + s.chance.toFixed(1) + '%</span>' +
+      '</span>';
     box.append(el);
   });
 }
@@ -6087,7 +6103,7 @@ function renderWheel(info) {
   } else {
     btn.disabled = false;
     btn.textContent = 'Крутить колесо · ' + info.spin_cost + ' монет';
-    $('#wheel-cost-note').textContent = 'Можно выбить любой другой уникальный стиль — шансы зависят от класса стиля. Шанс потерять подарок — около 30%. Цена вращения фиксированная: ' + info.spin_cost + ' монет.';
+    $('#wheel-cost-note').textContent = 'Можно выбить любой другой уникальный стиль — у каждого стиля своя редкость и свой шанс: чем реже стиль, тем меньше шанс. Шанс потерять подарок — около 30%. Цена вращения фиксированная: ' + info.spin_cost + ' монет.';
   }
 }
 
@@ -6117,10 +6133,12 @@ function wheelResultNode(r) {
   if (r.outcome === 'win') {
     const sm = styleMeta(r.style);
     const meta = giftMeta(r.code);
+    const rar = Number(sm.rarity || 1);
+    const rname = r.rarity_name || sm.rarity_name || tierName(rar);
     el.className = 'wheel-result-card win ' + styleClass(r.style) + ' gift-' + r.code;
-    el.innerHTML = '<div class="wheel-result-emoji">' + giftVisualHTML(r.code, r.level) + '</div>' +
+    el.innerHTML = '<div class="wheel-result-emoji">' + giftVisualHTML(r.code, r.style) + '</div>' +
       '<div><b>Выбит стиль: ' + escHtml(meta.n) + ' · ' + escHtml(styleIcon(r.style) + ' ' + sm.name) + '</b>' +
-      '<div class="style-line">Редкость подарка: ' + escHtml(tierName(meta.tier)) + ' · Ур. ' + giftLevel(r.level) + '/3</div>' +
+      '<div class="style-line"><span class="rarity-tag tier-' + rar + '">' + escHtml(rname) + '</span> · стиль ' + escHtml(sm.name) + '</div>' +
       '<div class="wheel-new-serial">Новый номер: №' + (r.serial || '—') + '</div></div>';
   } else {
     const meta = giftMeta(r.code);
@@ -6308,12 +6326,12 @@ function renderGiftGrid(d) {
     const soldOut = !!g.sold_out;
     const el = document.createElement('div');
     el.className = 'shop-item gift-' + g.code + ' style-classic' + (giftPick === g.id ? ' selected' : '') + (g.vip_only ? ' vip' : '') + (soldOut ? ' soldout' : '');
-    let line = 'Классический · Ур. 1/3';
+    let line = 'Классический стиль · ' + (styleMeta('classic').rarity_name || tierName(styleMeta('classic').rarity));
     if (g.stock_total) {
       const left = Math.max(0, Number(g.stock_left != null ? g.stock_left : (g.stock_total - (g.stock_used || 0))));
       line = soldOut ? 'Тираж распродан' : ('Лимит · осталось ' + left + ' из ' + g.stock_total);
     }
-    el.innerHTML = '<div class="shop-emoji">' + giftVisualHTML(g.code, 1) + '</div>' +
+    el.innerHTML = '<div class="shop-emoji">' + giftVisualHTML(g.code, 'classic') + '</div>' +
       '<div class="shop-name">' + escHtml(meta.n) + '</div>' +
       '<div class="style-line">' + escHtml(line) + '</div>' +
       '<div class="shop-price">' + g.price + ' монет</div>';
@@ -6386,20 +6404,20 @@ async function loadProfileGifts(userId) {
       const meta = giftMeta(g.code);
       const st = g.style || 'classic';
       const stm = styleMeta(st);
-      const lvl = giftLevel(g.level);
+      const stRar = Number(stm.rarity || 1);
+      const rname = stm.rarity_name || tierName(stRar);
       const card = document.createElement('div');
-      card.className = 'pg-card ' + styleClass(st) + ' pg-lvl-' + lvl + (g.code === 'newyear' ? ' gift-newyear' : '');
-      card.title = meta.n + ' · ' + tierName(meta.tier) + ' · ' + giftLevelName(lvl) + (g.serial ? ' №' + g.serial : '') + ' · ' + styleIcon(st) + ' ' + stm.name + (g.from ? ' · от ' + g.from : '') + (g.note ? ' · ' + g.note : '');
+      card.className = 'pg-card ' + styleClass(st) + (g.code === 'newyear' ? ' gift-newyear' : '');
+      card.title = meta.n + (g.serial ? ' №' + g.serial : '') + ' · ' + styleIcon(st) + ' ' + stm.name + ' · ' + rname + (g.from ? ' · от ' + g.from : '') + (g.note ? ' · ' + g.note : '');
       card.innerHTML =
         '<div class="pg-glow"></div>' +
-        '<div class="pg-emoji">' + giftVisualHTML(g.code, lvl) + '</div>' +
+        '<div class="pg-emoji">' + giftVisualHTML(g.code, st) + '</div>' +
         '<div class="pg-info">' +
           '<div class="pg-name">' + escHtml(meta.n) + '</div>' +
           '<div class="pg-meta">' +
             (g.serial ? '<span class="pg-tag serial">№' + escHtml(String(g.serial)) + '</span>' : '') +
-            '<span class="pg-tag glvl-tag glvl-tag-' + lvl + '">Ур. ' + lvl + '/3</span>' +
             '<span class="pg-tag style-' + escHtml(st) + '">' + escHtml(styleIcon(st) + ' ' + stm.name) + '</span>' +
-            '<span class="pg-tag rarity tier-' + Number(meta.tier || 0) + '">' + escHtml(tierName(meta.tier)) + '</span>' +
+            '<span class="pg-tag rarity tier-' + stRar + '">' + escHtml(rname) + '</span>' +
           '</div>' +
           (g.from ? '<div class="pg-from">от ' + escHtml(g.from) + '</div>' : '') +
           (g.note ? '<div class="pg-note">«' + escHtml(g.note) + '»</div>' : '') +

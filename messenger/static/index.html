@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -105,7 +105,7 @@
           <path d="M8 44c6-7 12-7 18 0s12 7 18 0 10-7 16 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".55"/>
         </svg></span>
         <span class="brand-text"><b>Волна</b><small>мессенджер</small></span>
-        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 2.1">2.1</button>
+        <button id="v2-brand-ver" class="brand-ver" type="button" title="Что нового в Волне 2.2">2.2</button>
       </div>
       <div class="head-actions">
         <button id="btn-cmdk" class="round-btn v2-palette-btn" title="Панель команд (Ctrl+K)" aria-label="Панель команд">
@@ -586,7 +586,7 @@
 
     <div class="settings-section">
       <div class="settings-title">Помощь и бета</div>
-      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 2.1 <span>›</span></button>
+      <button class="settings-link" id="v2-open-whatsnew">Что нового в Волне 2.2 <span>›</span></button>
       <button class="settings-link" id="open-beta">Бета-тест <span>›</span></button>
       <button class="settings-link" id="open-bug">Сообщить о баге <span>›</span></button>
       <a class="settings-link" id="settings-install" href="install.html">Установить приложение <span>›</span></a>
@@ -864,8 +864,8 @@
         <option value="gift">Подарки</option>
         <option value="frame">Рамки</option>
       </select>
-      <select id="market-rarity" class="modal-input" title="Редкость">
-        <option value="all">Любая редкость</option>
+      <select id="market-rarity" class="modal-input" title="Редкость стиля">
+        <option value="all">Любая редкость стиля</option>
         <option value="common">Обычные и необычные</option>
         <option value="rare">Редкие</option>
         <option value="epic">Эпические</option>
@@ -1149,30 +1149,28 @@
       <span><kbd>↑</kbd><kbd>↓</kbd> навигация</span>
       <span><kbd>Enter</kbd> открыть</span>
       <span><kbd>Ctrl</kbd> + <kbd>K</kbd> панель команд</span>
-      <span style="margin-left:auto"><b id="v2-cmdk-ver">Волна 2.1</b></span>
+      <span style="margin-left:auto"><b id="v2-cmdk-ver">Волна 2.2</b></span>
     </div>
   </div>
 </div>
 
-<!-- ВОЛНА 2.1: ЧТО НОВОГО -->
-<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.1">
+<!-- ВОЛНА 2.2: ЧТО НОВОГО -->
+<div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.2">
   <div class="modal-card">
     <div class="v2-wn-hero">
-      <div class="v2-wn-badge">✦ Версия 2.1 · Праздничное издание</div>
-      <div class="v2-wn-title">Волна 2.1 — больше праздника</div>
-      <div class="v2-wn-sub">25 уникальных стилей, единая редкость подарков от Обычной Розы до Легендарной Галактики, три уровня прокачки, новогодняя коллекция с лимитами, 32 рамки, 18 акцентов или свой цвет и новые фоны.</div>
+      <div class="v2-wn-badge">✦ Версия 2.2 · Нарядные стили</div>
+      <div class="v2-wn-title">Волна 2.2 — подарки наряжаются</div>
+      <div class="v2-wn-sub">15 нарядных стилей, у каждого своя редкость и свой шанс на колесе. Редкость и уровни подарков убраны — остались только стили.</div>
     </div>
     <div class="v2-wn-body">
       <div class="v2-wn-grid">
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎨</div><div><b>25 уникальных стилей</b><span>20 новых тем: Карамель, Снежная, Изумруд, Пузырьки, Закат, Аврора, Королевская, Сакура, Багровая, Мороз, Галактика, Кристалл, Гроза, Мистика, Божественная, Космос, Призма, Бесконечность и Праздничная. У каждого стиля свой узор, символ, палитра и анимация.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">⭐</div><div><b>Одна редкость у подарка</b><span>Роза — Обычная, Сердце и Звезда — Необычные, Новогодние и Корона — Редкие, Ракета, Алмаз и Фейерверк — Эпические, Феникс, Праздничная шкатулка и Галактика — Легендарные. И три уровня прокачки: базовый → улучшенный → максимум.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎄</div><div><b>Новая новогодняя коллекция</b><span>8 новых праздничных подарков: Снеговик, Пряник, Колокольчик, Снежный шар, Сани, Фейерверк, Звёздная ночь и Праздничная шкатулка.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🎟</div><div><b>Лимитированные тиражи</b><span>Снежный шар и Фейерверк — по 1000 штук, Звёздная ночь и Праздничная шкатулка — по 100 штук. Остаток тиража виден в магазине, а когда он заканчивается — подарок распродан.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🖼</div><div><b>32 рамки и 18 акцентов</b><span>16 новых рамок (Серебро, Коралл, Вино, Карамель, Сапфир, Ангел, Луна, Марс, Туманность, Титан, Нефрит, Вечность и другие) и 13 новых цветов акцента.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🌌</div><div><b>Колесо стилей и новые фоны</b><span>На колесе можно выбить любой другой уникальный стиль — шансы зависят от класса стиля, а риск потерять подарок — около 30%. Плюс 8 новых VIP-фонов профиля и 6 фонов чата.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎨</div><div><b>15 нарядных стилей</b><span>Гирлянда, Снежинки, Колокольчики, Огоньки, Шары, Ленты, Прянички, Мандарины, Подарочки, Хлопушка, Венок, Свечи, Звёздочка, Конфетти и Салют. Ёлочка примеряет стиль, а подарки получают украшения.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎡</div><div><b>Своя редкость у каждого стиля</b><span>Стили бывают Необычными, Редкими, Эпическими и Легендарными. На колесе редкость видна у каждой ячейки, а шанс выпадения разный: чем реже стиль — тем меньше шанс.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🎟</div><div><b>У подарков нет редкости и уровней</b><span>Редкость теперь только у стилей, а платные улучшения убраны — выбить другой стиль можно только на колесе.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">✨</div><div><b>40 стилей всего</b><span>К 25 прежним стилям добавились 15 нарядных, у каждого свой узор, символ, палитра и анимация.</span></div></div>
       </div>
       <div class="v2-wn-footer">
-        <div class="v2-wn-foot-note">Волна 2.1 · Праздничное издание · сборка 2026</div>
+        <div class="v2-wn-foot-note">Волна 2.2 · Нарядные стили · сборка 2026</div>
         <div class="v2-wn-actions">
           <button id="v2-wn-settings" class="ghost-btn" type="button">Настройки</button>
           <button id="v2-wn-close" class="primary small" type="button">Начать общение</button>

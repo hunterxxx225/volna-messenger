@@ -183,9 +183,8 @@
     E_CHAT_REQ: 'Заявка уже отправлена',
     E_NO_STYLE: 'Такого стиля подарка нет',
     E_MAX_STYLE: 'У подарка уже максимальный стиль — улучшать дальше некуда',
-    E_STYLE_MARKET: 'Этот стиль нельзя купить напрямую — получите его на колесе улучшений или купите на рынке',
-    E_SOLD_OUT: 'Лимитированный тираж этого подарка закончился',
-    E_MAX_LEVEL: 'У подарка уже максимальный уровень — улучшать дальше некуда'
+    E_STYLE_MARKET: 'Этот стиль нельзя купить напрямую — получите его на колесе стилей или купите на рынке',
+    E_SOLD_OUT: 'Лимитированный тираж этого подарка закончился'
   };
 
   function giftStock(x) {
@@ -2302,27 +2301,6 @@ var counts = {}, seen = {}, cmts = {};
     return { coins: coins };
   }
 
-  async function apiGiftUpgrade(me, body) {
-    var res = await sb.rpc('upgrade_gift', {
-      p_gift_send: Number(body.gift_send_id) || 0,
-      p_to: Number(body.to_gift_id) || 0
-    });
-    if (res.error) fail(ruErr(res.error.message));
-    var out = res.data || {};
-    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
-    return out;
-  }
-
-  async function apiGiftLevel(me, body) {
-    var res = await sb.rpc('upgrade_gift_level', {
-      p_gift_send: Number(body.gift_send_id) || 0
-    });
-    if (res.error) fail(ruErr(res.error.message));
-    var out = res.data || {};
-    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
-    return out;
-  }
-
   async function apiGiftWheelInfo(q) {
     var gsid = Number(q.get('gift_send_id')) || 0;
     if (!gsid) fail('Не указан подарок');
@@ -2333,17 +2311,6 @@ var counts = {}, seen = {}, cmts = {};
 
   async function apiGiftWheelSpin(me, body) {
     var res = await sb.rpc('spin_gift_upgrade', { p_gift_send: Number(body.gift_send_id) || 0 });
-    if (res.error) fail(ruErr(res.error.message));
-    var out = res.data || {};
-    meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
-    return out;
-  }
-
-  async function apiGiftUpgradeStyle(me, body) {
-    var res = await sb.rpc('upgrade_gift_style', {
-      p_gift_send: Number(body.gift_send_id) || 0,
-      p_style: String(body.style || '')
-    });
     if (res.error) fail(ruErr(res.error.message));
     var out = res.data || {};
     meCache = Object.assign({}, meCache, { coins: Number(out.coins || 0) });
@@ -2816,9 +2783,6 @@ var counts = {}, seen = {}, cmts = {};
     if (p === '/api/market/buy' && method === 'POST') return apiMarketBuy(me, json || {});
     if (p === '/api/gift/buy' && method === 'POST') return apiGiftBuy(me, json || {});
     if (p === '/api/gift/exchange' && method === 'POST') return apiGiftExchange(me, json || {});
-    if (p === '/api/gift/upgrade' && method === 'POST') return apiGiftUpgrade(me, json || {});
-    if (p === '/api/gift/upgrade-style' && method === 'POST') return apiGiftUpgradeStyle(me, json || {});
-if (p === '/api/gift/level' && method === 'POST') return apiGiftLevel(me, json || {});
     if (p === '/api/gift/wheel') return apiGiftWheelInfo(q);
     if (p === '/api/gift/wheel-spin' && method === 'POST') return apiGiftWheelSpin(me, json || {});
     if (p === '/api/frame/upgrade' && method === 'POST') return apiFrameUpgrade(me, json || {});

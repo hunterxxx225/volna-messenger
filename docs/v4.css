@@ -1,10 +1,10 @@
 /* ============================================================
-   ВОЛНА 2.1 «ПРАЗДНИЧНОЕ ИЗДАНИЕ» — визуальный слой
-   25 стилей подарков, 3 уровня, 32 рамки, 18 акцентов, фоны
+   ВОЛНА 2.2 «НАРЯДНЫЕ СТИЛИ» — визуальный слой
+   40 стилей подарков (15 нарядных), 32 рамки, 18 акцентов, фоны
    ============================================================ */
 
 /* ============================================================
-   1. СТИЛИ ПОДАРКОВ: переменные для всех 25 тем
+   1. СТИЛИ ПОДАРКОВ: переменные для всех 40 тем
    ============================================================ */
 [class*="style-classic"], .style-badge-classic, .style-chip-classic {
   --gl-bd: rgba(255,255,255,.16); --gl-bg1: rgba(124,155,255,.08); --gl-glow: rgba(124,155,255,.20);
@@ -106,8 +106,68 @@
   --gl-bd: rgba(255,154,213,.66); --gl-bg1: rgba(255,120,180,.14); --gl-glow: rgba(120,220,255,.30);
   --gl-sh: rgba(255,120,200,.20); --gl-a: #ff9ad5; --gl-b: #7dd3fc; --gl-tag: #ffe3f4; --gl-tagbg: linear-gradient(135deg,rgba(255,154,213,.24),rgba(125,211,252,.2));
 }
+[class*="style-garland"], .style-badge-garland, .style-chip-garland {
+  --gl-bd: rgba(255,216,77,.60); --gl-bg1: rgba(34,197,94,.14); --gl-glow: rgba(255,216,77,.28);
+  --gl-sh: rgba(34,197,94,.18); --gl-a: #4ade80; --gl-b: #ffd84d; --gl-tag: #eaffb0; --gl-tagbg: rgba(34,197,94,.14);
+}
+[class*="style-flakes"], .style-badge-flakes, .style-chip-flakes {
+  --gl-bd: rgba(191,232,255,.66); --gl-bg1: rgba(200,235,255,.12); --gl-glow: rgba(200,235,255,.30);
+  --gl-sh: rgba(190,230,255,.18); --gl-a: #dff4ff; --gl-b: #9bd8ff; --gl-tag: #e8f8ff; --gl-tagbg: rgba(190,228,255,.14);
+}
+[class*="style-bells"], .style-badge-bells, .style-chip-bells {
+  --gl-bd: rgba(255,216,77,.62); --gl-bg1: rgba(180,120,20,.16); --gl-glow: rgba(255,216,77,.30);
+  --gl-sh: rgba(255,200,80,.18); --gl-a: #ffe58a; --gl-b: #ffd84d; --gl-tag: #fff3c4; --gl-tagbg: rgba(255,200,80,.14);
+}
+[class*="style-lights"], .style-badge-lights, .style-chip-lights {
+  --gl-bd: rgba(255,229,138,.62); --gl-bg1: rgba(255,122,217,.12); --gl-glow: rgba(255,229,138,.28);
+  --gl-sh: rgba(255,160,200,.18); --gl-a: #ffe58a; --gl-b: #ff7ad9; --gl-tag: #fff5d1; --gl-tagbg: linear-gradient(135deg,rgba(255,229,138,.18),rgba(255,122,217,.14));
+}
+[class*="style-baubles"], .style-badge-baubles, .style-chip-baubles {
+  --gl-bd: rgba(255,138,212,.62); --gl-bg1: rgba(255,138,212,.14); --gl-glow: rgba(255,200,110,.28);
+  --gl-sh: rgba(255,138,212,.18); --gl-a: #ff8ad4; --gl-b: #ffd84d; --gl-tag: #ffe3f4; --gl-tagbg: rgba(255,138,212,.14);
+}
+[class*="style-ribbon"], .style-badge-ribbon, .style-chip-ribbon {
+  --gl-bd: rgba(255,127,181,.62); --gl-bg1: rgba(255,127,181,.14); --gl-glow: rgba(255,208,232,.28);
+  --gl-sh: rgba(255,127,181,.18); --gl-a: #ff7fb5; --gl-b: #ffd0e8; --gl-tag: #ffd6ea; --gl-tagbg: rgba(255,127,181,.14);
+}
+[class*="style-gingerbread"], .style-badge-gingerbread, .style-chip-gingerbread {
+  --gl-bd: rgba(196,122,58,.66); --gl-bg1: rgba(150,85,35,.16); --gl-glow: rgba(224,161,90,.28);
+  --gl-sh: rgba(150,85,35,.20); --gl-a: #e0a15a; --gl-b: #8a552b; --gl-tag: #f6d7ae; --gl-tagbg: rgba(196,122,58,.16);
+}
+[class*="style-tangerine"], .style-badge-tangerine, .style-chip-tangerine {
+  --gl-bd: rgba(255,166,61,.66); --gl-bg1: rgba(255,154,46,.14); --gl-glow: rgba(255,166,61,.30);
+  --gl-sh: rgba(255,140,30,.20); --gl-a: #ffa63d; --gl-b: #ff7a00; --gl-tag: #ffd1a0; --gl-tagbg: rgba(255,154,46,.16);
+}
+[class*="style-giftboxes"], .style-badge-giftboxes, .style-chip-giftboxes {
+  --gl-bd: rgba(255,107,157,.62); --gl-bg1: rgba(100,160,255,.14); --gl-glow: rgba(255,180,220,.28);
+  --gl-sh: rgba(255,107,157,.20); --gl-a: #ff6b9d; --gl-b: #6ec6ff; --gl-tag: #f4e3ff; --gl-tagbg: linear-gradient(135deg,rgba(255,107,157,.18),rgba(100,160,255,.16));
+}
+[class*="style-cracker"], .style-badge-cracker, .style-chip-cracker {
+  --gl-bd: rgba(255,120,120,.62); --gl-bg1: rgba(255,90,110,.14); --gl-glow: rgba(255,216,77,.30);
+  --gl-sh: rgba(255,90,110,.20); --gl-a: #ffd84d; --gl-b: #ff5d7a; --gl-tag: #ffe0d1; --gl-tagbg: rgba(255,120,120,.16);
+}
+[class*="style-wreath"], .style-badge-wreath, .style-chip-wreath {
+  --gl-bd: rgba(74,222,128,.62); --gl-bg1: rgba(22,101,52,.20); --gl-glow: rgba(74,222,128,.28);
+  --gl-sh: rgba(22,101,52,.22); --gl-a: #4ade80; --gl-b: #166534; --gl-tag: #c9ffd9; --gl-tagbg: rgba(22,101,52,.22);
+}
+[class*="style-candles"], .style-badge-candles, .style-chip-candles {
+  --gl-bd: rgba(255,217,138,.62); --gl-bg1: rgba(255,180,80,.12); --gl-glow: rgba(255,217,138,.30);
+  --gl-sh: rgba(255,180,80,.18); --gl-a: #ffd98a; --gl-b: #ffb347; --gl-tag: #fff0c8; --gl-tagbg: rgba(255,180,80,.14);
+}
+[class*="style-star"], .style-badge-star, .style-chip-star {
+  --gl-bd: rgba(255,235,140,.72); --gl-bg1: rgba(255,220,100,.14); --gl-glow: rgba(255,235,140,.32);
+  --gl-sh: rgba(255,220,100,.22); --gl-a: #fff3a0; --gl-b: #ffd84d; --gl-tag: #fff7cc; --gl-tagbg: linear-gradient(135deg,rgba(255,235,140,.20),rgba(255,180,80,.14));
+}
+[class*="style-confetti"], .style-badge-confetti, .style-chip-confetti {
+  --gl-bd: rgba(240,171,252,.66); --gl-bg1: rgba(180,120,255,.14); --gl-glow: rgba(255,122,217,.28);
+  --gl-sh: rgba(240,171,252,.20); --gl-a: #ff7ad9; --gl-b: #67e8f9; --gl-tag: #ffe0ff; --gl-tagbg: linear-gradient(135deg,rgba(255,122,217,.20),rgba(103,232,249,.16),rgba(250,204,21,.14));
+}
+[class*="style-salute"], .style-badge-salute, .style-chip-salute {
+  --gl-bd: rgba(150,170,255,.66); --gl-bg1: rgba(60,60,160,.22); --gl-glow: rgba(103,232,249,.30);
+  --gl-sh: rgba(90,110,240,.22); --gl-a: #67e8f9; --gl-b: #ff7ad9; --gl-tag: #d9e6ff; --gl-tagbg: linear-gradient(135deg,rgba(103,232,249,.18),rgba(255,122,217,.16));
+}
 
-/* уникальный узор и символ для каждого из 25 стилей */
+/* уникальный узор и символ для каждого из 40 стилей */
 [class*="style-classic"], .style-badge-classic, .style-chip-classic {
   --gl-pattern: repeating-linear-gradient(135deg, rgba(255,255,255,.03) 0 8px, transparent 8px 18px);
   --gl-size: auto; --gl-symbol: "✦";
@@ -237,6 +297,88 @@
     repeating-linear-gradient(135deg, rgba(255,154,213,.09) 0 6px, transparent 6px 15px);
   --gl-size: 40px 40px, 54px 54px, auto; --gl-symbol: "🎄";
 }
+[class*="style-garland"], .style-badge-garland, .style-chip-garland {
+  --gl-pattern: radial-gradient(circle at 20% 30%, rgba(255,216,77,.55) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 70% 65%, rgba(74,222,128,.5) 0 2.2px, transparent 3px),
+    repeating-linear-gradient(180deg, transparent 0 11px, rgba(255,216,77,.10) 11px 13px);
+  --gl-size: 42px 42px, 58px 58px, auto; --gl-symbol: "🎊";
+}
+[class*="style-flakes"], .style-badge-flakes, .style-chip-flakes {
+  --gl-pattern: radial-gradient(2px 2px at 18% 24%, rgba(255,255,255,.65), transparent 65%),
+    radial-gradient(2px 2px at 72% 68%, rgba(223,244,255,.5), transparent 65%),
+    radial-gradient(1.5px 1.5px at 44% 86%, rgba(155,216,255,.45), transparent 65%);
+  --gl-size: 40px 40px, 56px 56px, 72px 72px; --gl-symbol: "❄";
+}
+[class*="style-bells"], .style-badge-bells, .style-chip-bells {
+  --gl-pattern: radial-gradient(circle at 25% 25%, rgba(255,229,138,.55) 0 2.5px, transparent 3.4px),
+    radial-gradient(circle at 75% 70%, rgba(255,216,77,.45) 0 2px, transparent 3px);
+  --gl-size: 48px 48px, 62px 62px; --gl-symbol: "🔔";
+}
+[class*="style-lights"], .style-badge-lights, .style-chip-lights {
+  --gl-pattern: radial-gradient(circle at 18% 28%, rgba(255,229,138,.6) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 52% 64%, rgba(255,122,217,.5) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 82% 34%, rgba(103,232,249,.5) 0 2px, transparent 2.8px);
+  --gl-size: 44px 44px, 60px 60px, 74px 74px; --gl-symbol: "💡";
+}
+[class*="style-baubles"], .style-badge-baubles, .style-chip-baubles {
+  --gl-pattern: radial-gradient(circle at 24% 30%, rgba(255,138,212,.55) 0 4px, transparent 5px),
+    radial-gradient(circle at 72% 62%, rgba(255,216,77,.5) 0 3.5px, transparent 4.5px),
+    radial-gradient(circle at 46% 84%, rgba(110,198,255,.45) 0 3px, transparent 4px);
+  --gl-size: 52px 52px, 66px 66px, 78px 78px; --gl-symbol: "🔮";
+}
+[class*="style-ribbon"], .style-badge-ribbon, .style-chip-ribbon {
+  --gl-pattern: repeating-linear-gradient(45deg, rgba(255,127,181,.14) 0 4px, transparent 4px 16px),
+    radial-gradient(circle at 80% 80%, rgba(255,208,232,.20), transparent 46%);
+  --gl-size: auto, auto; --gl-symbol: "🎀";
+}
+[class*="style-gingerbread"], .style-badge-gingerbread, .style-chip-gingerbread {
+  --gl-pattern: radial-gradient(circle at 22% 26%, rgba(224,161,90,.5) 0 3px, transparent 4px),
+    radial-gradient(circle at 72% 68%, rgba(196,122,58,.45) 0 3.5px, transparent 4.4px),
+    repeating-linear-gradient(135deg, rgba(196,122,58,.10) 0 3px, transparent 3px 14px);
+  --gl-size: 48px 48px, 64px 64px, auto; --gl-symbol: "🍪";
+}
+[class*="style-tangerine"], .style-badge-tangerine, .style-chip-tangerine {
+  --gl-pattern: radial-gradient(circle at 20% 28%, rgba(255,166,61,.55) 0 3.5px, transparent 4.4px),
+    radial-gradient(circle at 74% 66%, rgba(255,122,0,.4) 0 3px, transparent 4px);
+  --gl-size: 50px 50px, 66px 66px; --gl-symbol: "🍊";
+}
+[class*="style-giftboxes"], .style-badge-giftboxes, .style-chip-giftboxes {
+  --gl-pattern: linear-gradient(90deg, transparent 0 46%, rgba(255,216,77,.20) 46% 54%, transparent 54%),
+    linear-gradient(0deg, transparent 0 46%, rgba(255,216,77,.20) 46% 54%, transparent 54%);
+  --gl-size: 46px 46px, 46px 46px; --gl-symbol: "🎁";
+}
+[class*="style-cracker"], .style-badge-cracker, .style-chip-cracker {
+  --gl-pattern: repeating-conic-gradient(from 0deg at 26% 30%, rgba(255,216,77,.18) 0 6deg, transparent 6deg 28deg),
+    repeating-conic-gradient(from 0deg at 76% 70%, rgba(255,93,122,.14) 0 6deg, transparent 6deg 28deg);
+  --gl-size: auto, auto; --gl-symbol: "💥";
+}
+[class*="style-wreath"], .style-badge-wreath, .style-chip-wreath {
+  --gl-pattern: repeating-radial-gradient(circle at 50% 50%, transparent 0 14px, rgba(74,222,128,.12) 14px 16px, transparent 16px 30px);
+  --gl-size: auto; --gl-symbol: "🎄";
+}
+[class*="style-candles"], .style-badge-candles, .style-chip-candles {
+  --gl-pattern: radial-gradient(circle at 50% 12%, rgba(255,217,138,.30), transparent 42%),
+    repeating-linear-gradient(180deg, transparent 0 18px, rgba(255,180,80,.10) 18px 20px);
+  --gl-size: auto, auto; --gl-symbol: "🕯️";
+}
+[class*="style-star"], .style-badge-star, .style-chip-star {
+  --gl-pattern: radial-gradient(circle at 20% 24%, rgba(255,247,204,.65) 0 1.5px, transparent 2.2px),
+    radial-gradient(circle at 74% 64%, rgba(255,216,77,.55) 0 2px, transparent 2.8px),
+    repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,235,140,.08) 0 5deg, transparent 5deg 30deg);
+  --gl-size: 42px 42px, 60px 60px, auto; --gl-symbol: "⭐";
+}
+[class*="style-confetti"], .style-badge-confetti, .style-chip-confetti {
+  --gl-pattern: radial-gradient(circle at 16% 24%, rgba(255,122,217,.6) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 48% 58%, rgba(103,232,249,.55) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 78% 30%, rgba(250,204,21,.55) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 66% 82%, rgba(134,239,172,.5) 0 2px, transparent 2.8px);
+  --gl-size: 38px 38px, 54px 54px, 66px 66px, 74px 74px; --gl-symbol: "🎉";
+}
+[class*="style-salute"], .style-badge-salute, .style-chip-salute {
+  --gl-pattern: repeating-conic-gradient(from -90deg at 50% 110%, rgba(103,232,249,.14) 0 4deg, transparent 4deg 20deg),
+    radial-gradient(circle at 50% 100%, rgba(255,122,217,.24), transparent 56%);
+  --gl-size: auto, auto; --gl-symbol: "🎆";
+}
 
 /* общие карточки и бейджи для новых и существующих стилей */
 .market-item[class*="style-"]:not(.gift-newyear) {
@@ -307,7 +449,10 @@
   border-color: var(--gl-bd, rgba(255,255,255,.2));
   background: var(--gl-tagbg, rgba(255,255,255,.06));
 }
-.wheel-chance[class*="style-chip-"] span { color: inherit; opacity: .85; }
+.wheel-chance[class*="style-chip-"] .wheel-chance-pct { color: inherit; opacity: .85; }
+.wheel-chance .wheel-chance-meta { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.wheel-chance .wheel-chance-pct { color: var(--muted); font-variant-numeric: tabular-nums; }
+.wheel-chance .rarity-tag { font-size: 10px; padding: 2px 6px; opacity: 1; white-space: nowrap; }
 [data-theme="light"] .rarity-tag.style-badge,
 [data-theme="light"] .rarity-tag[class*="style-badge-"] { color: #2f3d5f; border-color: rgba(15,27,51,.16); background: rgba(15,27,51,.05); }
 [data-theme="light"] .pg-card[class*="style-"]:not(.gift-newyear) {
@@ -368,11 +513,56 @@
 .gift-chip.style-royal .gift-emoji, .gift-chip.style-aurora .gift-emoji, .gift-chip.style-crystal .gift-emoji,
 .gift-chip.style-storm .gift-emoji, .gift-chip.style-prism .gift-emoji, .gift-chip.style-holiday .gift-emoji { animation: v4Shimmer 2.5s ease-in-out infinite; }
 
+.style-flakes .market-emoji, .style-flakes .shop-emoji, .style-flakes .pg-emoji,
+.style-ribbon .market-emoji, .style-ribbon .shop-emoji, .style-ribbon .pg-emoji,
+.style-gingerbread .market-emoji, .style-gingerbread .shop-emoji, .style-gingerbread .pg-emoji,
+.style-tangerine .market-emoji, .style-tangerine .shop-emoji, .style-tangerine .pg-emoji,
+.style-baubles .market-emoji, .style-baubles .shop-emoji, .style-baubles .pg-emoji,
+.style-candles .market-emoji, .style-candles .shop-emoji, .style-candles .pg-emoji,
+.style-wreath .market-emoji, .style-wreath .shop-emoji, .style-wreath .pg-emoji { animation: v4Float 3.1s ease-in-out infinite; }
+
+.style-garland .market-emoji, .style-garland .shop-emoji, .style-garland .pg-emoji,
+.style-bells .market-emoji, .style-bells .shop-emoji, .style-bells .pg-emoji,
+.style-lights .market-emoji, .style-lights .shop-emoji, .style-lights .pg-emoji,
+.style-giftboxes .market-emoji, .style-giftboxes .shop-emoji, .style-giftboxes .pg-emoji,
+.style-cracker .market-emoji, .style-cracker .shop-emoji, .style-cracker .pg-emoji,
+.style-confetti .market-emoji, .style-confetti .shop-emoji, .style-confetti .pg-emoji,
+.style-salute .market-emoji, .style-salute .shop-emoji, .style-salute .pg-emoji,
+.style-star .market-emoji, .style-star .shop-emoji, .style-star .pg-emoji { animation: v4Shimmer 2.4s ease-in-out infinite; }
+
 /* ============================================================
-   2. УРОВНИ ПОДАРКОВ: звёзды, сияние, полностью наряженная ёлка
+   2. НАРЯДНЫЕ СТИЛИ: украшения вокруг подарков и ёлочка в стиле
    ============================================================ */
 .gift-visual { position: relative; display: inline-flex; align-items: center; justify-content: center; line-height: 1; vertical-align: middle; }
-.gift-visual .gift-emoji-main { display: inline-block; line-height: 1; }
+.gift-visual .gift-emoji-main { display: inline-block; line-height: 1; position: relative; z-index: 1; }
+.gift-visual .gdeco { position: absolute; line-height: 1; pointer-events: none; z-index: 2; font-style: normal; }
+.gdeco-star { top: -.42em; right: -.36em; font-size: .42em; color: #ffd84d; text-shadow: 0 0 8px rgba(255,216,77,.95); animation: glvlStar 1.9s ease-in-out infinite; }
+.gdeco-crown { top: -.56em; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: .42em; color: #ffe58a; text-shadow: 0 0 9px rgba(255,216,77,.95); animation: glvlCrown 2.3s ease-in-out infinite; }
+.gdeco-spark { font-size: .30em; color: #fff3b0; text-shadow: 0 0 7px #ffd84d; animation: glvlSpark 1.7s ease-in-out infinite; }
+.gdeco-spark.s1 { top: -.06em; left: -.38em; }
+.gdeco-spark.s2 { bottom: -.02em; right: -.36em; animation-delay: .5s; color: #d6f4ff; text-shadow: 0 0 7px #7dd3fc; }
+.gdeco-flakes { top: -.34em; left: -.32em; font-size: .34em; color: #dff4ff; text-shadow: 0 0 6px #9bd8ff; animation: gdecoDrift 3s ease-in-out infinite; }
+.gdeco-ribbon { bottom: -.36em; left: -.30em; font-size: .36em; transform: rotate(-18deg); filter: drop-shadow(0 0 4px rgba(255,127,181,.7)); }
+.gdeco-bell { top: -.38em; left: -.28em; font-size: .34em; animation: gdecoSwing 2.1s ease-in-out infinite; transform-origin: 50% 0; }
+.gdeco-ginger { bottom: -.34em; right: -.28em; font-size: .34em; }
+.gdeco-tangerine { bottom: -.34em; left: -.30em; font-size: .34em; }
+.gdeco-giftbox { bottom: -.36em; right: -.30em; font-size: .38em; }
+.gdeco-candle { bottom: -.30em; left: -.34em; font-size: .34em; }
+.gdeco-cracker { bottom: -.34em; right: -.30em; font-size: .34em; }
+.gdeco-confetti { top: -.28em; right: -.32em; font-size: .28em; color: #ff7ad9; text-shadow: 0 0 7px #ff7ad9; animation: glvlSpark 2s ease-in-out infinite; }
+.gdeco-salute { top: -.40em; right: -.36em; font-size: .36em; animation: glvlSpark 2.4s ease-in-out infinite; }
+.gdeco-wreath { z-index: 0; top: 50%; left: 50%; width: 1.15em; height: 1.15em; margin: -.575em 0 0 -.575em; border: 3px dotted #2fa55f; border-radius: 50%; box-shadow: 0 0 9px rgba(47,165,95,.55); }
+.gdeco-garland { top: -.32em; left: 50%; margin-left: -.55em; width: 1.1em; height: .38em; border-bottom: 2px dotted #ffd84d; border-radius: 50%; transform: rotate(-6deg); filter: drop-shadow(0 0 4px #ffd84d); }
+.gdeco-lights { top: -.40em; left: 50%; transform: translateX(-50%); display: inline-flex; gap: .08em; }
+.gdeco-lights i { display: block; width: .13em; height: .13em; border-radius: 50%; background: #ffd84d; box-shadow: 0 0 6px #ffd84d; animation: gdecoBlink 1.2s ease-in-out infinite; }
+.gdeco-lights i:nth-child(2) { background: #ff7ad9; box-shadow: 0 0 6px #ff7ad9; animation-delay: .3s; }
+.gdeco-lights i:nth-child(3) { background: #67e8f9; box-shadow: 0 0 6px #67e8f9; animation-delay: .6s; }
+.gdeco-baubles { top: -.22em; right: -.38em; display: inline-flex; gap: .04em; }
+.gdeco-baubles i { display: block; width: .16em; height: .16em; border-radius: 50%; background: #ff5d7a; box-shadow: 0 0 5px #ff8ad4; }
+.gdeco-baubles i:nth-child(2) { background: #ffd84d; box-shadow: 0 0 5px #ffd84d; }
+@keyframes gdecoDrift { 0%,100% { transform: translateY(0) rotate(-8deg); opacity: .7; } 50% { transform: translateY(-3px) rotate(8deg); opacity: 1; } }
+@keyframes gdecoSwing { 0%,100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+@keyframes gdecoBlink { 0%,100% { opacity: .45; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.15); } }
 .gift-visual.glvl-2 .gift-emoji-main { filter: drop-shadow(0 0 .16em rgba(255,216,77,.65)); }
 .gift-visual.glvl-3 .gift-emoji-main { filter: drop-shadow(0 0 .22em rgba(255,216,77,.9)) drop-shadow(0 0 .42em rgba(255,120,220,.38)); }
 .glvl-star {
@@ -404,6 +594,7 @@
 .ny-tree-1 { filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
 .ny-tree-2 { filter: drop-shadow(0 0 8px rgba(255,216,77,.55)) drop-shadow(0 4px 9px rgba(0,0,0,.3)); }
 .ny-tree-3 { filter: drop-shadow(0 0 10px rgba(255,216,77,.8)) drop-shadow(0 0 18px rgba(125,211,252,.45)); animation: nyTreeGlow 2.6s ease-in-out infinite; }
+.ny-tree-style { filter: drop-shadow(0 0 7px rgba(255,216,77,.42)) drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
 @keyframes nyTreeGlow { 0%,100% { filter: drop-shadow(0 0 9px rgba(255,216,77,.7)) drop-shadow(0 0 16px rgba(125,211,252,.35)); } 50% { filter: drop-shadow(0 0 15px rgba(255,216,77,.95)) drop-shadow(0 0 24px rgba(255,130,205,.5)); } }
 
 .rarity-tag.glvl-tag, .pg-tag.glvl-tag { font-weight: 700; }
@@ -663,10 +854,12 @@
    ============================================================ */
 html.v2-fx-off .glvl-star, html.v2-fx-off .glvl-crown, html.v2-fx-off .glvl-spark,
 html.v2-paused .glvl-star, html.v2-paused .glvl-crown, html.v2-paused .glvl-spark,
+html.v2-fx-off .gdeco, html.v2-paused .gdeco,
+html.v2-fx-off .gdeco-lights i, html.v2-paused .gdeco-lights i,
 html.v2-fx-off .ny-tree-3, html.v2-paused .ny-tree-3,
 html.v2-fx-off .avatar[class*="frame_"], html.v2-paused .avatar[class*="frame_"] { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .gift-visual, .glvl-star, .glvl-crown, .glvl-spark, .ny-tree-3,
+  .gift-visual, .gdeco, .gdeco-lights i, .glvl-star, .glvl-crown, .glvl-spark, .ny-tree-3,
   [class*="style-"] .market-emoji, [class*="style-"] .shop-emoji, [class*="style-"] .pg-emoji,
   .avatar[class*="frame_"] { animation: none !important; }
 }
