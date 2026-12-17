@@ -80,15 +80,20 @@
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   var DAILY_REWARDS = [50, 75, 100, 150, 200, 300, 500];
+  function isVipProfile(p) {
+    return !!(p && p.premium && (!p.premium_until || Date.parse(p.premium_until) > Date.now()));
+  }
   function dailyBonusInfo(p) {
+    var vip = isVipProfile(p);
     var last = p && p.last_bonus ? Date.parse(p.last_bonus) : 0;
     var gap = last ? Date.now() - last : 1e15;
     var streak = Number((p && p.bonus_streak) || 0);
     if (streak > 7) streak = streak % 7 || 7;
     var claimStreak = (last && gap < 44 * 3600000) ? (streak % 7) + 1 : 1;
-    var available = !last || gap > 20 * 3600000;
+    var available = vip && (!last || gap > 20 * 3600000);
     return {
       available: available,
+      vip: vip,
       streak: available ? claimStreak : (streak || 1),
       nextStreak: claimStreak,
       amount: DAILY_REWARDS[claimStreak - 1] || 50
@@ -161,6 +166,7 @@
     E_NO_MONEY: 'Недостаточно монет',
     E_NO_GIFT: 'Подарок не найден',
     E_VIP_ONLY: 'Доступно только для VIP',
+    E_VIP_BONUS: 'Ежедневный бонус доступен только VIP',
     E_SELF_GIFT: 'Нельзя подарить самому себе',
     E_NO_ITEM: 'Товар не найден',
     E_OWNED: 'Уже куплено',
@@ -200,6 +206,7 @@
 
   function ruErr(msg) {
     var s = String(msg || '');
+    if (Object.prototype.hasOwnProperty.call(ERR_RU, s)) return ERR_RU[s];
     for (var k in ERR_RU) {
       if (s.indexOf(k) >= 0) return ERR_RU[k];
     }
@@ -2018,6 +2025,7 @@ var counts = {}, seen = {}, cmts = {};
       frame: p.frame || '',
       vip: vip,
       daily_available: dailyInfo.available,
+      daily_vip: dailyInfo.vip,
       daily_amount: dailyInfo.amount,
       daily_streak: dailyInfo.streak,
       daily_next_streak: dailyInfo.nextStreak,
@@ -2072,6 +2080,8 @@ var counts = {}, seen = {}, cmts = {};
   }
 
   async function apiBonus(me) {
+    var prof0 = await sb.from('profiles').select('coins,bonus_streak,last_bonus,premium,premium_until').eq('id', me.id).maybeSingle();
+    if (!isVipProfile(prof0.data)) fail(ruErr('E_VIP_BONUS'));
     var res = await sb.rpc('claim_daily');
     if (res.error) fail(ruErr(res.error.message));
     var prof = await sb.from('profiles').select('coins,bonus_streak,last_bonus').eq('id', me.id).maybeSingle();
@@ -2246,6 +2256,7 @@ var counts = {}, seen = {}, cmts = {};
       frame: p.frame || '',
       vip: vip,
       daily_available: dailyInfo.available,
+      daily_vip: dailyInfo.vip,
       daily_amount: dailyInfo.amount,
       daily_streak: dailyInfo.streak,
       daily_next_streak: dailyInfo.nextStreak,

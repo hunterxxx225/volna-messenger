@@ -5652,6 +5652,275 @@ function gingerVisualSVG(idx) {
   }
   return h + '</svg>';
 }
+function gvHsl(h, s, l) { return 'hsl(' + (((h % 360) + 360) % 360) + ',' + s + '%,' + l + '%)'; }
+function gvSparkles(idx, color) {
+  let s = '';
+  for (let i = 0; i < 4; i++) {
+    const x = 14 + ((idx * 13 + i * 27) % 72);
+    const y = 12 + ((idx * 7 + i * 17) % 32);
+    s += '<circle class="gv-svg-petal" style="animation-delay:' + ((i * 0.3) % 1.2).toFixed(2) + 's" cx="' + x + '" cy="' + y + '" r="' + (i % 2 ? 1.3 : 1.9) + '" fill="' + color + '" opacity=".85"/>';
+  }
+  return s;
+}
+function crownVisualSVG(idx) {
+  const peaks = [3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3, 5, 3][idx] || 3;
+  const metalH = [43, 46, 48, 44, 42, 47, 45, 50, 41, 44, 46, 43, 45, 48, 42][idx] || 43;
+  const metal = gvHsl(metalH, 88, 62), dark = gvHsl(metalH, 65, 36), light = gvHsl(metalH, 95, 82);
+  const gemHue = (idx * 24 + 340) % 360;
+  const gem = gvHsl(gemHue, 85, 58), gem2 = gvHsl((gemHue + 48) % 360, 85, 62);
+  const pts = [];
+  const steps = peaks * 2;
+  for (let i = 0; i <= steps; i++) {
+    const x = 18 + 64 * i / steps;
+    const y = (i === 0 || i === steps) ? 67 : (i % 2 ? 25 : 47);
+    pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+  }
+  const nGems = 3 + (idx % 3);
+  let gems = '';
+  for (let i = 0; i < nGems; i++) {
+    const x = 24 + i * (52 / (nGems - 1));
+    const gc = i % 2 ? gem : gem2;
+    gems += '<circle cx="' + x.toFixed(1) + '" cy="72" r="4" fill="' + gc + '" stroke="rgba(0,0,0,.25)" stroke-width="1"/><circle cx="' + (x - 1.2).toFixed(1) + '" cy="70.8" r="1.2" fill="#fff" opacity=".7"/>';
+  }
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Корона" aria-hidden="true">' +
+    '<polygon points="' + pts.join(' ') + '" fill="' + metal + '" stroke="' + dark + '" stroke-width="2" stroke-linejoin="round"/>' +
+    '<rect x="16" y="63" width="68" height="18" rx="5" fill="' + metal + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<rect x="20" y="66" width="60" height="4" rx="2" fill="rgba(255,255,255,.38)"/>' +
+    gems +
+    '<circle cx="50" cy="23" r="5.2" fill="' + gem + '" stroke="rgba(0,0,0,.25)" stroke-width="1"/><circle cx="48.4" cy="21.4" r="1.7" fill="#fff" opacity=".75"/>' +
+    gvSparkles(idx, light) + '</svg>';
+}
+function bellShape(x, y, s, color, dark, light, delay) {
+  return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><g class="gv-svg-petal" style="animation-delay:' + delay + 's">' +
+    '<circle cx="0" cy="-22" r="4" fill="' + color + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<path d="M-15 8 C-15 -10 -9 -20 0 -20 C9 -20 15 -10 15 8 L20 15 L-20 15 Z" fill="' + color + '" stroke="' + dark + '" stroke-width="2.2" stroke-linejoin="round"/>' +
+    '<rect x="-16" y="7" width="32" height="5" rx="2.5" fill="' + light + '" opacity=".8"/>' +
+    '<circle cx="0" cy="19" r="4.2" fill="' + dark + '"/>' +
+    '<path d="M-8 -4 C-8 -11 -3 -15 2 -17" stroke="rgba(255,255,255,.6)" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+    '</g></g>';
+}
+function bellVisualSVG(idx) {
+  const n = [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 1, 3, 2, 4, 5][idx] || 1;
+  const hue = (idx * 24 + 40) % 360;
+  const color = gvHsl(hue, 78, 60), dark = gvHsl(hue, 60, 34), light = gvHsl(hue, 90, 82);
+  const pos = n === 1 ? [[50, 50, 2.35]]
+    : n === 2 ? [[34, 52, 1.7], [66, 52, 1.7]]
+    : n === 3 ? [[28, 52, 1.45], [50, 40, 1.75], [72, 52, 1.45]]
+    : n === 4 ? [[30, 40, 1.32], [70, 40, 1.32], [32, 66, 1.32], [68, 66, 1.32]]
+    : [[26, 42, 1.2], [50, 34, 1.42], [74, 42, 1.2], [36, 66, 1.2], [64, 66, 1.2]];
+  let h = '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Колокольчики" aria-hidden="true">';
+  pos.forEach((p, i) => { h += bellShape(p[0], p[1], p[2], color, dark, light, (i * 0.2).toFixed(2)); });
+  return h + gvSparkles(idx, light) + '</svg>';
+}
+function snowmanUnit(cx, baseY, s, idx, hue, armUp) {
+  const scarf = gvHsl(hue, 78, 55), hat = gvHsl((hue + 200) % 360, 55, 30), accent = gvHsl((hue + 40) % 360, 80, 62);
+  const body = ['#ffffff', '#f4fbff', '#eef8ff', '#fff7fb', '#f2fff8'][idx % 5];
+  const stroke = '#9fc4e3';
+  const armL = armUp ? 'M-15 -48 L-29 -60' : 'M-15 -48 L-30 -34';
+  const armR = armUp ? 'M15 -48 L29 -60' : 'M15 -48 L30 -34';
+  const hatTop = idx % 2 === 0
+    ? '<rect x="-10" y="-85" width="20" height="13" fill="' + hat + '" stroke="rgba(0,0,0,.2)" stroke-width="1.4"/><rect x="-14" y="-74" width="28" height="4" rx="2" fill="' + hat + '"/>'
+    : '<path d="M-10 -72 Q0 -94 10 -72 Z" fill="' + scarf + '" stroke="rgba(0,0,0,.18)" stroke-width="1.4"/><circle cx="0" cy="-92" r="3" fill="' + accent + '"/>';
+  return '<g transform="translate(' + cx + ' ' + baseY + ') scale(' + s + ')">' +
+    '<line x1="-15" y1="-48" x2="' + (armUp ? '-29' : '-30') + '" y2="' + (armUp ? '-60' : '-34') + '" stroke="#7a4a22" stroke-width="3" stroke-linecap="round"/>' +
+    '<line x1="15" y1="-48" x2="' + (armUp ? '29' : '30') + '" y2="' + (armUp ? '-60' : '-34') + '" stroke="#7a4a22" stroke-width="3" stroke-linecap="round"/>' +
+    '<circle cx="0" cy="-20" r="20" fill="' + body + '" stroke="' + stroke + '" stroke-width="2"/>' +
+    '<circle cx="0" cy="-48" r="15" fill="' + body + '" stroke="' + stroke + '" stroke-width="2"/>' +
+    '<circle cx="0" cy="-68" r="11" fill="' + body + '" stroke="' + stroke + '" stroke-width="2"/>' +
+    '<path d="M-12 -56 Q0 -49 12 -56 L10 -50 Q0 -43 -10 -50 Z" fill="' + scarf + '" stroke="rgba(0,0,0,.16)" stroke-width="1"/>' +
+    '<rect x="7" y="-52" width="5" height="16" rx="2" transform="rotate(-14 9 -46)" fill="' + scarf + '"/>' +
+    '<circle cx="-4" cy="-71" r="1.6" fill="#263238"/><circle cx="4" cy="-71" r="1.6" fill="#263238"/>' +
+    '<polygon points="0,-68 11,-65 0,-62" fill="#ff8a3d"/>' +
+    '<circle cx="0" cy="-40" r="2" fill="' + hat + '"/><circle cx="0" cy="-31" r="2" fill="' + hat + '"/><circle cx="0" cy="-22" r="2" fill="' + hat + '"/>' +
+    hatTop +
+    '</g>';
+}
+function snowmanVisualSVG(idx) {
+  const hue = (idx * 24 + 160) % 360;
+  const n = [1, 1, 2, 1, 1, 2, 1, 2, 1, 1, 2, 1, 2, 1, 2][idx] || 1;
+  const armUp = idx % 3 === 0;
+  let h = '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Снеговик" aria-hidden="true">';
+  if (n === 1) {
+    h += snowmanUnit(50, 92, 0.93, idx, hue, armUp);
+  } else {
+    h += snowmanUnit(37, 92, 0.78, idx, hue, armUp) + snowmanUnit(74, 92, 0.5, idx, (hue + 60) % 360, !armUp);
+  }
+  h += gvSparkles(idx, '#dff4ff');
+  return h + '</svg>';
+}
+function snowglobeVisualSVG(idx) {
+  const hue = (idx * 24) % 360;
+  const base = gvHsl(hue, 55, 40), baseDark = gvHsl(hue, 55, 26), accent = gvHsl((hue + 150) % 360, 80, 58);
+  const scene = idx % 5;
+  let inner = '';
+  if (scene === 0) {
+    inner = '<polygon points="50,38 39,58 61,58" fill="#2fa55f"/><polygon points="50,48 35,66 65,66" fill="#278f53"/><rect x="47" y="66" width="6" height="8" fill="#8a552b"/><polygon points="50,31 53,36 47,36" fill="#ffd84d"/>';
+  } else if (scene === 1) {
+    inner = '<circle cx="50" cy="66" r="13" fill="#fff" stroke="#a9cde8" stroke-width="1.3"/><circle cx="50" cy="51" r="9" fill="#fff" stroke="#a9cde8" stroke-width="1.3"/><circle cx="46" cy="49" r="1.3" fill="#263238"/><circle cx="54" cy="49" r="1.3" fill="#263238"/><polygon points="50,52 58,54 50,56" fill="#ff8a3d"/>';
+  } else if (scene === 2) {
+    inner = '<rect x="38" y="50" width="24" height="19" rx="2" fill="' + accent + '"/><polygon points="35,52 50,36 65,52" fill="' + gvHsl((hue + 20) % 360, 70, 42) + '"/><rect x="47" y="58" width="6" height="11" fill="#5a3a1a"/><rect x="41" y="55" width="5" height="5" fill="#ffe58a"/><rect x="54" y="55" width="5" height="5" fill="#ffe58a"/>';
+  } else if (scene === 3) {
+    inner = '<rect x="36" y="56" width="16" height="16" rx="2" fill="' + accent + '"/><rect x="40" y="56" width="4" height="16" fill="#fff3c4"/><rect x="52" y="60" width="14" height="12" rx="2" fill="' + gvHsl((hue + 80) % 360, 80, 60) + '"/><rect x="56" y="60" width="3" height="12" fill="#fff3c4"/>';
+  } else {
+    inner = '<path d="M57 40 A10 10 0 1 0 64 54 A8 8 0 1 1 57 40 Z" fill="#fff3c4"/>' +
+      '<polygon points="42,44 44,49 49,49 45,52 47,57 42,54 37,57 39,52 35,49 40,49" fill="' + accent + '"/>';
+  }
+  let flakes = '';
+  for (let i = 0; i < 6 + (idx % 4); i++) {
+    const x = 28 + ((idx * 11 + i * 17) % 44), y = 24 + ((idx * 7 + i * 13) % 42);
+    flakes += '<circle class="gv-svg-petal" style="animation-delay:' + ((i * 0.23) % 1.5).toFixed(2) + 's" cx="' + x + '" cy="' + y + '" r="' + (i % 2 ? 1 : 1.5) + '" fill="#fff" opacity=".92"/>';
+  }
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Снежный шар" aria-hidden="true">' +
+    '<circle cx="50" cy="46" r="32" fill="' + gvHsl(200, 70, 88) + '" stroke="#bfe6ff" stroke-width="2.6"/>' +
+    inner + flakes +
+    '<path d="M28 44 C30 26 44 16 58 16" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="3" stroke-linecap="round"/>' +
+    '<path d="M27 71 L73 71 L78 94 L22 94 Z" fill="' + base + '" stroke="' + baseDark + '" stroke-width="2"/>' +
+    '<rect x="29" y="69" width="42" height="6" rx="3" fill="' + baseDark + '" opacity=".7"/>' +
+    '<circle cx="50" cy="84" r="5" fill="' + accent + '" opacity=".8"/>' +
+    gvSparkles(idx, '#fff') + '</svg>';
+}
+function rocketVisualSVG(idx) {
+  const hue = (idx * 24 + 210) % 360;
+  const accent = gvHsl(hue, 82, 55), accent2 = gvHsl((hue + 45) % 360, 82, 60);
+  const windowC = gvHsl((hue + 180) % 360, 85, 62);
+  const tilt = -8 + (idx % 5) * 4;
+  const trail = 6 + (idx % 4) * 3;
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Ракета" aria-hidden="true">' +
+    '<g transform="rotate(' + tilt + ' 50 55)">' +
+    '<path d="M40 68 C38 78 45 86 50 ' + (90 + trail) + ' C55 86 62 78 60 68 Z" fill="' + accent2 + '"/>' +
+    '<path d="M45 68 C44 75 48 80 50 ' + (82 + trail) + ' C52 80 56 75 55 68 Z" fill="#ffe58a"/>' +
+    '<path d="M36 48 L21 71 L35 65 Z" fill="' + accent + '" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/>' +
+    '<path d="M64 48 L79 71 L65 65 Z" fill="' + accent + '" stroke="rgba(0,0,0,.18)" stroke-width="1.2"/>' +
+    '<rect x="34" y="22" width="32" height="49" rx="14" fill="#e8eef7" stroke="#9fb3cc" stroke-width="2"/>' +
+    '<path d="M50 4 L33 27 Q50 20 67 27 Z" fill="' + accent + '" stroke="rgba(0,0,0,.18)" stroke-width="1.4"/>' +
+    '<rect x="35" y="57" width="30" height="7" fill="' + accent + '" opacity=".88"/>' +
+    '<circle cx="50" cy="42" r="8" fill="' + windowC + '" stroke="#fff" stroke-width="2.5"/>' +
+    '<path d="M46 39 C47 36 50 35 53 35" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="1.8" stroke-linecap="round"/>' +
+    '<circle cx="41" cy="30" r="1.6" fill="' + accent2 + '"/><circle cx="59" cy="30" r="1.6" fill="' + accent2 + '"/>' +
+    '<rect x="39" y="64" width="22" height="3" rx="1.5" fill="rgba(255,255,255,.4)"/>' +
+    '</g>' +
+    gvSparkles(idx, '#fff3c4') + '</svg>';
+}
+function sleighVisualSVG(idx) {
+  const hue = (idx * 24 + 20) % 360;
+  const body = gvHsl(hue, 68, 46), dark = gvHsl(hue, 60, 28), trim = gvHsl(45, 90, 60);
+  const nGifts = [1, 2, 3, 1, 2, 3, 2, 3, 1, 2, 3, 1, 2, 3, 2][idx] || 1;
+  const gcols = [gvHsl(hue + 150, 78, 56), gvHsl(hue + 80, 78, 60), gvHsl(hue + 260, 78, 62)];
+  let gifts = '';
+  for (let i = 0; i < nGifts; i++) {
+    const gx = 33 + i * 11, gy = 58 - (i % 2) * 7;
+    const c = gcols[i % 3];
+    gifts += '<g class="gv-svg-petal" style="animation-delay:' + (i * 0.22).toFixed(2) + 's"><rect x="' + gx + '" y="' + gy + '" width="10" height="9" rx="1.6" fill="' + c + '" stroke="rgba(0,0,0,.15)" stroke-width="1"/><rect x="' + (gx + 4) + '" y="' + gy + '" width="2.4" height="9" fill="#fff3c4"/><rect x="' + gx + '" y="' + (gy + 3.5) + '" width="10" height="2" fill="#fff3c4"/></g>';
+  }
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Сани" aria-hidden="true">' +
+    gifts +
+    '<path d="M20 66 C13 54 18 43 29 42 L37 42 L35 66 Z" fill="' + body + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<path d="M27 65 L66 65 L60 81 L29 81 Z" fill="' + body + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<path d="M60 65 L72 59 L76 74 L65 79 Z" fill="' + body + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<rect x="26" y="61" width="43" height="5" rx="2.5" fill="' + trim + '"/>' +
+    '<path d="M15 88 C20 96 40 95 62 93 C76 92 84 86 82 78 L78 72" fill="none" stroke="' + trim + '" stroke-width="4" stroke-linecap="round"/>' +
+    '<path d="M22 82 L25 90 M58 80 L60 90" stroke="' + dark + '" stroke-width="3" stroke-linecap="round"/>' +
+    '<circle cx="50" cy="50" r="2.2" fill="#fff" opacity=".7"/>' +
+    gvSparkles(idx, '#fff3c4') + '</svg>';
+}
+function diamondShape(cx, cy, s, main, light, dark, cut) {
+  if (cut === 0) {
+    return '<g transform="translate(' + cx + ' ' + cy + ') scale(' + s + ')">' +
+      '<polygon points="-18,-14 18,-14 28,-2 0,24 -28,-2" fill="' + main + '" stroke="' + dark + '" stroke-width="2" stroke-linejoin="round"/>' +
+      '<polygon points="-18,-14 0,-2 -28,-2" fill="' + light + '" opacity=".55"/>' +
+      '<polygon points="18,-14 28,-2 0,-2" fill="' + light + '" opacity=".4"/>' +
+      '<polygon points="-9,-14 9,-14 4,-4 -4,-4" fill="' + light + '" opacity=".7"/>' +
+      '<path d="M0 -2 L0 24 M-28 -2 L28 -2" stroke="rgba(255,255,255,.5)" stroke-width="1.2" fill="none"/>' +
+      '</g>';
+  }
+  return '<g transform="translate(' + cx + ' ' + cy + ') scale(' + s + ')">' +
+    '<polygon points="-16,-15 16,-15 24,-1 24 12 0 24 -24 12 -24,-1" fill="' + main + '" stroke="' + dark + '" stroke-width="2" stroke-linejoin="round"/>' +
+    '<polygon points="-16,-15 16,-15 20,-6 -20,-6" fill="' + light + '" opacity=".6"/>' +
+    '<polygon points="-20,4 20,4 24,12 0,24 -24,12" fill="' + light + '" opacity=".35"/>' +
+    '<path d="M-20 -6 L20 -6 M-20 4 L20 4" stroke="rgba(255,255,255,.55)" stroke-width="1.2" fill="none"/>' +
+    '</g>';
+}
+function diamondVisualSVG(idx) {
+  const hue = (idx * 24 + 180) % 360;
+  const cut = idx % 2;
+  const main = gvHsl(hue, 75, 65), light = gvHsl(hue, 88, 86), dark = gvHsl(hue, 65, 40);
+  const n = [1, 1, 2, 3, 1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 1][idx] || 1;
+  let shapes = '';
+  if (n === 1) {
+    shapes = diamondShape(50, 52, 1.65, main, light, dark, cut);
+  } else {
+    const cols = n <= 2 ? 2 : (n <= 4 ? 2 : 3);
+    const rows = Math.ceil(n / cols);
+    const s = Math.min(1.05, 84 / (58 * Math.max(cols, rows)));
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / cols), rowStart = row * cols, rowCount = Math.min(cols, n - rowStart);
+      const x = 50 + (i - rowStart - (rowCount - 1) / 2) * (cols > 1 ? 32 / cols : 0);
+      const y = 50 + (row - (rows - 1) / 2) * 40;
+      shapes += '<g class="gv-svg-petal" style="animation-delay:' + (i * 0.18).toFixed(2) + 's">' + diamondShape(x, y, s, main, light, dark, (cut + i) % 2) + '</g>';
+    }
+  }
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Алмаз" aria-hidden="true">' +
+    '<circle cx="50" cy="50" r="40" fill="' + main + '" opacity=".12"/>' +
+    shapes + gvSparkles(idx, light) + '</svg>';
+}
+function holidayboxUnit(x, y, s, box, dark, ribbon, accent, delay) {
+  return '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')"><g class="gv-svg-petal" style="animation-delay:' + delay + 's">' +
+    '<rect x="-16" y="-8" width="32" height="28" rx="4" fill="' + box + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<rect x="-19" y="-18" width="38" height="10" rx="3" fill="' + box + '" stroke="' + dark + '" stroke-width="2"/>' +
+    '<rect x="-4" y="-18" width="8" height="38" fill="' + ribbon + '"/>' +
+    '<rect x="-16" y="-1" width="32" height="6" fill="' + ribbon + '"/>' +
+    '<path d="M0 -18 C-10 -31 -22 -21 -11 -16 C-6 -14 -1 -16 0 -18 Z" fill="' + ribbon + '"/>' +
+    '<path d="M0 -18 C10 -31 22 -21 11 -16 C6 -14 1 -16 0 -18 Z" fill="' + ribbon + '"/>' +
+    '<circle cx="0" cy="-18" r="3.2" fill="' + accent + '"/>' +
+    '<rect x="-12" y="-6" width="4" height="22" rx="1" fill="rgba(255,255,255,.15)"/>' +
+    '</g></g>';
+}
+function holidayboxVisualSVG(idx) {
+  const hue = (idx * 24 + 320) % 360;
+  const box = gvHsl(hue, 68, 52), dark = gvHsl(hue, 62, 32), ribbon = gvHsl((hue + 150) % 360, 78, 58), accent = gvHsl(45, 92, 62);
+  const n = [1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6, 2, 4, 6][idx] || 1;
+  let shapes = '';
+  if (n === 1) {
+    shapes = holidayboxUnit(50, 54, 1.6, box, dark, ribbon, accent, 0);
+  } else {
+    const cols = n <= 2 ? 2 : (n <= 4 ? 2 : 3);
+    const rows = Math.ceil(n / cols);
+    const s = Math.min(1.05, 82 / (52 * Math.max(cols, rows)));
+    for (let i = 0; i < n; i++) {
+      const row = Math.floor(i / cols), rowStart = row * cols, rowCount = Math.min(cols, n - rowStart);
+      const x = 50 + (i - rowStart - (rowCount - 1) / 2) * (cols > 1 ? 34 / cols : 0);
+      const y = 48 + (row - (rows - 1) / 2) * 37;
+      shapes += holidayboxUnit(x, y, s, box, dark, ribbon, accent, (i * 0.17).toFixed(2));
+    }
+  }
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Праздничная шкатулка" aria-hidden="true">' +
+    '<circle cx="50" cy="50" r="40" fill="' + ribbon + '" opacity=".12"/>' + shapes + gvSparkles(idx, '#fff3c4') + '</svg>';
+}
+function phoenixVisualSVG(idx) {
+  const hue = (idx * 24 + 15) % 360;
+  const main = gvHsl(hue, 86, 54), second = gvHsl((hue + 35) % 360, 86, 60), third = gvHsl((hue + 75) % 360, 82, 66), dark = gvHsl(hue, 60, 30);
+  const tailN = 3 + (idx % 4);
+  let tail = '';
+  for (let i = 0; i < tailN; i++) {
+    const t = tailN === 1 ? 0 : (i / (tailN - 1) - 0.5);
+    const ex = 50 + t * 40, ey = 95 - Math.abs(t) * 10;
+    const col = i % 3 === 0 ? third : (i % 3 === 1 ? second : main);
+    tail += '<path class="gv-svg-petal" style="animation-delay:' + (i * 0.17).toFixed(2) + 's" d="M50 62 C' + (50 + t * 14).toFixed(1) + ' 76 ' + (50 + t * 30).toFixed(1) + ' 88 ' + ex.toFixed(1) + ' ' + ey.toFixed(1) + '" fill="none" stroke="' + col + '" stroke-width="5.2" stroke-linecap="round"/>' +
+      '<circle class="gv-svg-petal" style="animation-delay:' + (i * 0.17).toFixed(2) + 's" cx="' + ex.toFixed(1) + '" cy="' + ey.toFixed(1) + '" r="3.2" fill="' + col + '"/>';
+  }
+  const wing = 0.82 + (idx % 3) * 0.14;
+  return '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Феникс" aria-hidden="true">' +
+    tail +
+    '<path d="M42 48 C26 30 8 34 9 50 C19 48 31 52 40 60 Z" fill="' + second + '" stroke="' + dark + '" stroke-width="1.5" opacity=".92"/>' +
+    '<path d="M58 48 C74 30 92 34 91 50 C81 48 69 52 60 60 Z" fill="' + second + '" stroke="' + dark + '" stroke-width="1.5" opacity=".92"/>' +
+    '<path d="M50 34 C37 40 33 58 44 69 C50 75 61 71 63 58 C65 47 60 40 50 34 Z" fill="' + main + '" stroke="' + dark + '" stroke-width="1.6"/>' +
+    '<circle cx="50" cy="27" r="9" fill="' + main + '" stroke="' + dark + '" stroke-width="1.6"/>' +
+    '<polygon points="57,25 71,29 57,33" fill="#ffd84d"/>' +
+    '<circle cx="52" cy="25" r="1.7" fill="#2a1608"/>' +
+    '<path d="M48 19 C44 9 52 7 54 1 C57 9 61 13 55 21 Z" fill="' + third + '" stroke="' + dark + '" stroke-width="1"/>' +
+    '<path d="M45 45 C42 54 45 61 50 65" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="2" stroke-linecap="round"/>' +
+    gvSparkles(idx, '#fff3c4') + '</svg>';
+}
 function emojiVariantHTML(code, idx) {
   const meta = giftMeta(code);
   const counts = {
@@ -5700,7 +5969,15 @@ function giftVisualHTML(code, style) {
     if (code === 'firework') return '<span class="' + cls + ' gv-pulse">' + fireworkVisualSVG(idx) + '</span>';
     if (code === 'starnight') return '<span class="' + cls + ' gv-twinkle">' + nightSkyVisualSVG(idx) + '</span>';
     if (code === 'ginger') return '<span class="' + cls + ' gv-pulse">' + gingerVisualSVG(idx) + '</span>';
-    if (code === 'sleigh' || code === 'rocket' || code === 'phoenix') return '<span class="' + cls + ' gv-drop">' + emojiVariantHTML(code, idx) + '</span>';
+    if (code === 'crown') return '<span class="' + cls + ' gv-pulse">' + crownVisualSVG(idx) + '</span>';
+    if (code === 'bell') return '<span class="' + cls + ' gv-swing">' + bellVisualSVG(idx) + '</span>';
+    if (code === 'snowman') return '<span class="' + cls + ' gv-twinkle">' + snowmanVisualSVG(idx) + '</span>';
+    if (code === 'snowglobe') return '<span class="' + cls + ' gv-pulse">' + snowglobeVisualSVG(idx) + '</span>';
+    if (code === 'rocket') return '<span class="' + cls + ' gv-drop">' + rocketVisualSVG(idx) + '</span>';
+    if (code === 'sleigh') return '<span class="' + cls + ' gv-swing">' + sleighVisualSVG(idx) + '</span>';
+    if (code === 'diamond') return '<span class="' + cls + ' gv-twinkle">' + diamondVisualSVG(idx) + '</span>';
+    if (code === 'holidaybox') return '<span class="' + cls + ' gv-pulse">' + holidayboxVisualSVG(idx) + '</span>';
+    if (code === 'phoenix') return '<span class="' + cls + ' gv-swing">' + phoenixVisualSVG(idx) + '</span>';
     return '<span class="' + cls + '">' + emojiVariantHTML(code, idx) + '</span>';
   }
   const meta = giftMeta(code);
@@ -5804,10 +6081,19 @@ function renderMarket() {
     if (bonus) {
       const st = Number(marketCache.daily_streak || 1);
       const amt = Number(marketCache.daily_amount || 50);
-      const avail = marketCache.daily_available !== false;
-      bonus.textContent = avail ? ('Бонус дня +' + amt + ' · день ' + st + '/7') : ('Серия ' + st + '/7 · уже получен');
-      bonus.classList.toggle('v3-bonus-ready', avail);
-      bonus.disabled = !avail;
+      const isVip = marketCache.daily_vip === true || !!(me && me.premium);
+      const avail = isVip && marketCache.daily_available !== false;
+      if (!isVip) {
+        bonus.textContent = 'Бонус дня · только VIP';
+        bonus.title = 'Ежедневный бонус монетами доступен только с VIP-подпиской';
+        bonus.classList.remove('v3-bonus-ready');
+        bonus.disabled = true;
+      } else {
+        bonus.textContent = avail ? ('Бонус дня +' + amt + ' · день ' + st + '/7') : ('Серия ' + st + '/7 · уже получен');
+        bonus.title = avail ? 'Забрать ежедневный бонус монетами (VIP)' : 'Бонус дня уже получен — заходите завтра';
+        bonus.classList.toggle('v3-bonus-ready', avail);
+        bonus.disabled = !avail;
+      }
     }
   }
   renderListings();
@@ -6598,6 +6884,7 @@ async function buyMarketItem(it) {
 }
 
 $('#shop-bonus').addEventListener('click', async () => {
+  if (marketCache && marketCache.daily_vip === false) { toast('Ежедневный бонус монетами доступен только VIP'); return; }
   try {
     const r = await api('/api/bonus', { method: 'POST', body: {} });
     if (me) me.coins = r.coins;
