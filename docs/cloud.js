@@ -720,10 +720,10 @@
     var ins = await sb.from('messages').insert(row).select(MSG).single();
     if (ins.error) fail(ins.error.message);
     await withAuthors(ins.data, true);
-    sb.from('reads').upsert(
+    Promise.resolve(sb.from('reads').upsert(
       { chat_id: cid, user_id: row.user_id, last_id: ins.data.id },
       { onConflict: 'chat_id,user_id' }
-    ).catch(function () {});
+    )).catch(function () {});
     return msgJson(ins.data);
   }
 
