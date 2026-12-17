@@ -5282,21 +5282,21 @@ const STYLE_DECO = {
   prism: ['confetti', 'spark'],
   infinity: ['star', 'spark'],
   holiday: ['flakes', 'star', 'giftbox', 'garland'],
-  garland: [],
-  flakes: [],
-  bells: [],
-  lights: [],
-  baubles: [],
-  ribbon: [],
-  gingerbread: [],
-  tangerine: [],
-  giftboxes: [],
-  cracker: [],
-  wreath: [],
-  candles: [],
-  star: [],
-  confetti: [],
-  salute: []
+  garland: ['garland', 'light'],
+  flakes: ['flakes', 'star'],
+  bells: ['bell', 'ribbon'],
+  lights: ['light', 'spark'],
+  baubles: ['baubles', 'star'],
+  ribbon: ['ribbon', 'spark'],
+  gingerbread: ['ginger', 'ribbon'],
+  tangerine: ['tangerine', 'spark'],
+  giftboxes: ['giftbox', 'ribbon'],
+  cracker: ['confetti', 'spark'],
+  wreath: ['wreath', 'ribbon'],
+  candles: ['candle', 'star'],
+  star: ['star', 'spark', 'crown'],
+  confetti: ['confetti', 'spark'],
+  salute: ['salute', 'spark']
 };
 function styleDecoTokens(style) {
   return STYLE_DECO[style] || STYLE_DECO[styleMeta(style).code] || [];
@@ -5407,6 +5407,12 @@ const FIREWORK_COLORS = [
   ['#fde047', '#ff8a3d'], ['#34d399', '#f0abfc'], ['#f87171', '#fde68a'], ['#60a5fa', '#f472b6'],
   ['#fbbf24', '#34d399'], ['#e879f9', '#93c5fd'], ['#fff7cc', '#ff7ad9']
 ];
+const GINGER_COLORS = [
+  ['#c47a3a', '#fff3dc'], ['#b96d33', '#fff8ec'], ['#d18a47', '#ffe9c4'], ['#a85e2a', '#fff1d6'],
+  ['#cf8a4a', '#fde2c4'], ['#d69a5a', '#ffffff'], ['#b06a32', '#fff0d0'], ['#e0ad6a', '#fff8ec'],
+  ['#c98a5a', '#ffe6c8'], ['#be7435', '#fff4e0'], ['#e3b377', '#fffaf2'], ['#c47a3a', '#ffe0ec'],
+  ['#b87942', '#e0f7ec'], ['#d99d62', '#fff7e0'], ['#a85e2a', '#ece2ff']
+];
 function gvStarPoints(cx, cy, R, points, inner, rot) {
   const n = Math.max(3, points);
   const rIn = R * (inner || 0.45);
@@ -5418,43 +5424,77 @@ function gvStarPoints(cx, cy, R, points, inner, rot) {
   }
   return out.join(' ');
 }
-function gvRoseHead(x, y, r, color) {
-  return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' +
-    '<circle r="' + r.toFixed(1) + '" fill="' + color + '" stroke="rgba(0,0,0,.18)" stroke-width="1"/>' +
-    '<circle cx="' + (-r * 0.16).toFixed(1) + '" cy="' + (-r * 0.16).toFixed(1) + '" r="' + (r * 0.66).toFixed(1) + '" fill="rgba(255,255,255,.20)"/>' +
-    '<path d="M ' + (-r * 0.45).toFixed(1) + ' 0 A ' + (r * 0.45).toFixed(1) + ' ' + (r * 0.45).toFixed(1) + ' 0 1 1 ' + (r * 0.45).toFixed(1) + ' 0" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1.2"/>' +
-    '<circle r="' + (r * 0.18).toFixed(1) + '" fill="rgba(0,0,0,.18)"/>' +
-    '</g>';
+function gvRoseHead(x, y, r, color, delay) {
+  let petals = '';
+  for (let i = 0; i < 5; i++) {
+    petals += '<ellipse cx="0" cy="' + (-r * 0.36).toFixed(1) + '" rx="' + (r * 0.42).toFixed(1) + '" ry="' + (r * 0.62).toFixed(1) + '" fill="rgba(0,0,0,.14)" transform="rotate(' + (i * 72) + ')"/>';
+  }
+  return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')"><g class="gv-rose-bloom" style="animation-delay:' + (delay || 0).toFixed(2) + 's">' +
+    '<circle r="' + r.toFixed(1) + '" fill="' + color + '" stroke="rgba(0,0,0,.2)" stroke-width="1"/>' +
+    petals +
+    '<circle r="' + (r * 0.62).toFixed(1) + '" fill="' + color + '" stroke="rgba(255,255,255,.45)" stroke-width="1"/>' +
+    '<path d="M ' + (-r * 0.34).toFixed(1) + ' 0 A ' + (r * 0.34).toFixed(1) + ' ' + (r * 0.34).toFixed(1) + ' 0 1 1 ' + (r * 0.34).toFixed(1) + ' 0" fill="none" stroke="rgba(255,255,255,.65)" stroke-width="1.2"/>' +
+    '<circle r="' + (r * 0.18).toFixed(1) + '" fill="rgba(0,0,0,.17)"/>' +
+    '</g></g>';
 }
 function roseVisualSVG(idx) {
   const color = ROSE_COLORS[idx] || ROSE_COLORS[0];
-  const counts = [1, 3, 5, 7, 9, 11, 2, 4, 6, 8, 10, 12, 13, 14, 15];
+  const counts = [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29];
   const n = counts[idx] || 1;
-  const open = '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Роза, букет из ' + n + '" aria-hidden="true">';
+  const open = '<svg class="gv-svg gv-svg-rose" viewBox="0 0 100 100" role="img" aria-label="Роза: букет из ' + n + ' цветков" aria-hidden="true">';
   if (n === 1) {
     return open +
-      '<path d="M50 62 C50 76 50 88 50 98" stroke="#2f8a55" stroke-width="5" stroke-linecap="round" fill="none"/>' +
-      '<ellipse cx="62" cy="79" rx="11" ry="5.5" transform="rotate(-32 62 79)" fill="#3aa865"/>' +
-      '<ellipse cx="38" cy="85" rx="10" ry="5" transform="rotate(32 38 85)" fill="#2f8a55"/>' +
-      gvRoseHead(50, 42, 22, color) + '</svg>';
+      '<path d="M50 60 C50 72 50 86 50 98" stroke="#2f8a55" stroke-width="5" stroke-linecap="round" fill="none"/>' +
+      '<ellipse cx="63" cy="76" rx="12" ry="5.5" transform="rotate(-32 63 76)" fill="#3aa865"/>' +
+      '<ellipse cx="37" cy="84" rx="11" ry="5" transform="rotate(32 37 84)" fill="#2f8a55"/>' +
+      '<ellipse cx="61" cy="90" rx="9" ry="4.2" transform="rotate(-22 61 90)" fill="#2f8a55"/>' +
+      gvRoseHead(50, 40, 23, color, 0) +
+      '<circle cx="24" cy="28" r="2.2" fill="#fff3c4" opacity=".9"/><circle cx="78" cy="22" r="1.6" fill="#fff" opacity=".8"/>' +
+      '</svg>';
   }
-  const cols = n <= 4 ? 2 : (n <= 9 ? 3 : (n <= 12 ? 4 : 5));
-  const rows = Math.ceil(n / cols);
-  const maxR = Math.min(13, 34 / cols);
-  const gapX = cols > 1 ? 70 / (cols - 1) : 0;
-  const gapY = rows > 1 ? 52 / (rows - 1) : 0;
-  let h = open +
-    '<path d="M26 69 L74 69 L58 98 L42 98 Z" fill="#2d7a4b" opacity=".95"/>' +
-    '<path d="M34 69 L50 93 L66 69" stroke="#1f5c37" stroke-width="2" fill="none" opacity=".8"/>';
-  for (let i = 0; i < n; i++) {
-    const row = Math.floor(i / cols);
-    const rowStart = row * cols;
-    const rowCount = Math.min(cols, n - rowStart);
-    const x = 50 + (i - rowStart - (rowCount - 1) / 2) * gapX;
-    const y = 28 + row * gapY;
-    h += gvRoseHead(x, y, maxR, color);
+  const heads = [];
+  if (n === 3) {
+    heads.push([28, 40, 12], [50, 25, 14], [72, 40, 12]);
+  } else if (n === 5) {
+    heads.push([22, 42, 10], [38, 26, 11], [52, 20, 12], [66, 26, 11], [80, 42, 10]);
+  } else if (n === 7) {
+    heads.push([20, 44, 9], [35, 30, 10], [50, 22, 11], [65, 30, 10], [80, 44, 9], [38, 47, 9], [62, 47, 9]);
+  } else {
+    let rem = n;
+    const baseR = Math.max(3.6, Math.min(11, 32 / Math.sqrt(n)));
+    heads.push([50, 31, baseR * 1.25]); rem--;
+    let ringIndex = 1;
+    while (rem > 0 && ringIndex <= 3) {
+      const slots = ringIndex === 1 ? 6 : (ringIndex === 2 ? 12 : 18);
+      const take = Math.min(slots, rem);
+      const rad = baseR * (1.55 * ringIndex + 0.55);
+      const rHead = baseR * (ringIndex === 1 ? 0.92 : (ringIndex === 2 ? 0.75 : 0.64));
+      for (let k = 0; k < take; k++) {
+        const a = (-90 - 180 / take + k * (360 / take) + ringIndex * 11) * Math.PI / 180;
+        heads.push([50 + Math.cos(a) * rad, 33 + Math.sin(a) * rad * 0.86, rHead]);
+      }
+      rem -= take;
+      ringIndex++;
+    }
   }
-  return h + '</svg>';
+  let stems = '';
+  heads.forEach((h, i) => {
+    if (i > 11) return;
+    stems += '<line x1="' + h[0].toFixed(1) + '" y1="' + (h[1] + h[2] * 0.35).toFixed(1) + '" x2="50" y2="72" stroke="#2f8a55" stroke-width="' + (n > 13 ? 1.2 : 1.8) + '" opacity=".72"/>';
+  });
+  const leafPos = [[21, 69, -32], [79, 69, 32], [29, 57, -52], [71, 57, 52]];
+  let leaves = '';
+  leafPos.forEach((lp, i) => {
+    leaves += '<ellipse cx="' + lp[0] + '" cy="' + lp[1] + '" rx="11" ry="5" transform="rotate(' + lp[2] + ' ' + lp[0] + ' ' + lp[1] + ')" fill="' + (i % 2 ? '#3aa865' : '#2f8a55') + '"/>';
+  });
+  let blooms = '';
+  heads.forEach((h, i) => { blooms += gvRoseHead(h[0], h[1], h[2], color, (i % 7) * 0.15); });
+  const wrap = '<path d="M30 64 L70 64 L61 97 L39 97 Z" fill="#f7ecdf" stroke="rgba(0,0,0,.14)" stroke-width="1.5"/>' +
+    '<path d="M37 64 L50 94 L63 64" fill="none" stroke="rgba(120,90,60,.2)" stroke-width="1.2"/>' +
+    '<path d="M50 67 C44 59 34 61 36 68 C39 72 46 70 50 67 Z" fill="' + color + '" opacity=".92"/>' +
+    '<path d="M50 67 C56 59 66 61 64 68 C61 72 54 70 50 67 Z" fill="' + color + '" opacity=".92"/>' +
+    '<circle cx="50" cy="67" r="2.6" fill="#ffd84d"/>';
+  return open + stems + leaves + wrap + blooms + '</svg>';
 }
 function galaxyVisualSVG(idx) {
   const c = GALAXY_COLORS[idx] || GALAXY_COLORS[0];
@@ -5503,7 +5543,7 @@ function starVisualSVG(idx) {
     const cx = big ? 50 : 50 + Math.cos(a) * rad;
     const cy = big ? 50 : 50 + Math.sin(a) * rad;
     const R = big ? 34 : (i === 0 ? 23 : 12);
-    h += '<polygon points="' + gvStarPoints(cx, cy, R, ptsN, 0.44, -90 + idx * 8) + '" fill="' + (i === 0 ? c[0] : c[1]) + '" stroke="rgba(0,0,0,.16)" stroke-width="1"/>';
+    h += '<polygon' + (i > 0 ? ' class="gv-svg-petal" style="animation-delay:' + (i * 0.25).toFixed(2) + 's"' : '') + ' points="' + gvStarPoints(cx, cy, R, ptsN, 0.44, -90 + idx * 8) + '" fill="' + (i === 0 ? c[0] : c[1]) + '" stroke="rgba(0,0,0,.16)" stroke-width="1"/>';
     if (i === 0) h += '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + (R * 0.2).toFixed(1) + '" fill="#fff" opacity=".5"/>';
   }
   return h + '</svg>';
@@ -5523,7 +5563,7 @@ function heartVisualSVG(idx) {
     const rowCount = Math.min(cols, count - rowStart);
     const x = 50 + (i - rowStart - (rowCount - 1) / 2) * gapX;
     const y = 46 + (row - (rows - 1) / 2) * gapY + 8;
-    h += '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') scale(' + size + ')">' +
+    h += '<g class="gv-svg-petal" style="animation-delay:' + ((i * 0.22) % 1.6).toFixed(2) + 's" transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ') scale(' + size + ')">' +
       '<path d="M0 12 C-20 -8 -10 -26 0 -15 C10 -26 20 -8 0 12 Z" fill="' + color + '" stroke="rgba(0,0,0,.14)" stroke-width="1.2"/>' +
       '<circle cx="-5" cy="-9" r="3.2" fill="#fff" opacity=".38"/>' +
       '</g>';
@@ -5538,8 +5578,9 @@ function fireworkVisualSVG(idx) {
     const a = (i * 360 / rays + idx * 11) * Math.PI / 180;
     const len = i % 2 ? 34 : 43;
     const x2 = 50 + Math.cos(a) * len, y2 = 50 + Math.sin(a) * len;
-    h += '<line x1="50" y1="50" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + (i % 2 ? c[1] : c[0]) + '" stroke-width="2.2" stroke-linecap="round"/>' +
-      '<circle cx="' + x2.toFixed(1) + '" cy="' + y2.toFixed(1) + '" r="2.2" fill="' + c[1] + '"/>';
+    const delay = ((i % 7) * 0.17).toFixed(2);
+    h += '<g class="gv-svg-petal" style="animation-delay:' + delay + 's"><line x1="50" y1="50" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="' + (i % 2 ? c[1] : c[0]) + '" stroke-width="2.2" stroke-linecap="round"/>' +
+      '<circle cx="' + x2.toFixed(1) + '" cy="' + y2.toFixed(1) + '" r="2.2" fill="' + c[1] + '"/></g>';
   }
   h += '<polygon points="' + gvStarPoints(50, 50, 12, 8, 0.4, idx * 15) + '" fill="' + c[1] + '"/>';
   h += '<circle cx="50" cy="50" r="4" fill="#fff" opacity=".9"/></svg>';
@@ -5548,14 +5589,66 @@ function fireworkVisualSVG(idx) {
 function nightSkyVisualSVG(idx) {
   const cols = ['#fff7cc', '#9bd8ff', '#ff9ad5', '#ffe58a', '#a7f3d0'];
   const count = 5 + (idx % 8);
-  let h = '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Звёздная ночь" aria-hidden="true">' +
-    '<path d="M' + (70 + idx % 3 * 4) + ' 18 A14 14 0 1 0 86 38 A11 11 0 1 1 ' + (70 + idx % 3 * 4) + ' 18 Z" fill="#fff3c4" opacity=".92"/>';
+  const moonX = 70 + (idx % 3) * 4;
+  const moonFill = ['#fff3c4', '#e0f2fe', '#fde68a', '#f0abfc'][idx % 4];
+  const moonType = idx % 3;
+  const moon = moonType === 0
+    ? '<path d="M' + moonX + ' 18 A14 14 0 1 0 86 38 A11 11 0 1 1 ' + moonX + ' 18 Z" fill="' + moonFill + '" opacity=".92"/>'
+    : (moonType === 1
+      ? '<circle cx="78" cy="28" r="14" fill="' + moonFill + '" opacity=".95"/><circle cx="73" cy="24" r="3.4" fill="rgba(0,0,0,.12)"/><circle cx="83" cy="33" r="2.6" fill="rgba(0,0,0,.1)"/>'
+      : '<path d="M' + moonX + ' 18 A14 14 0 1 0 86 38 A11 11 0 1 1 ' + moonX + ' 18 Z" fill="' + moonFill + '" opacity=".92"/><polygon points="' + gvStarPoints(moonX - 9, 27, 7, 4, 0.3, -90) + '" fill="#fff" opacity=".9"/>');
+  let h = '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Звёздная ночь" aria-hidden="true">' + moon;
   for (let i = 0; i < count; i++) {
     const a = (idx * 41 + i * 137) * Math.PI / 180;
     const rad = 12 + ((idx * 5 + i * 17) % 34);
     const x = 50 + Math.cos(a) * rad, y = 50 + Math.sin(a) * rad;
     const R = i % 3 === 0 ? 7 : 4;
-    h += '<polygon points="' + gvStarPoints(x, y, R, i % 2 ? 4 : 5, 0.42, -90 + i * 13) + '" fill="' + cols[(idx + i) % cols.length] + '" opacity=".92"/>';
+    h += '<polygon class="gv-svg-petal" style="animation-delay:' + ((i * 0.31) % 2.5).toFixed(2) + 's" points="' + gvStarPoints(x, y, R, i % 2 ? 4 : 5, 0.42, -90 + i * 13) + '" fill="' + cols[(idx + i) % cols.length] + '" opacity=".92"/>';
+  }
+  return h + '</svg>';
+}
+function gingerVisualSVG(idx) {
+  const c = GINGER_COLORS[idx] || GINGER_COLORS[0];
+  const n = [1, 2, 3, 4, 5, 6, 2, 4, 3, 5, 6, 4, 5, 3, 6][idx] || 1;
+  const shapes = [0, 1, 2];
+  const sprinkles = ['#e63950', '#4ade80', '#60a5fa', '#fbbf24', '#a78bfa', '#f472b6'];
+  const cols = n <= 1 ? 1 : (n <= 4 ? 2 : 3);
+  const rows = Math.ceil(n / cols);
+  const big = n === 1;
+  const R = big ? 31 : (n <= 4 ? 20 : 14);
+  const dark = '#7a4a22';
+  let h = '<svg class="gv-svg" viewBox="0 0 100 100" role="img" aria-label="Пряники" aria-hidden="true">';
+  for (let i = 0; i < n; i++) {
+    const row = Math.floor(i / cols);
+    const rowStart = row * cols;
+    const rowCount = Math.min(cols, n - rowStart);
+    const x = 50 + (i - rowStart - (rowCount - 1) / 2) * (cols > 1 ? 54 / cols : 0);
+    const y = big ? 50 : (rows === 1 ? 50 : 28 + row * (44 / Math.max(1, rows - 1)));
+    const rr = big ? R : (n <= 4 ? R : (n <= 6 ? R * 0.94 : R * 0.82));
+    const shape = shapes[(idx + i) % shapes.length];
+    const cookie = c[0], icing = c[1];
+    const accent = sprinkles[(idx + i) % sprinkles.length];
+    const delay = ((i % 5) * 0.18).toFixed(2);
+    let body;
+    if (shape === 0) {
+      body = '<circle cx="' + x + '" cy="' + y + '" r="' + rr + '" fill="' + cookie + '" stroke="' + dark + '" stroke-width="' + Math.max(1, rr * 0.1) + '"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="' + (rr * 0.76) + '" fill="none" stroke="' + icing + '" stroke-width="' + Math.max(1, rr * 0.12) + '" stroke-dasharray="' + (rr * 0.2) + ' ' + (rr * 0.24) + '"/>' +
+        '<circle cx="' + (x - rr * 0.3) + '" cy="' + (y - rr * 0.3) + '" r="' + (rr * 0.12) + '" fill="' + accent + '"/>' +
+        '<circle cx="' + (x + rr * 0.28) + '" cy="' + (y - rr * 0.15) + '" r="' + (rr * 0.1) + '" fill="' + accent + '"/>' +
+        '<circle cx="' + (x - rr * 0.05) + '" cy="' + (y + rr * 0.35) + '" r="' + (rr * 0.1) + '" fill="' + accent + '"/>';
+    } else if (shape === 1) {
+      const s = rr / 20;
+      body = '<g transform="translate(' + x + ' ' + y + ') scale(' + s + ')">' +
+        '<path d="M0 14 C-22 -8 -11 -28 0 -16 C11 -28 22 -8 0 14 Z" fill="' + cookie + '" stroke="' + dark + '" stroke-width="2"/>' +
+        '<path d="M0 6 C-11 -6 -6 -17 0 -10 C6 -17 11 -6 0 6 Z" fill="none" stroke="' + icing + '" stroke-width="2.2" stroke-dasharray="2.6 3.2"/>' +
+        '<circle cx="0" cy="-2" r="2.4" fill="' + accent + '"/>' +
+        '</g>';
+    } else {
+      body = '<polygon points="' + gvStarPoints(x, y, rr, 5, 0.5, -90) + '" fill="' + cookie + '" stroke="' + dark + '" stroke-width="' + Math.max(1, rr * 0.1) + '" stroke-linejoin="round"/>' +
+        '<polygon points="' + gvStarPoints(x, y, rr * 0.62, 5, 0.5, -90) + '" fill="none" stroke="' + icing + '" stroke-width="' + Math.max(1, rr * 0.1) + '" stroke-dasharray="' + (rr * 0.16) + ' ' + (rr * 0.2) + '"/>' +
+        '<circle cx="' + x + '" cy="' + y + '" r="' + Math.max(1.2, rr * 0.14) + '" fill="' + accent + '"/>';
+    }
+    h += '<g class="gv-svg-petal" style="animation-delay:' + delay + 's">' + body + '</g>';
   }
   return h + '</svg>';
 }
@@ -5575,13 +5668,19 @@ function emojiVariantHTML(code, idx) {
   };
   const arr = counts[code] || [1];
   const n = arr[idx] || 1;
-  const hue = (idx - 7) * 14;
-  const sat = 1 + (idx % 3) * 0.12;
-  const cols = n <= 1 ? 1 : (n <= 2 ? 2 : (n <= 4 ? 2 : 3));
-  const scale = n === 1 ? 1 : Math.max(0.36, 1.25 / Math.sqrt(n));
+  const hues = [0, -14, 16, 36, 52, 68, 90, 110, 128, 146, 164, 182, 200, 218, 236];
+  const hue = hues[idx] || 0;
+  const sat = 1 + (idx % 3) * 0.14;
+  const bri = 1 + ((idx + 1) % 3) * 0.06;
+  const cols = n <= 1 ? 1 : (n <= 2 ? 2 : (n <= 4 ? 2 : (n <= 9 ? 3 : 3)));
+  const scale = n === 1 ? 1.05 : Math.max(0.34, 1.28 / Math.sqrt(n));
+  const filter = 'hue-rotate(' + hue + 'deg) saturate(' + sat.toFixed(2) + ') brightness(' + bri.toFixed(2) + ')';
   let items = '';
   for (let i = 0; i < n; i++) {
-    items += '<span class="gv-emoji" style="font-size:' + scale.toFixed(2) + 'em;filter:hue-rotate(' + hue + 'deg) saturate(' + sat.toFixed(2) + ')">' + meta.e + '</span>';
+    const rot = ((i * 37 + idx * 13) % 17) - 8;
+    const dy = ((i * 29 + idx * 7) % 9) - 4;
+    const delay = ((i % 7) * 0.22 + idx * 0.08).toFixed(2);
+    items += '<span class="gv-emoji-wrap" style="font-size:' + scale.toFixed(2) + 'em;transform:translateY(' + dy + 'px) rotate(' + rot + 'deg);filter:' + filter + '"><span class="gv-emoji" style="animation-delay:' + delay + 's">' + meta.e + '</span></span>';
   }
   return '<span class="gv-bouquet" style="--gv-cols:' + cols + '">' + items + '</span>';
 }
@@ -5594,12 +5693,14 @@ function giftVisualHTML(code, style) {
   }
   if (idx >= 0) {
     const cls = 'gift-visual ' + styleClass(st) + ' has-deco';
-    if (code === 'rose') return '<span class="' + cls + '">' + roseVisualSVG(idx) + '</span>';
-    if (code === 'galaxy') return '<span class="' + cls + '">' + galaxyVisualSVG(idx) + '</span>';
-    if (code === 'star') return '<span class="' + cls + '">' + starVisualSVG(idx) + '</span>';
-    if (code === 'heart') return '<span class="' + cls + '">' + heartVisualSVG(idx) + '</span>';
-    if (code === 'firework') return '<span class="' + cls + '">' + fireworkVisualSVG(idx) + '</span>';
-    if (code === 'starnight') return '<span class="' + cls + '">' + nightSkyVisualSVG(idx) + '</span>';
+    if (code === 'rose') return '<span class="' + cls + ' gv-swing">' + roseVisualSVG(idx) + '</span>';
+    if (code === 'galaxy') return '<span class="' + cls + ' gv-spin">' + galaxyVisualSVG(idx) + '</span>';
+    if (code === 'star') return '<span class="' + cls + ' gv-twinkle">' + starVisualSVG(idx) + '</span>';
+    if (code === 'heart') return '<span class="' + cls + ' gv-pulse">' + heartVisualSVG(idx) + '</span>';
+    if (code === 'firework') return '<span class="' + cls + ' gv-pulse">' + fireworkVisualSVG(idx) + '</span>';
+    if (code === 'starnight') return '<span class="' + cls + ' gv-twinkle">' + nightSkyVisualSVG(idx) + '</span>';
+    if (code === 'ginger') return '<span class="' + cls + ' gv-pulse">' + gingerVisualSVG(idx) + '</span>';
+    if (code === 'sleigh' || code === 'rocket' || code === 'phoenix') return '<span class="' + cls + ' gv-drop">' + emojiVariantHTML(code, idx) + '</span>';
     return '<span class="' + cls + '">' + emojiVariantHTML(code, idx) + '</span>';
   }
   const meta = giftMeta(code);
@@ -6620,7 +6721,9 @@ async function loadProfileGifts(userId) {
       const rname = stm.rarity_name || tierName(stRar);
       const card = document.createElement('div');
       card.className = 'pg-card ' + styleClass(st) + (g.code === 'newyear' ? ' gift-newyear' : '');
-      card.title = meta.n + (g.serial ? ' №' + g.serial : '') + ' · ' + styleIcon(st) + ' ' + stm.name + ' · ' + rname + (g.from ? ' · от ' + g.from : '') + (g.note ? ' · ' + g.note : '');
+      const decor = DECOR_STYLE_ORDER.indexOf(st);
+      const decorNote = decor >= 0 ? ' · наряд: ' + styleIcon(st) + ' ' + stm.name : '';
+      card.title = meta.n + (g.serial ? ' №' + g.serial : '') + ' · ' + styleIcon(st) + ' ' + stm.name + ' · ' + rname + decorNote + (g.from ? ' · от ' + g.from : '') + (g.note ? ' · ' + g.note : '');
       card.innerHTML =
         '<div class="pg-glow"></div>' +
         '<div class="pg-emoji">' + giftVisualHTML(g.code, st) + '</div>' +

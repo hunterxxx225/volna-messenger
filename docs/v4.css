@@ -538,7 +538,34 @@
 .gift-visual .gv-svg { width: 1.5em; height: 1.5em; display: block; overflow: visible; filter: drop-shadow(0 2px 4px rgba(0,0,0,.28)); }
 .gift-tree .gv-svg { width: 100%; height: 100%; }
 .gift-visual .gv-bouquet { display: grid; grid-template-columns: repeat(var(--gv-cols, 3), auto); place-items: center; gap: 0; line-height: 1; }
-.gift-visual .gv-emoji { display: inline-block; line-height: 1; }
+.gift-visual .gv-emoji { display: inline-block; line-height: 1; animation: gvBouquet 2.6s ease-in-out infinite; }
+.gift-visual .gv-emoji-wrap { display: inline-block; line-height: 1; }
+.gift-visual .gv-svg { animation: gvBob 2.8s ease-in-out infinite; }
+.gift-visual.gv-swing .gv-svg { animation: gvSwing 3.4s ease-in-out infinite; transform-origin: 50% 92%; }
+.gift-visual.gv-spin .gv-svg { animation: gvSpin 7s linear infinite; }
+.gift-visual.gv-twinkle .gv-svg { animation: gvTwinkle 2.4s ease-in-out infinite; }
+.gift-visual.gv-twinkle .gv-svg-petal,
+.gift-visual.gv-pulse .gv-svg-petal,
+.gift-visual.gv-drop .gv-svg-petal { animation: gvBlink 2.2s ease-in-out infinite; }
+.gift-visual.gv-pulse .gv-svg { animation: gvPulse 2.1s ease-in-out infinite; }
+.gift-visual.gv-drop .gv-svg { animation: gvDrop 3s ease-in-out infinite; }
+.gift-visual .gv-rose-bloom { animation: gvRoseBloom 3.2s ease-in-out infinite; transform-origin: 0 0; }
+@keyframes gvBouquet { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-3px) scale(1.06); } }
+@keyframes gvBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes gvRoseBloom { 0%,100% { transform: scale(1) rotate(-2deg); } 50% { transform: scale(1.07) rotate(2deg); } }
+@keyframes gvSpin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes gvTwinkle { 0%,100% { transform: scale(1); opacity: .96; } 50% { transform: scale(1.1); opacity: 1; } }
+@keyframes gvPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes gvDrop { 0%,100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-4px) rotate(6deg); } }
+@keyframes gvBlink { 0%,100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.08); } }
+@keyframes gvSwing { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes gvTreeSway { 0%,100% { transform: rotate(-2.5deg) scale(1); } 50% { transform: rotate(2.5deg) scale(1.03); } }
+html.v2-fx-off .gv-svg, html.v2-fx-off .gv-emoji, html.v2-fx-off .gv-rose-bloom,
+html.v2-fx-off .gv-svg-petal, html.v2-fx-off .ny-tree-style, html.v2-fx-off .gift-emoji-main,
+html.v2-paused .gv-svg, html.v2-paused .gv-emoji, html.v2-paused .gv-rose-bloom,
+html.v2-paused .gv-svg-petal, html.v2-paused .ny-tree-style, html.v2-paused .gift-emoji-main,
+html.v2-paused .gdeco, html.v2-paused .gdeco-lights i,
+html.v2-fx-off .gdeco, html.v2-fx-off .gdeco-lights i { animation-play-state: paused !important; }
 .gift-visual .gdeco { position: absolute; line-height: 1; pointer-events: none; z-index: 2; font-style: normal; }
 .gdeco-star { top: -.42em; right: -.36em; font-size: .42em; color: #ffd84d; text-shadow: 0 0 8px rgba(255,216,77,.95); animation: glvlStar 1.9s ease-in-out infinite; }
 .gdeco-crown { top: -.56em; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: .42em; color: #ffe58a; text-shadow: 0 0 9px rgba(255,216,77,.95); animation: glvlCrown 2.3s ease-in-out infinite; }
@@ -598,7 +625,8 @@
 .ny-tree-1 { filter: drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
 .ny-tree-2 { filter: drop-shadow(0 0 8px rgba(255,216,77,.55)) drop-shadow(0 4px 9px rgba(0,0,0,.3)); }
 .ny-tree-3 { filter: drop-shadow(0 0 10px rgba(255,216,77,.8)) drop-shadow(0 0 18px rgba(125,211,252,.45)); animation: nyTreeGlow 2.6s ease-in-out infinite; }
-.ny-tree-style { filter: drop-shadow(0 0 7px rgba(255,216,77,.42)) drop-shadow(0 4px 8px rgba(0,0,0,.3)); }
+.ny-tree-style { filter: drop-shadow(0 0 7px rgba(255,216,77,.42)) drop-shadow(0 4px 8px rgba(0,0,0,.3)); animation: gvTreeSway 3.8s ease-in-out infinite; transform-origin: 50% 90%; }
+.gift-visual .gift-emoji-main { animation: gvBob 3.2s ease-in-out infinite; }
 @keyframes nyTreeGlow { 0%,100% { filter: drop-shadow(0 0 9px rgba(255,216,77,.7)) drop-shadow(0 0 16px rgba(125,211,252,.35)); } 50% { filter: drop-shadow(0 0 15px rgba(255,216,77,.95)) drop-shadow(0 0 24px rgba(255,130,205,.5)); } }
 
 .rarity-tag.glvl-tag, .pg-tag.glvl-tag { font-weight: 700; }
@@ -863,7 +891,8 @@ html.v2-fx-off .gdeco-lights i, html.v2-paused .gdeco-lights i,
 html.v2-fx-off .ny-tree-3, html.v2-paused .ny-tree-3,
 html.v2-fx-off .avatar[class*="frame_"], html.v2-paused .avatar[class*="frame_"] { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .gift-visual, .gdeco, .gdeco-lights i, .glvl-star, .glvl-crown, .glvl-spark, .ny-tree-3,
+  .gift-visual, .gv-svg, .gv-emoji, .gv-rose-bloom, .gv-svg-petal, .ny-tree-style, .gift-emoji-main,
+  .gdeco, .gdeco-lights i, .glvl-star, .glvl-crown, .glvl-spark, .ny-tree-3,
   [class*="style-"] .market-emoji, [class*="style-"] .shop-emoji, [class*="style-"] .pg-emoji,
   .avatar[class*="frame_"] { animation: none !important; }
 }
