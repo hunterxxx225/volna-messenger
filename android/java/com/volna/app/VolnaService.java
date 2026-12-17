@@ -25,6 +25,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Держит процесс приложения живым в фоне и проверяет новые сообщения
@@ -44,6 +46,7 @@ public class VolnaService extends Service {
     private volatile boolean running = false;
     private Thread poller;
     private SharedPreferences prefs;
+    private final Set<Integer> shownIds = new HashSet<>();
 
     @Override
     public void onCreate() {
@@ -110,6 +113,72 @@ public class VolnaService extends Service {
         return sb.toString();
     }
 
+    private String readAll(InputStream is) throws Exception {
+        StringBuilder sb = new StringBuilder();
+        if (is != null) {
+            BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+        }
+        return sb.toString();
+    }
+
+    private boolean refreshSession(String base, String key) {
+        String refresh = prefs.getString("push_refresh", "");
+        if (refresh == null || refresh.isEmpty()) return false;
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/auth/v1/token?grant_type=refresh_token").openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type", "application/json");
+            c.setRequestProperty("apikey", key);
+            c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setDoOutput(true);
+            String body = "{\"refresh_token\":" + JSONObject.quote(refresh) + "}";
+            OutputStream os = c.getOutputStream();
+            os.write(body.getBytes(StandardCharsets.UTF_8));
+            os.close();
+            int code = c.getResponseCode();
+            InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+            String resp = readAll(is);
+            if (code >= 200 && code < 300) {
+                JSONObject j = new JSONObject(resp);
+                String at = j.optString("access_token", "");
+                String rt = j.optString("refresh_token", refresh);
+                if (!at.isEmpty()) {
+                    prefs.edit().putString("push_token", at).putString("push_refresh", rt).apply();
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (c != null) c.disconnect();
+        }
+        return false;
+    }
+
+    private String rpc(String base, String key, String path, String body) throws Exception {
+        Exception last = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            String token = prefs.getString("push_token", "");
+            if (token == null || token.isEmpty()) throw new Exception("no token");
+            try {
+                return post(base + path, key, token, body);
+            } catch (Exception e) {
+                last = e;
+                String msg = String.valueOf(e.getMessage());
+                if (attempt == 0 && (msg.contains("HTTP 401") || msg.contains("HTTP 403"))) {
+                    if (refreshSession(base, key)) continue;
+                }
+                break;
+            }
+        }
+        throw last == null ? new Exception("rpc failed") : last;
+    }
+
     private void pollOnce() {
         String base = prefs.getString("push_url", "");
         String key = prefs.getString("push_key", "");
@@ -120,34 +189,49 @@ public class VolnaService extends Service {
 
         if (last < 0) {
             try {
-                String r = post(base + "/rest/v1/rpc/notifications_max_id", key, token, "{}");
+                String r = rpc(base, key, "/rest/v1/rpc/notifications_max_id", "{}");
                 long mx = Long.parseLong(r.trim());
-                prefs.edit().putLong("push_last", mx).apply();
+                long start = Math.max(0L, mx - 5);
+                prefs.edit().putLong("push_last", start).apply();
             } catch (Exception ignored) {
             }
             return;
         }
 
         try {
-            String r = post(base + "/rest/v1/rpc/notifications_poll", key, token, "{\"p_after\":" + last + "}");
+            String r = rpc(base, key, "/rest/v1/rpc/notifications_poll", "{\"p_after\":" + last + "}");
             if (r == null || r.trim().isEmpty()) return;
             JSONArray arr = new JSONArray(r);
             long maxId = last;
             boolean fg = MainActivity.isForegroundNow();
+            String activeChat = prefs.getString("active_chat", "");
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject m = arr.optJSONObject(i);
                 if (m == null) continue;
                 long id = m.optLong("id", 0L);
                 if (id > maxId) maxId = id;
-                if (fg) continue;
+                String cid = m.optString("chat_id", "");
+                if (fg && !cid.isEmpty() && cid.equals(activeChat)) continue;
                 String title = m.optString("chat_title", "Волна");
                 String author = m.optString("author", "");
                 String bodyText = m.optString("body", "Новое сообщение");
-                String cid = m.optString("chat_id", "");
                 String text = author.isEmpty() ? bodyText : author + ": " + bodyText;
+                Integer nid = Integer.valueOf(notifId(cid));
+                if (shownIds.contains(nid)) {
+                    nmCancel(nid);
+                }
+                shownIds.add(nid);
                 notifyMessage(title, text, cid);
             }
             if (maxId != last) prefs.edit().putLong("push_last", maxId).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void nmCancel(int id) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(id);
         } catch (Exception ignored) {
         }
     }

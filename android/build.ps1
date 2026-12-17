@@ -70,7 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw "aapt2 compile упал" }
 $baseApk = Join-Path $out "base.apk"
 & aapt2.exe link -o $baseApk -I $ANDROID_JAR --manifest (Join-Path $root "AndroidManifest.xml") `
     -A (Join-Path $out "assets") --min-sdk-version 24 --target-sdk-version 34 `
-    --version-code 7 --version-name 2.1 $resZip
+    --version-code 8 --version-name 2.1 $resZip
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link упал" }
 
 Write-Host "6/7 Добавляю classes.dex, zipalign..." -ForegroundColor Cyan

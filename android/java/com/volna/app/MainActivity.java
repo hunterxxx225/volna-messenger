@@ -793,8 +793,18 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void setPushRefresh(final String refresh) {
+            prefs.edit().putString("push_refresh", refresh == null ? "" : refresh).apply();
+        }
+
+        @JavascriptInterface
+        public void setActiveChat(final String chatId) {
+            prefs.edit().putString("active_chat", chatId == null ? "" : chatId).apply();
+        }
+
+        @JavascriptInterface
         public void clearPushSession() {
-            prefs.edit().remove("push_token").remove("push_uid").remove("push_last").apply();
+            prefs.edit().remove("push_token").remove("push_refresh").remove("push_uid").remove("push_last").remove("active_chat").apply();
         }
 
         @JavascriptInterface
@@ -805,6 +815,8 @@ public class MainActivity extends Activity {
                             && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                             != PackageManager.PERMISSION_GRANTED) {
                         requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+                    } else if (!hasNotifPerm()) {
+                        openNotifSettings();
                     }
                 }
             });

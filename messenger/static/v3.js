@@ -21,6 +21,17 @@
 
   const N = window.VolnaNative;
   const isNative = !!N;
+  let notifPermAsked = false;
+  function ensureNativeNotifPerm(){
+    if(!isNative || !window.__volnaNotify) return;
+    const ok = window.__volnaNotify.notifEnabled ? window.__volnaNotify.notifEnabled() : true;
+    if(ok || notifPermAsked) return;
+    notifPermAsked = true;
+    try{
+      if(window.__volnaNotify.requestNotifPerm) window.__volnaNotify.requestNotifPerm();
+    }catch(e){}
+    setTimeout(() => { syncPushButton(); }, 1500);
+  }
 
   // ============================================================
   // УВЕДОМЛЕНИЯ НА ТЕЛЕФОН
@@ -123,6 +134,7 @@
       const sess = r && r.data && r.data.session;
       if(sess && sess.access_token && sess.user && N.setPushSession){
         N.setPushSession(VOLNA_CLOUD.url, VOLNA_CLOUD.key, sess.access_token, sess.user.id);
+        if(sess.refresh_token && N.setPushRefresh) N.setPushRefresh(sess.refresh_token);
         window.__volnaNativePoller = true;
         nativePushSynced = true;
       } else if(N.clearPushSession && nativePushSynced){
@@ -134,12 +146,16 @@
   }
 
   if(isNative){
+    try{ if(N.setActiveChat) N.setActiveChat(''); }catch(e){}
     setTimeout(syncNativePushSession, 1500);
+    setTimeout(() => { ensureNativeNotifPerm(); syncNativePushSession(); }, 2200);
     setInterval(syncNativePushSession, 20000);
     document.addEventListener('visibilitychange', () => {
       if(!document.hidden) syncNativePushSession();
+      else ensureNativeNotifPerm();
     });
     window.addEventListener('online', syncNativePushSession);
+    window.addEventListener('focus', ensureNativeNotifPerm);
   }
 
   // ============================================================

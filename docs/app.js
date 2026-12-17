@@ -2322,10 +2322,18 @@ function renderMessagesError(id){
   el.append(box);
 }
 
+function nativeSetActiveChat(id){
+  try{
+    const n = window.VolnaNative;
+    if(n && n.setActiveChat) n.setActiveChat(id ? String(id) : '');
+  }catch(e){}
+}
+
 async function openChat(id){
   const seq = ++openSeq;
   closeMsgMenu();
   try{ if(window.__volnaNotify && window.__volnaNotify.clearChat) window.__volnaNotify.clearChat(String(id)); }catch(e){}
+  nativeSetActiveChat(id);
   cancelEdit();
 
   botMode = false;
@@ -4057,6 +4065,7 @@ $('#btn-back').addEventListener('click', () => {
   $('#app').classList.remove('mobile-chat');
   toggleChatUI(false);
   current = null;
+  nativeSetActiveChat('');
   botMode = false;
   stopBotPolling();
   const cEl = document.querySelector('.composer');
@@ -7371,6 +7380,7 @@ $('#ci-leave').addEventListener('click', async () => {
     await api('/api/chat/leave', { method: 'POST', body: { chat_id: ciChat.id } });
     $('#chat-info').classList.add('hidden');
     current = null;
+    nativeSetActiveChat('');
     toggleChatUI(false);
     await reloadChats();
     toast('Вы покинули канал');
