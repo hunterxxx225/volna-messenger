@@ -402,7 +402,7 @@ function switchTab(tab){
   });
   const titles = {
     overview:['Обзор','Сводка по мессенджеру и быстрые действия'],
-    users:['Пользователи','Аккаунты, VIP, рамки и галочки'],
+    users:['Пользователи','Аккаунты, VIP и галочки'],
     chats:['Чаты и каналы','Приватные чаты, адреса, галочки и сообщения'],
     orders:['Заказы','Подписка «Волна Премиум»'],
     reports:['Жалобы','Сообщения, пользователи и баги'],
@@ -539,7 +539,7 @@ function renderUsers(){
       (hasVerified ? ' <span class="tag chk">' + V_SVG + 'галочка</span>' : '') +
       (u.banned ? '' : '') +
       '</div><div class="row-sub">@' + esc(u.username || '') +
-      (u.frame ? ' · ' + esc(u.frame) : '') + (u.email ? ' · ' + esc(u.email) : '') + '</div>';
+      (u.email ? ' · ' + esc(u.email) : '') + '</div>';
     const btns = document.createElement('div');
     btns.className = 'btns';
     const mk = (label, cls, fn) => {
@@ -549,17 +549,6 @@ function renderUsers(){
       b.onclick = fn;
       btns.append(b);
     };
-    mk('Рамка', '', async () => {
-      const code = (window.prompt('Рамка: frame_rose, frame_ocean, frame_neon, frame_gold, frame_fire, frame_phoenix (пусто — снять все)', 'frame_neon') || '').trim();
-      if(!code){
-        for(const fc of ['frame_neon','frame_ocean','frame_gold','frame_fire']){
-          try{ await adminApi('frame', { user_id:u.id, frame_code:fc, on:false }); }catch(e){}
-        }
-        toast('Рамки сняты'); return;
-      }
-      try{ await adminApi('frame', { user_id:u.id, frame_code:code, on:true }); toast('Рамка выдана'); }
-      catch(e){ toast(e.message); }
-    });
     mk(hasVerified ? 'Снять галочку' : 'Галочка', '', async () => {
       try{
         await adminApi('badge', { user_id:u.id, badge:'verified', on:!hasVerified });

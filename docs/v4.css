@@ -896,3 +896,108 @@ html.v2-fx-off .avatar[class*="frame_"], html.v2-paused .avatar[class*="frame_"]
   [class*="style-"] .market-emoji, [class*="style-"] .shop-emoji, [class*="style-"] .pg-emoji,
   .avatar[class*="frame_"] { animation: none !important; }
 }
+
+/* ============================================================
+   8. ПРОФИЛЬ, МЕСТО НА КАРТЕ И ПОГОДА
+   ============================================================ */
+.weather-widget{
+  display:flex;align-items:center;gap:10px;
+  margin:0 12px 10px;padding:9px 12px;border-radius:14px;
+  background:var(--panel2);border:1px solid var(--line);
+  cursor:pointer;transition:background .16s ease,border-color .16s ease,transform .16s ease;
+  user-select:none;
+}
+.weather-widget:hover{background:var(--hover);border-color:rgba(108,139,255,.4);transform:translateY(-1px)}
+.weather-widget:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[data-theme="light"] .weather-widget{background:rgba(15,27,51,.035)}
+.weather-widget.loading{opacity:.65}
+.ww-icon{font-size:24px;line-height:1;flex-shrink:0;width:30px;text-align:center}
+.ww-main{min-width:0;flex:1}
+.ww-temp{font-weight:800;font-size:15px;line-height:1.15}
+.ww-city{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ww-arrow{color:var(--muted);font-size:20px;line-height:1;flex-shrink:0}
+
+.profile-details{display:flex;flex-direction:column;gap:6px;margin:10px 0 4px;text-align:left}
+.profile-details.hidden{display:none}
+.profile-detail{
+  display:flex;align-items:center;gap:8px;width:100%;
+  padding:8px 10px;border-radius:12px;background:var(--panel2);
+  border:1px solid var(--line);color:var(--text);
+  font-size:12.5px;text-align:left;text-decoration:none;
+  transition:background .15s ease,border-color .15s ease;
+}
+.profile-detail.loc{cursor:pointer}
+.profile-detail:hover{background:var(--hover);border-color:rgba(108,139,255,.4)}
+.pd-ic{flex-shrink:0;font-size:15px}
+.pd-label{color:var(--muted);flex-shrink:0}
+.pd-val{flex:1;min-width:0;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-ext{flex-shrink:0;font-size:11px;color:var(--accent);font-weight:600}
+
+#profile-edit{max-height:72vh;overflow-y:auto;padding:0 2px 4px;margin:0 -2px}
+.edit-section{
+  background:var(--panel2);border:1px solid var(--line);
+  border-radius:14px;padding:10px 12px;margin:10px 0;
+}
+.edit-section-title{
+  display:flex;align-items:center;gap:6px;
+  font-size:12.5px;font-weight:800;letter-spacing:.01em;
+  margin-bottom:6px;color:var(--text);
+}
+.edit-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:8px 0}
+.edit-field > span{line-height:1.2}
+.edit-field .modal-input{margin:0;width:100%}
+.place-row{display:flex;gap:8px;align-items:center}
+.place-row .modal-input{flex:1;margin:0;min-width:0;cursor:pointer}
+.place-row-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.ghost-btn.small{padding:6px 10px;font-size:12px;border-radius:10px;line-height:1.15;display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.edit-footer{position:sticky;bottom:0;background:var(--panel);padding:10px 0 2px;margin-top:4px;z-index:2;border-top:1px solid var(--line)}
+
+.place-card{max-width:560px}
+.place-search-row{margin:4px 0 8px}
+.place-search-row .modal-input{width:100%}
+.place-quick{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
+.place-quick .ghost-btn{text-decoration:none}
+.place-map-wrap{margin:8px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--panel2)}
+.place-map-wrap iframe{display:block;width:100%;height:200px;border:0}
+.place-results{display:flex;flex-direction:column;gap:6px;margin:6px 0;max-height:220px;overflow-y:auto}
+.place-result{
+  display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;
+  border-radius:12px;background:var(--panel2);border:1px solid var(--line);
+  text-align:left;transition:background .15s ease,border-color .15s ease;
+}
+.place-result:hover{background:var(--hover);border-color:rgba(108,139,255,.45)}
+.place-result.active{border-color:var(--accent);background:rgba(63,123,255,.12)}
+.pr-ic{font-size:16px;flex-shrink:0}
+.pr-body{display:flex;flex-direction:column;min-width:0}
+.pr-body b{font-size:13px;font-weight:700;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pr-body span{font-size:11.5px;color:var(--muted)}
+.place-hint{font-size:12.5px;color:var(--muted);padding:8px 2px;line-height:1.4}
+.place-selected{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:12px;background:rgba(63,123,255,.1);border:1px solid rgba(63,123,255,.3);margin:6px 0}
+.place-sel-ic{font-size:18px}
+.place-sel-body{display:flex;flex-direction:column;min-width:0}
+.place-sel-body b{font-size:13px}
+.place-sel-body span{font-size:11.5px;color:var(--muted)}
+.place-actions{display:flex;justify-content:flex-end;margin-top:8px}
+
+.weather-card{max-width:440px}
+.weather-content{min-height:132px}
+.weather-loading,.weather-empty{padding:18px 6px;text-align:center;color:var(--muted);font-size:13px}
+.weather-now{display:flex;align-items:center;gap:14px;padding:4px 2px 8px}
+.weather-now-ic{font-size:46px;line-height:1}
+.weather-now-main{min-width:0}
+.weather-now-temp{font-size:30px;font-weight:850;line-height:1.05}
+.weather-now-desc{font-size:13px;color:var(--muted)}
+.weather-now-city{font-size:12.5px;color:var(--text);opacity:.8;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.weather-meta{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}
+.weather-meta span{font-size:11.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px 8px}
+.weather-days{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:4px}
+.weather-day{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+.wd-name{font-size:11px;color:var(--muted)}
+.wd-ic{font-size:20px;line-height:1.1}
+.wd-temp{font-size:11.5px;font-weight:700}
+.weather-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.weather-actions .ghost-btn{text-decoration:none}
+@media (max-width:520px){
+  .weather-days{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .place-map-wrap iframe{height:156px}
+}

@@ -304,6 +304,11 @@
       frame: p.frame || '',
       cover: p.cover || 'brand',
       accent: p.accent || '#3f7bff',
+      city: p.city || '',
+      city_lat: p.city_lat == null ? null : Number(p.city_lat),
+      city_lon: p.city_lon == null ? null : Number(p.city_lon),
+      birthday: p.birthday || '',
+      website: p.website || '',
       beta: !!p.beta
     };
   }
@@ -455,6 +460,11 @@
         c.avatar_url = p.avatar_url || '';
         c.bio = p.bio || '';
         c.peer_status = p.status || '';
+        c.peer_city = p.city || '';
+        c.peer_city_lat = p.city_lat == null ? null : Number(p.city_lat);
+        c.peer_city_lon = p.city_lon == null ? null : Number(p.city_lon);
+        c.peer_birthday = p.birthday || '';
+        c.peer_website = p.website || '';
         var ppr = presenceOf(p);
         c.peer_online = ppr.online;
         c.peer_last_seen = ppr.last_seen;
@@ -524,7 +534,13 @@
       var res = await fetch(pub.data.publicUrl, { cache: 'no-store' });
       if (!res.ok) return {};
       var j = await res.json();
-      return { bio: j.bio || '', avatar: j.avatar || '', avatar_url: j.avatar_url || '' };
+      var out = { bio: j.bio || '', avatar: j.avatar || '', avatar_url: j.avatar_url || '' };
+      if (j.city) out.city = String(j.city).slice(0, 80);
+      if (j.city_lat != null && j.city_lat !== '' && isFinite(Number(j.city_lat))) out.city_lat = Number(j.city_lat);
+      if (j.city_lon != null && j.city_lon !== '' && isFinite(Number(j.city_lon))) out.city_lon = Number(j.city_lon);
+      if (j.birthday) out.birthday = String(j.birthday).slice(0, 10);
+      if (j.website) out.website = String(j.website).slice(0, 160);
+      return out;
     } catch (e) {
       return {};
     }
@@ -554,6 +570,11 @@
     if (out.bio == null && ex.bio) out.bio = ex.bio;
     if (out.avatar == null && ex.avatar) out.avatar = ex.avatar;
     if (!out.avatar_url && ex.avatar_url) out.avatar_url = ex.avatar_url;
+    if (out.city == null) out.city = ex.city || '';
+    if (out.city_lat == null) out.city_lat = ex.city_lat == null ? null : Number(ex.city_lat);
+    if (out.city_lon == null) out.city_lon = ex.city_lon == null ? null : Number(ex.city_lon);
+    if (out.birthday == null) out.birthday = ex.birthday || '';
+    if (out.website == null) out.website = ex.website || '';
     return out;
   }
 
@@ -1872,6 +1893,33 @@ var counts = {}, seen = {}, cmts = {};
     var vipNow = !!me.premium && (!me.premium_until || Date.parse(me.premium_until) > Date.now());
     if (cover !== 'brand' && !vipNow) fail(ruErr('E_VIP_COVER'));
 
+    // Дополнительные поля профиля (место, день рождения, сайт) храним
+    // в JSON рядом с профилем в Storage, чтобы не зависеть от колонок таблицы.
+    var curEx = extrasCache[me.id];
+    if (!curEx || (Date.now() - (extrasTs[me.id] || 0)) > 60000) {
+      curEx = await storageExtras(me.id);
+      extrasCache[me.id] = curEx;
+      extrasTs[me.id] = Date.now();
+    }
+    var city = body.city === undefined ? (curEx.city || '') : String(body.city || '').trim().slice(0, 80);
+    var cityLat = body.city_lat === undefined
+      ? (curEx.city_lat != null && curEx.city_lat !== '' ? Number(curEx.city_lat) : null)
+      : Number(body.city_lat);
+    var cityLon = body.city_lon === undefined
+      ? (curEx.city_lon != null && curEx.city_lon !== '' ? Number(curEx.city_lon) : null)
+      : Number(body.city_lon);
+    if (cityLat === null || !isFinite(cityLat) || Math.abs(cityLat) > 90) cityLat = null;
+    if (cityLon === null || !isFinite(cityLon) || Math.abs(cityLon) > 180) cityLon = null;
+    if (!city) { cityLat = null; cityLon = null; }
+    var birthday = body.birthday === undefined ? (curEx.birthday || '') : String(body.birthday || '').trim().slice(0, 10);
+    if (birthday && !/^\d{4}-\d{2}-\d{2}$/.test(birthday)) birthday = '';
+    var website = body.website === undefined ? (curEx.website || '') : String(body.website || '').trim().slice(0, 160);
+    var extraPatch = {
+      bio: bio, avatar: avatar,
+      city: city, city_lat: cityLat, city_lon: cityLon,
+      birthday: birthday, website: website
+    };
+
     var upd = await sb.from('profiles')
       .update({
         display_name: name,
@@ -1893,19 +1941,18 @@ var counts = {}, seen = {}, cmts = {};
         var onlyName = await sb.from('profiles')
           .update({ display_name: name }).eq('id', me.id).select('*').single();
         if (onlyName.error) fail(onlyName.error.message);
-        var curEx = extrasCache[me.id];
-        if (!curEx || (Date.now() - (extrasTs[me.id] || 0)) > 5000) {
-          curEx = await storageExtras(me.id);
-          extrasCache[me.id] = curEx;
-          extrasTs[me.id] = Date.now();
-        }
         var keepUrl = body.remove_avatar ? ''
           : ((curEx && curEx.avatar_url) || (meCache && meCache.avatar_url) || '');
-        if (!(await saveExtras(me.id, { bio: bio, avatar: avatar, avatar_url: keepUrl }))) {
+        var fallbackEx = Object.assign({}, curEx, extraPatch, { avatar_url: keepUrl });
+        if (!(await saveExtras(me.id, fallbackEx))) {
           fail('Не удалось сохранить профиль');
         }
-        extrasCache[me.id] = { bio: bio, avatar: avatar, avatar_url: keepUrl };
-        meCache = Object.assign({}, onlyName.data, { bio: bio, avatar: avatar, avatar_url: keepUrl });
+        extrasCache[me.id] = fallbackEx;
+        extrasTs[me.id] = Date.now();
+        meCache = Object.assign({}, onlyName.data, {
+          bio: bio, avatar: avatar, avatar_url: keepUrl,
+          city: city, city_lat: cityLat, city_lon: cityLon, birthday: birthday, website: website
+        });
         peerCache = {};
         return { user: selfJson(meCache) };
       }
@@ -1922,20 +1969,27 @@ var counts = {}, seen = {}, cmts = {};
       meCache.hide_online = !!body.hide_online;
       if (!body.hide_online) meCache.last_seen = new Date().toISOString();
     } catch (e) {}
+    var keepUrlNow = '';
     if (body.remove_avatar) {
-      await saveExtras(me.id, { bio: bio, avatar: avatar });
-      delete extrasCache[me.id];
       meCache.avatar_url = '';
-    } else if (!meCache.avatar_url) {
-      // колонки avatar_url может не быть — добираем ссылку из Storage
-      var exNow = extrasCache[me.id];
-      if (!exNow || (Date.now() - (extrasTs[me.id] || 0)) > 5000) {
-        exNow = await storageExtras(me.id);
-        extrasCache[me.id] = exNow;
-        extrasTs[me.id] = Date.now();
-      }
-      if (exNow && exNow.avatar_url) meCache.avatar_url = exNow.avatar_url;
+    } else if (meCache.avatar_url) {
+      keepUrlNow = meCache.avatar_url;
+    } else if (curEx && curEx.avatar_url) {
+      keepUrlNow = curEx.avatar_url;
+      meCache.avatar_url = keepUrlNow;
     }
+    // сохраняем расширенные поля в Storage (место, день рождения, сайт)
+    var nextEx = Object.assign({}, curEx, extraPatch, { avatar_url: keepUrlNow });
+    var savedEx = await saveExtras(me.id, nextEx);
+    if (savedEx) {
+      extrasCache[me.id] = nextEx;
+      extrasTs[me.id] = Date.now();
+    }
+    meCache.city = city;
+    meCache.city_lat = cityLat;
+    meCache.city_lon = cityLon;
+    meCache.birthday = birthday;
+    meCache.website = website;
     peerCache = {};
     return { user: selfJson(meCache) };
   }
@@ -1965,13 +2019,16 @@ var counts = {}, seen = {}, cmts = {};
       if (/does not exist|schema cache|could not find|0 rows|no rows/i.test(upd.error.message)) {
         // колонки avatar_url ещё нет — держим ссылку в JSON рядом с профилем
         var base = Object.assign({}, meCache || {});
-        var okSave = await saveExtras(me.id, {
+        var curExAv = extrasCache[me.id] || await storageExtras(me.id);
+        var newExAv = Object.assign({}, curExAv, {
           bio: base.bio || '',
           avatar: base.avatar || '',
           avatar_url: url
         });
+        var okSave = await saveExtras(me.id, newExAv);
         if (!okSave) fail('Не удалось сохранить аватарку');
-        extrasCache[me.id] = { bio: base.bio || '', avatar: base.avatar || '', avatar_url: url };
+        extrasCache[me.id] = newExAv;
+        extrasTs[me.id] = Date.now();
         base.avatar_url = url;
         meCache = base;
         peerCache = {};

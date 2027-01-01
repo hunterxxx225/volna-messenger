@@ -127,6 +127,14 @@
       <svg class="search-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.55 13.45l4.25 4.25 1.4-1.4-4.25-4.25A7.5 7.5 0 0 0 10.5 3zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z" fill="currentColor"/></svg>
       <input id="search" placeholder="Поиск чатов и сообщений">
     </div>
+    <div id="weather-widget" class="weather-widget" role="button" tabindex="0" title="Погода по вашему месту">
+      <div class="ww-icon" id="ww-icon">🌤</div>
+      <div class="ww-main">
+        <div class="ww-temp" id="ww-temp">Погода</div>
+        <div class="ww-city" id="ww-city">Определяем место…</div>
+      </div>
+      <div class="ww-arrow" aria-hidden="true">›</div>
+    </div>
     <div id="folder-bar" class="folder-bar hidden"></div>
     <div id="chat-list" class="chat-list"></div>
     <button id="archive-toggle" class="archive-toggle hidden" type="button">
@@ -289,6 +297,7 @@
       <div id="profile-badges" class="profile-badges"></div>
       <div id="profile-username" class="profile-username"></div>
       <div id="profile-bio" class="profile-bio"></div>
+      <div id="profile-details" class="profile-details hidden"></div>
       <div id="profile-meta" class="profile-meta"></div>
       <div id="profile-stats" class="profile-stats"></div>
 
@@ -312,58 +321,100 @@
     </div>
 
     <div id="profile-edit" class="hidden" style="text-align:left">
-      <div id="edit-avatar" class="avatar big" style="margin:0 auto 12px"></div>
-      <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
-      <input id="edit-status" class="modal-input" maxlength="60" placeholder="Статус: коротко о настроении">
-      <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
-      <div class="edit-appearance">
-        <label class="edit-label">Цвет профиля
-          <input id="edit-accent" type="color" value="#3f7bff">
-        </label>
-        <label class="edit-label">Фон профиля
-          <select id="edit-cover" class="modal-input">
-            <option value="brand">Волна (обычный)</option>
-            <option value="aurora">Аврора · VIP</option>
-            <option value="sunset">Закат · VIP</option>
-            <option value="night">Ночь · VIP</option>
-            <option value="forest">Лес · VIP</option>
-            <option value="winter">Зима · VIP</option>
-            <option value="candy">Карамель · VIP</option>
-            <option value="galaxy">Галактика · VIP</option>
-            <option value="ocean">Океан · VIP</option>
-            <option value="fire">Огонь · VIP</option>
-            <option value="royal">Королевский · VIP</option>
-            <option value="neon">Неон · VIP</option>
-            <option value="sakura">Сакура · VIP</option>
-          </select>
-        </label>
-        <div id="edit-cover-note" class="muted" style="font-size:12px">VIP-фоны открываются с подпиской «Волна Премиум».</div>
-      </div>
-      <div class="muted" style="margin:2px 0 6px">Аватарка: фото, короткое видео или эмодзи</div>
-      <div id="avatar-grid" class="avatar-grid"></div>
-      <div class="music-actions">
-        <button id="music-pick" class="ghost-btn" type="button">Музыка профиля</button>
-        <button id="music-remove" class="ghost-btn" type="button">Убрать трек</button>
-        <input id="music-file" type="file" accept="audio/*" hidden>
-      </div>
-      <div id="edit-music-title" class="edit-music-title muted"></div>
-
-      <div class="avatar-actions">
+      <div id="edit-avatar" class="avatar big" style="margin:0 auto 10px"></div>
+      <div class="avatar-actions" style="justify-content:center">
         <button id="avatar-photo" class="ghost-btn" type="button">Фото</button>
         <button id="avatar-video" class="ghost-btn" type="button">Видео</button>
         <button id="avatar-remove" class="ghost-btn" type="button">Убрать</button>
       </div>
       <input id="avatar-file" type="file" accept="image/*" hidden>
-      <label class="remember" style="margin:4px 0 10px">
-        <input type="checkbox" id="edit-ghost">
-        <span>Не показывать, что я онлайн (режим призрака)</span>
-      </label>
-      <input id="edit-email" class="modal-input" type="email" maxlength="120" placeholder="Почта для кода входа">
-      <label class="remember" style="margin:4px 0 14px">
-        <input type="checkbox" id="edit-twofa">
-        <span>Вход по коду с почты (2FA)</span>
-      </label>
-      <div class="profile-actions">
+      <div class="muted" style="margin:8px 0 6px;text-align:center">Или выберите эмодзи-аватар</div>
+      <div id="avatar-grid" class="avatar-grid"></div>
+
+      <div class="edit-section">
+        <div class="edit-section-title"><span>👤</span> Основное</div>
+        <label class="edit-field"><span>Имя</span>
+          <input id="edit-name" class="modal-input" maxlength="40" placeholder="Имя">
+        </label>
+        <label class="edit-field"><span>Статус</span>
+          <input id="edit-status" class="modal-input" maxlength="60" placeholder="Статус: коротко о настроении">
+        </label>
+        <label class="edit-field"><span>О себе</span>
+          <textarea id="edit-bio" class="modal-input" maxlength="200" placeholder="О себе: пара слов о вас"></textarea>
+        </label>
+      </div>
+
+      <div class="edit-section">
+        <div class="edit-section-title"><span>📍</span> Подробнее</div>
+        <div class="edit-field">
+          <span>Место</span>
+          <div class="place-row">
+            <input id="edit-city" class="modal-input" placeholder="Город, например Москва" readonly>
+            <button id="edit-place-pick" class="ghost-btn" type="button">Выбрать</button>
+          </div>
+          <div class="place-row-actions">
+            <button id="edit-place-geo" class="ghost-btn small" type="button">Моё местоположение</button>
+            <a id="edit-place-map" class="ghost-btn small hidden" href="#" target="_blank" rel="noopener">Яндекс.Карты ↗</a>
+            <button id="edit-place-clear" class="ghost-btn small hidden" type="button">Убрать</button>
+          </div>
+        </div>
+        <label class="edit-field"><span>День рождения</span>
+          <input id="edit-birthday" class="modal-input" type="date" max="2018-12-31">
+        </label>
+        <label class="edit-field"><span>Сайт или ссылка</span>
+          <input id="edit-website" class="modal-input" maxlength="160" placeholder="https://…">
+        </label>
+      </div>
+
+      <div class="edit-section">
+        <div class="edit-section-title"><span>🎨</span> Оформление</div>
+        <div class="edit-appearance">
+          <label class="edit-label">Цвет профиля
+            <input id="edit-accent" type="color" value="#3f7bff">
+          </label>
+          <label class="edit-label">Фон профиля
+            <select id="edit-cover" class="modal-input">
+              <option value="brand">Волна (обычный)</option>
+              <option value="aurora">Аврора · VIP</option>
+              <option value="sunset">Закат · VIP</option>
+              <option value="night">Ночь · VIP</option>
+              <option value="forest">Лес · VIP</option>
+              <option value="winter">Зима · VIP</option>
+              <option value="candy">Карамель · VIP</option>
+              <option value="galaxy">Галактика · VIP</option>
+              <option value="ocean">Океан · VIP</option>
+              <option value="fire">Огонь · VIP</option>
+              <option value="royal">Королевский · VIP</option>
+              <option value="neon">Неон · VIP</option>
+              <option value="sakura">Сакура · VIP</option>
+            </select>
+          </label>
+          <div id="edit-cover-note" class="muted" style="font-size:12px">VIP-фоны открываются с подпиской «Волна Премиум».</div>
+        </div>
+        <div class="music-actions">
+          <button id="music-pick" class="ghost-btn" type="button">Музыка профиля</button>
+          <button id="music-remove" class="ghost-btn" type="button">Убрать трек</button>
+          <input id="music-file" type="file" accept="audio/*" hidden>
+        </div>
+        <div id="edit-music-title" class="edit-music-title muted"></div>
+      </div>
+
+      <div class="edit-section">
+        <div class="edit-section-title"><span>🔐</span> Приватность и вход</div>
+        <label class="remember" style="margin:4px 0 10px">
+          <input type="checkbox" id="edit-ghost">
+          <span>Не показывать, что я онлайн (режим призрака)</span>
+        </label>
+        <label class="edit-field"><span>Почта</span>
+          <input id="edit-email" class="modal-input" type="email" maxlength="120" placeholder="Почта для кода входа">
+        </label>
+        <label class="remember" style="margin:4px 0 4px">
+          <input type="checkbox" id="edit-twofa">
+          <span>Вход по коду с почты (2FA)</span>
+        </label>
+      </div>
+
+      <div class="profile-actions edit-footer">
         <button id="save-profile" class="primary small">Сохранить</button>
         <button id="cancel-edit" class="ghost-btn">Отмена</button>
       </div>
@@ -552,6 +603,15 @@
       <button class="ghost-btn" id="v2-fx-toggle" type="button">Вкл</button>
     </div>
 
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-title">Погода и место</div>
+      <div class="settings-row">
+        <span>Город для погоды</span>
+        <button class="ghost-btn" id="settings-weather-place" type="button">Выбрать</button>
+      </div>
+      <div id="settings-weather-city" class="muted" style="font-size:12px;padding:0 2px 6px">Место не выбрано</div>
     </div>
 
     <div class="settings-section">
@@ -812,6 +872,49 @@
 </div>
 
 
+<!-- ВЫБОР МЕСТА -->
+<div id="place-modal" class="modal hidden">
+  <div class="modal-card place-card">
+    <div class="modal-head">
+      <b>Выбор места</b>
+      <button class="ghost-btn" data-close="place-modal" type="button">Закрыть</button>
+    </div>
+    <div class="place-search-row">
+      <input id="place-search" class="modal-input" placeholder="Введите город или населённый пункт…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="place-quick">
+      <button id="place-geo" class="ghost-btn" type="button">📍 Моё местоположение</button>
+      <a id="place-yandex-link" class="ghost-btn" href="https://yandex.ru/maps/" target="_blank" rel="noopener">Открыть Яндекс.Карты ↗</a>
+    </div>
+    <div id="place-map-wrap" class="place-map-wrap hidden">
+      <iframe id="place-map" title="Яндекс.Карты" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
+    <div id="place-results" class="place-results"></div>
+    <div id="place-selected" class="place-selected hidden"></div>
+    <div class="place-actions">
+      <button id="place-apply" class="primary" type="button" disabled>Выбрать это место</button>
+    </div>
+  </div>
+</div>
+
+<!-- ПОГОДА -->
+<div id="weather-modal" class="modal hidden">
+  <div class="modal-card weather-card">
+    <div class="modal-head">
+      <b>Погода</b>
+      <button class="ghost-btn" data-close="weather-modal" type="button">Закрыть</button>
+    </div>
+    <div id="weather-content" class="weather-content">
+      <div class="weather-loading">Загружаю погоду…</div>
+    </div>
+    <div class="weather-actions">
+      <button id="weather-geo" class="ghost-btn" type="button">📍 Моё местоположение</button>
+      <button id="weather-change" class="ghost-btn" type="button">Выбрать место</button>
+      <a id="weather-yandex-link" class="ghost-btn" href="https://yandex.ru/pogoda/" target="_blank" rel="noopener">Яндекс.Погода ↗</a>
+    </div>
+  </div>
+</div>
+
 <!-- МЕНЮ ПРИЛОЖЕНИЯ -->
 <div id="app-menu" class="modal hidden">
   <div class="modal-card app-menu-card">
@@ -820,6 +923,7 @@
       <button class="ghost-btn" data-close="app-menu">Закрыть</button>
     </div>
     <button class="menu-link" id="am-profile"><span>👤</span>Профиль</button>
+    <button class="menu-link" id="am-weather"><span>🌤</span>Погода</button>
     <button class="menu-link" id="am-stickers"><span>🧩</span>Мои стикеры</button>
     <button class="menu-link" id="am-beta"><span>🧪</span>Бета-тест</button>
     <button class="menu-link" id="am-bug"><span>🐞</span>Сообщить о баге</button>
@@ -1055,19 +1159,19 @@
 <div id="v2-whatsnew" class="modal v2-wn-modal hidden" role="dialog" aria-modal="true" aria-label="Что нового в Волне 2.2">
   <div class="modal-card">
     <div class="v2-wn-hero">
-      <div class="v2-wn-badge">✦ Версия 2.2 · Чистый мессенджер</div>
-      <div class="v2-wn-title">Волна 2.2 — без лишнего</div>
-      <div class="v2-wn-sub">Подарки, рынок и монеты убраны — остались только чаты, каналы, стикеры, истории и VIP-оформление.</div>
+      <div class="v2-wn-badge">✦ Версия 2.2 · Профиль и погода</div>
+      <div class="v2-wn-title">Волна 2.2 — удобнее и подробнее</div>
+      <div class="v2-wn-sub">Подробный профиль, место на Яндекс.Картах и погода по вашему городу — всё для общения и своих людей.</div>
     </div>
     <div class="v2-wn-body">
       <div class="v2-wn-grid">
-        <div class="v2-wn-card"><div class="v2-wn-ic">💬</div><div><b>Только нужное</b><span>Без подарков, магазина и рынка. Интерфейс стал чище: профиль, меню и панель команд показывают только то, что нужно для общения.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">⚡</div><div><b>Быстрее и легче</b><span>Приложение больше не загружает витрину, колесо стилей и инвентарь — работает быстрее и не тратит трафик.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">🔔</div><div><b>Уведомления и темы</b><span>Push-уведомления, тёмная и светлая темы, аватары фото или видео, стикеры, истории, голосовые сообщения и кружки.</span></div></div>
-        <div class="v2-wn-card"><div class="v2-wn-ic">👑</div><div><b>VIP-оформление</b><span>VIP открывает фоны профиля, рамки и расширенные возможности оформления.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">👤</div><div><b>Подробный профиль</b><span>Место, день рождения, сайт, статус, о себе, аватар фото или видео и музыка профиля — в одном месте.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">📍</div><div><b>Место и Яндекс.Карты</b><span>Выберите город или определите местоположение — место появится в профиле и откроется в Яндекс.Картах.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">🌤</div><div><b>Погода</b><span>Виджет погоды в сайдбаре: работает по геолокации или по выбранному вручную месту.</span></div></div>
+        <div class="v2-wn-card"><div class="v2-wn-ic">👑</div><div><b>VIP-оформление</b><span>VIP открывает фоны профиля, акценты и значок VIP.</span></div></div>
       </div>
       <div class="v2-wn-footer">
-        <div class="v2-wn-foot-note">Волна 2.2 · Чистый мессенджер · сборка 2026</div>
+        <div class="v2-wn-foot-note">Волна 2.2 · сборка 2026</div>
         <div class="v2-wn-actions">
           <button id="v2-wn-settings" class="ghost-btn" type="button">Настройки</button>
           <button id="v2-wn-close" class="primary small" type="button">Начать общение</button>

@@ -695,6 +695,8 @@ function applyMe(){
   setAvatar($('#me-avatar'), me.color, me.name, me.avatar, me.avatar_url, me.frame || (me.premium ? 'frame_gold' : ''));
   $('#me-name').textContent = me.name;
   $('#me-username').textContent = '@' + me.username;
+  updateSettingsWeather();
+  if(typeof refreshWeather === 'function') refreshWeather(false);
 }
 
 function enterApp(){
@@ -3362,7 +3364,12 @@ function myProfile(){
     status: me.status || '',
     bio: me.bio || '',
     cover: me.cover || 'brand',
-    accent: me.accent || '#3f7bff'
+    accent: me.accent || '#3f7bff',
+    city: me.city || '',
+    city_lat: me.city_lat == null ? null : me.city_lat,
+    city_lon: me.city_lon == null ? null : me.city_lon,
+    birthday: me.birthday || '',
+    website: me.website || ''
   } : null;
 }
 
@@ -3398,6 +3405,7 @@ function openProfile(user){
   appendBetaChip($('#profile-badges'), user);
   $('#profile-username').textContent = user.username ? '@' + user.username : (user.members || 0) + ' участников';
   $('#profile-bio').textContent = user.bio || (isMe ? 'Расскажите о себе — это увидят друзья.' : 'Без описания');
+  renderProfileDetails(user, isGroup);
   $('#profile-meta').textContent = isGroup ? 'Групповой чат' : '';
 
   const st = $('#profile-status');
@@ -3602,6 +3610,12 @@ function startEditProfile(){
       ? 'VIP активен: доступны все фоны профиля.'
       : 'VIP-фоны открываются с подпиской «Волна Премиум». Сейчас доступен обычный фон.';
   }
+  const bd = $('#edit-birthday');
+  if(bd) bd.value = me.birthday || '';
+  const wb = $('#edit-website');
+  if(wb) wb.value = me.website || '';
+  editPlace = me.city ? { city: me.city, lat: me.city_lat, lon: me.city_lon } : null;
+  syncEditPlaceUI();
   renderAvatarGrid();
   updateEditAvatarPreview();
   $('#profile').classList.remove('hidden');
@@ -3640,6 +3654,8 @@ async function saveProfile(){
   const twofa = !!($('#edit-twofa') && $('#edit-twofa').checked);
   const accent = ($('#edit-accent') ? $('#edit-accent').value : '#3f7bff');
   const cover = ($('#edit-cover') ? $('#edit-cover').value : 'brand');
+  const birthday = ($('#edit-birthday') ? $('#edit-birthday').value : '').trim();
+  const website = ($('#edit-website') ? $('#edit-website').value : '').trim().slice(0, 160);
   if(!name) return toast('Введите имя');
   if(twofa && !email) return toast('Для кода на почту укажите email');
   try{
@@ -3652,17 +3668,549 @@ async function saveProfile(){
         email: email,
         twofa: twofa,
         accent: accent,
-        cover: cover
+        cover: cover,
+        city: editPlace ? editPlace.city : '',
+        city_lat: editPlace && editPlace.lat != null ? editPlace.lat : null,
+        city_lon: editPlace && editPlace.lon != null ? editPlace.lon : null,
+        birthday: birthday,
+        website: website
       }
     });
     me = r.user;
     applyMe();
+    if(me.city && mapCoordsOk(me.city_lat, me.city_lon)){
+      setWeatherPlaceLocal({ city: me.city, lat: me.city_lat, lon: me.city_lon });
+    }
     closeModal('profile');
     toast(twofa ? 'Профиль обновлён, вход по коду включён' : 'Профиль обновлён');
   }catch(e){ toast(e.message); }
 }
 
 $('#save-profile').addEventListener('click', saveProfile);
+
+// ---------------- место, Яндекс.Карты и погода ----------------
+
+let editPlace = null;
+let placeDraft = null;
+let placeOnApply = null;
+let placeMode = 'profile';
+let placeResults = [];
+let placeSearchTimer = 0;
+let weatherPlace = null;
+let weatherData = null;
+let weatherErr = '';
+let weatherLoading = false;
+let weatherSeq = 0;
+
+function mapCoordsOk(lat, lon){
+  return lat != null && lon != null && lat !== '' && lon !== '' &&
+    isFinite(Number(lat)) && isFinite(Number(lon)) &&
+    Math.abs(Number(lat)) <= 90 && Math.abs(Number(lon)) <= 180;
+}
+
+function yandexMapsUrl(city, lat, lon){
+  if(mapCoordsOk(lat, lon)){
+    const ll = encodeURIComponent(Number(lon) + ',' + Number(lat));
+    const pt = encodeURIComponent(Number(lon) + ',' + Number(lat) + ',pm2rdm');
+    return 'https://yandex.ru/maps/?ll=' + ll + '&z=12&pt=' + pt;
+  }
+  if(city) return 'https://yandex.ru/maps/?text=' + encodeURIComponent(city);
+  return 'https://yandex.ru/maps/';
+}
+
+function yandexWeatherUrl(place){
+  if(place && mapCoordsOk(place.lat, place.lon)){
+    return 'https://yandex.ru/pogoda/?lat=' + encodeURIComponent(place.lat) + '&lon=' + encodeURIComponent(place.lon);
+  }
+  if(place && place.city) return 'https://yandex.ru/pogoda/search?text=' + encodeURIComponent(place.city);
+  return 'https://yandex.ru/pogoda/';
+}
+
+function composePlaceName(item){
+  const name = String(item.city || item.name || '').trim();
+  const parts = [name];
+  const reg = String(item.admin1 || '').trim();
+  if(reg && reg.toLowerCase() !== name.toLowerCase()) parts.push(reg);
+  const country = String(item.country || '').trim();
+  if(country && !/^(россия|russia)$/i.test(country)) parts.push(country);
+  return parts.filter(Boolean).join(', ').slice(0, 80);
+}
+
+function browserGeoPlace(){
+  return new Promise((resolve, reject) => {
+    if(!navigator.geolocation) return reject(new Error('Геолокация недоступна в этом браузере'));
+    navigator.geolocation.getCurrentPosition(async pos => {
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      let city = 'Моё местоположение';
+      try{
+        const r = await fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lon + '&localityLanguage=ru');
+        if(r.ok){
+          const j = await r.json();
+          const loc = j.city || j.locality || j.principalSubdivision || '';
+          if(loc) city = loc;
+          else if(j.principalSubdivision) city = j.principalSubdivision;
+        }
+      }catch(e){}
+      resolve({ city: String(city).slice(0, 80), lat: Number(lat), lon: Number(lon) });
+    }, err => {
+      const msg = err && err.code === 1 ? 'Доступ к геолокации запрещён — выберите место вручную' : 'Не удалось определить местоположение';
+      reject(new Error(msg));
+    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+  });
+}
+
+function renderPlaceSelected(){
+  const sel = $('#place-selected');
+  const apply = $('#place-apply');
+  const link = $('#place-yandex-link');
+  const mapWrap = $('#place-map-wrap');
+  const map = $('#place-map');
+  const has = !!(placeDraft && (placeDraft.city || mapCoordsOk(placeDraft.lat, placeDraft.lon)));
+  if(apply) apply.disabled = !(placeDraft && mapCoordsOk(placeDraft.lat, placeDraft.lon));
+  if(sel){
+    if(!has){ sel.classList.add('hidden'); sel.innerHTML = ''; }
+    else {
+      sel.classList.remove('hidden');
+      sel.innerHTML = '<span class="place-sel-ic">📍</span><div class="place-sel-body"><b></b><span></span></div>';
+      sel.querySelector('b').textContent = placeDraft.city || 'Моё местоположение';
+      sel.querySelector('span').textContent = mapCoordsOk(placeDraft.lat, placeDraft.lon)
+        ? (Number(placeDraft.lat).toFixed(3) + ', ' + Number(placeDraft.lon).toFixed(3))
+        : 'Координаты не указаны';
+    }
+  }
+  if(link){
+    link.href = placeDraft ? yandexMapsUrl(placeDraft.city, placeDraft.lat, placeDraft.lon) : 'https://yandex.ru/maps/';
+  }
+  if(mapWrap && map){
+    if(placeDraft && mapCoordsOk(placeDraft.lat, placeDraft.lon)){
+      const src = 'https://yandex.ru/map-widget/v1/?ll=' + encodeURIComponent(Number(placeDraft.lon) + ',' + Number(placeDraft.lat)) +
+        '&z=11' + (placeDraft.city ? '&text=' + encodeURIComponent(placeDraft.city) : '');
+      if(map.dataset.src !== src){ map.dataset.src = src; map.src = src; }
+      mapWrap.classList.remove('hidden');
+    } else {
+      mapWrap.classList.add('hidden');
+    }
+  }
+}
+
+function openPlaceModal(mode, initialPlace, onApply){
+  placeMode = mode || 'profile';
+  placeOnApply = onApply || null;
+  placeDraft = initialPlace && mapCoordsOk(initialPlace.lat, initialPlace.lon)
+    ? { city: initialPlace.city || '', lat: Number(initialPlace.lat), lon: Number(initialPlace.lon) }
+    : (initialPlace && initialPlace.city ? { city: initialPlace.city, lat: null, lon: null } : null);
+  placeResults = [];
+  const inp = $('#place-search');
+  if(inp) inp.value = '';
+  const res = $('#place-results');
+  if(res) res.innerHTML = '<div class="place-hint">Введите название города или нажмите «Моё местоположение».</div>';
+  renderPlaceSelected();
+  $('#place-modal').classList.remove('hidden');
+  setTimeout(() => { if(inp) inp.focus(); }, 40);
+}
+
+function renderPlaceResults(){
+  const box = $('#place-results');
+  if(!box) return;
+  box.innerHTML = '';
+  if(!placeResults.length){
+    box.innerHTML = '<div class="place-hint">Ничего не нашлось. Попробуйте другое название.</div>';
+    return;
+  }
+  placeResults.forEach((item, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'place-result' + (placeDraft && placeDraft.city === item.city ? ' active' : '');
+    b.innerHTML = '<span class="pr-ic">📍</span><span class="pr-body"><b></b><span></span></span>';
+    b.querySelector('b').textContent = item.city;
+    b.querySelector('span').textContent = Number(item.lat).toFixed(2) + ', ' + Number(item.lon).toFixed(2);
+    b.onclick = () => {
+      placeDraft = { city: item.city, lat: item.lat, lon: item.lon };
+      renderPlaceResults();
+      renderPlaceSelected();
+    };
+    box.append(b);
+  });
+}
+
+async function searchPlaces(q){
+  const box = $('#place-results');
+  if(!box) return;
+  q = String(q || '').trim();
+  const link = $('#place-yandex-link');
+  if(link) link.href = q ? ('https://yandex.ru/maps/?text=' + encodeURIComponent(q)) : 'https://yandex.ru/maps/';
+  if(q.length < 2){
+    box.innerHTML = '<div class="place-hint">Введите название города или нажмите «Моё местоположение».</div>';
+    return;
+  }
+  box.innerHTML = '<div class="place-hint">Ищу место…</div>';
+  try{
+    const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(q) + '&count=8&language=ru&format=json');
+    if(!r.ok) throw new Error('bad');
+    const j = await r.json();
+    placeResults = (j.results || []).map(x => ({
+      city: composePlaceName({ city: x.name, admin1: x.admin1, country: x.country }),
+      lat: Number(x.latitude),
+      lon: Number(x.longitude)
+    })).filter(x => mapCoordsOk(x.lat, x.lon));
+    renderPlaceResults();
+  }catch(e){
+    box.innerHTML = '<div class="place-hint">Не удалось найти место. Проверьте подключение к интернету.</div>';
+  }
+}
+
+function syncEditPlaceUI(){
+  const inp = $('#edit-city');
+  const link = $('#edit-place-map');
+  const clear = $('#edit-place-clear');
+  if(inp) inp.value = editPlace ? (editPlace.city || '') : '';
+  if(link){
+    if(editPlace && (editPlace.city || mapCoordsOk(editPlace.lat, editPlace.lon))){
+      link.classList.remove('hidden');
+      link.href = yandexMapsUrl(editPlace.city, editPlace.lat, editPlace.lon);
+    } else {
+      link.classList.add('hidden');
+      link.href = '#';
+    }
+  }
+  if(clear) clear.classList.toggle('hidden', !editPlace);
+}
+
+// ---- погода ----
+
+function weatherMeta(code){
+  const c = Number(code);
+  if(c === 0) return { icon: '☀️', label: 'Ясно' };
+  if(c === 1) return { icon: '🌤', label: 'Малооблачно' };
+  if(c === 2) return { icon: '⛅', label: 'Переменно' };
+  if(c === 3) return { icon: '☁️', label: 'Пасмурно' };
+  if(c === 45 || c === 48) return { icon: '🌫', label: 'Туман' };
+  if(c >= 51 && c <= 57) return { icon: '🌦', label: 'Морось' };
+  if(c >= 61 && c <= 67) return { icon: '🌧', label: 'Дождь' };
+  if(c >= 71 && c <= 77) return { icon: '🌨', label: 'Снег' };
+  if(c >= 80 && c <= 82) return { icon: '🌧', label: 'Ливень' };
+  if(c >= 85 && c <= 86) return { icon: '❄️', label: 'Снегопад' };
+  if(c >= 95) return { icon: '⛈', label: 'Гроза' };
+  return { icon: '🌤', label: 'Погода' };
+}
+
+function fmtTemp(v){
+  const n = Number(v);
+  if(!isFinite(n)) return '—';
+  return (n > 0 ? '+' : '') + Math.round(n);
+}
+
+function localWeatherPlace(){
+  try{
+    const p = JSON.parse(localStorage.getItem('volna.weather.place') || 'null');
+    if(p && mapCoordsOk(p.lat, p.lon)) return { city: p.city || 'Моё местоположение', lat: Number(p.lat), lon: Number(p.lon) };
+  }catch(e){}
+  if(me && me.city && mapCoordsOk(me.city_lat, me.city_lon)){
+    return { city: me.city, lat: Number(me.city_lat), lon: Number(me.city_lon) };
+  }
+  return null;
+}
+
+async function fetchWeather(lat, lon){
+  const key = 'volna.weather.cache.' + (Math.round(lat * 100) / 100) + ',' + (Math.round(lon * 100) / 100);
+  try{
+    const c = JSON.parse(localStorage.getItem(key) || 'null');
+    if(c && c.ts && (Date.now() - c.ts) < 15 * 60 * 1000 && c.data) return c.data;
+  }catch(e){}
+  const url = 'https://api.open-meteo.com/v1/forecast?latitude=' + encodeURIComponent(lat) +
+    '&longitude=' + encodeURIComponent(lon) +
+    '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3';
+  const r = await fetch(url);
+  if(!r.ok) throw new Error('bad');
+  const data = await r.json();
+  try{ localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data })); }catch(e){}
+  return data;
+}
+
+function renderWeatherWidget(){
+  const w = $('#weather-widget');
+  if(!w) return;
+  const ic = $('#ww-icon'), t = $('#ww-temp'), c = $('#ww-city');
+  if(!weatherPlace){
+    if(ic) ic.textContent = '📍';
+    if(t) t.textContent = 'Выбрать место';
+    if(c) c.textContent = 'Погода по геолокации или городу';
+    w.classList.remove('ready');
+    return;
+  }
+  if(weatherErr){
+    if(ic) ic.textContent = '⚠️';
+    if(t) t.textContent = 'Погода недоступна';
+    if(c) c.textContent = weatherPlace.city || 'Попробуйте позже';
+    return;
+  }
+  if(!weatherData){
+    if(ic) ic.textContent = '🌤';
+    if(t) t.textContent = 'Загрузка…';
+    if(c) c.textContent = weatherPlace.city || '';
+    return;
+  }
+  const cur = weatherData.current || {};
+  const meta = weatherMeta(cur.weather_code);
+  if(ic) ic.textContent = meta.icon;
+  if(t) t.textContent = fmtTemp(cur.temperature_2m) + '°';
+  if(c) c.textContent = (weatherPlace.city || '') + ' · ' + meta.label;
+  w.classList.add('ready');
+}
+
+function renderWeatherModal(){
+  const box = $('#weather-content');
+  if(!box) return;
+  const yl = $('#weather-yandex-link');
+  if(yl) yl.href = yandexWeatherUrl(weatherPlace);
+  if(!weatherPlace){
+    box.innerHTML = '<div class="weather-empty">Место не выбрано. Нажмите «Моё местоположение» или «Выбрать место».</div>';
+    return;
+  }
+  if(weatherLoading || (!weatherData && !weatherErr)){
+    box.innerHTML = '<div class="weather-loading">Загружаю погоду…</div>';
+    return;
+  }
+  if(weatherErr || !weatherData){
+    box.innerHTML = '<div class="weather-empty">' + (weatherErr || 'Погода недоступна') + '</div>';
+    return;
+  }
+  const cur = weatherData.current || {};
+  const meta = weatherMeta(cur.weather_code);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  let html = '<div class="weather-now">' +
+    '<div class="weather-now-ic">' + meta.icon + '</div>' +
+    '<div class="weather-now-main">' +
+    '<div class="weather-now-temp">' + fmtTemp(cur.temperature_2m) + '°</div>' +
+    '<div class="weather-now-desc">' + esc(meta.label) + '</div>' +
+    '<div class="weather-now-city">' + esc(weatherPlace.city || '') + '</div>' +
+    '</div></div>';
+  html += '<div class="weather-meta">' +
+    '<span>Ощущается ' + fmtTemp(cur.apparent_temperature) + '°</span>' +
+    '<span>Влажность ' + (isFinite(Number(cur.relative_humidity_2m)) ? Math.round(Number(cur.relative_humidity_2m)) + '%' : '—') + '</span>' +
+    '<span>Ветер ' + (isFinite(Number(cur.wind_speed_10m)) ? Math.round(Number(cur.wind_speed_10m)) + ' км/ч' : '—') + '</span>' +
+    '</div>';
+  const d = weatherData.daily || {};
+  if(Array.isArray(d.time) && d.time.length){
+    html += '<div class="weather-days">';
+    for(let i = 0; i < d.time.length; i++){
+      const dt = new Date(d.time[i] + 'T00:00:00');
+      const label = i === 0 ? 'Сегодня' : (i === 1 ? 'Завтра' : (isNaN(dt) ? '' : dt.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })));
+      const dm = weatherMeta(d.weather_code ? d.weather_code[i] : 0);
+      html += '<div class="weather-day"><span class="wd-name">' + esc(label) + '</span>' +
+        '<span class="wd-ic">' + dm.icon + '</span>' +
+        '<span class="wd-temp">' + fmtTemp(d.temperature_2m_max ? d.temperature_2m_max[i] : null) + '° / ' + fmtTemp(d.temperature_2m_min ? d.temperature_2m_min[i] : null) + '°</span></div>';
+    }
+    html += '</div>';
+  }
+  box.innerHTML = html;
+}
+
+function updateSettingsWeather(){
+  const el = $('#settings-weather-city');
+  if(!el) return;
+  const p = weatherPlace || localWeatherPlace();
+  el.textContent = p ? ('Сейчас: ' + p.city) : 'Место не выбрано';
+}
+
+async function refreshWeather(force){
+  const w = $('#weather-widget');
+  if(!w) return;
+  if(!weatherPlace) weatherPlace = localWeatherPlace();
+  if(!weatherPlace){
+    let asked = false;
+    try{ asked = localStorage.getItem('volna.weather.geoAsked') === '1'; }catch(e){}
+    if(!asked){
+      try{ localStorage.setItem('volna.weather.geoAsked', '1'); }catch(e){}
+      w.classList.add('loading');
+      renderWeatherWidget();
+      try{
+        const p = await browserGeoPlace();
+        weatherPlace = p;
+        try{ localStorage.setItem('volna.weather.place', JSON.stringify(p)); }catch(e){}
+      }catch(e){ weatherPlace = null; }
+      w.classList.remove('loading');
+    }
+    renderWeatherWidget();
+    updateSettingsWeather();
+    renderWeatherModal();
+    if(!weatherPlace) return;
+  }
+  if(weatherData && !force && !weatherErr){
+    renderWeatherWidget();
+    updateSettingsWeather();
+    renderWeatherModal();
+    return;
+  }
+  const seq = ++weatherSeq;
+  weatherLoading = true;
+  weatherErr = '';
+  w.classList.add('loading');
+  renderWeatherWidget();
+  renderWeatherModal();
+  try{
+    const data = await fetchWeather(weatherPlace.lat, weatherPlace.lon);
+    if(seq !== weatherSeq) return;
+    weatherData = data;
+    weatherLoading = false;
+    w.classList.remove('loading');
+  }catch(e){
+    if(seq !== weatherSeq) return;
+    weatherLoading = false;
+    weatherData = null;
+    weatherErr = 'Не удалось загрузить погоду';
+    w.classList.remove('loading');
+  }
+  renderWeatherWidget();
+  renderWeatherModal();
+  updateSettingsWeather();
+}
+
+function setWeatherPlaceLocal(p){
+  weatherPlace = p || null;
+  weatherData = null;
+  weatherErr = '';
+  try{
+    if(p && mapCoordsOk(p.lat, p.lon)){
+      localStorage.setItem('volna.weather.place', JSON.stringify({ city: p.city || 'Моё местоположение', lat: Number(p.lat), lon: Number(p.lon) }));
+    } else {
+      localStorage.removeItem('volna.weather.place');
+    }
+  }catch(e){}
+  renderWeatherWidget();
+  updateSettingsWeather();
+  renderWeatherModal();
+  refreshWeather(true);
+}
+
+function openWeatherModal(){
+  $('#weather-modal').classList.remove('hidden');
+  if(!weatherPlace) weatherPlace = localWeatherPlace();
+  renderWeatherModal();
+  updateSettingsWeather();
+  refreshWeather(false);
+}
+
+window.openWeatherModal = openWeatherModal;
+
+const wWidget = $('#weather-widget');
+if(wWidget){
+  wWidget.addEventListener('click', openWeatherModal);
+  wWidget.addEventListener('keydown', e => {
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); openWeatherModal(); }
+  });
+}
+if($('#am-weather')) $('#am-weather').addEventListener('click', () => { closeModal('app-menu'); openWeatherModal(); });
+if($('#weather-geo')) $('#weather-geo').addEventListener('click', async () => {
+  const btn = $('#weather-geo');
+  if(btn){ btn.disabled = true; btn.textContent = 'Определяю…'; }
+  try{
+    const p = await browserGeoPlace();
+    setWeatherPlaceLocal(p);
+    toast('Местоположение определено');
+  }catch(e){ toast(e.message || 'Не удалось определить местоположение'); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = '📍 Моё местоположение'; } }
+});
+if($('#weather-change')) $('#weather-change').addEventListener('click', () => {
+  openPlaceModal('weather', weatherPlace, p => {
+    setWeatherPlaceLocal(p);
+    toast('Место для погоды выбрано');
+  });
+});
+if($('#settings-weather-place')) $('#settings-weather-place').addEventListener('click', () => {
+  closeModal('settings');
+  openWeatherModal();
+});
+
+const placeSearchInput = $('#place-search');
+if(placeSearchInput) placeSearchInput.addEventListener('input', () => {
+  clearTimeout(placeSearchTimer);
+  const q = placeSearchInput.value;
+  placeSearchTimer = setTimeout(() => searchPlaces(q), 380);
+});
+if($('#place-geo')) $('#place-geo').addEventListener('click', async () => {
+  const btn = $('#place-geo');
+  if(btn){ btn.disabled = true; btn.textContent = 'Определяю…'; }
+  try{
+    const p = await browserGeoPlace();
+    placeDraft = { city: p.city, lat: p.lat, lon: p.lon };
+    renderPlaceSelected();
+    toast('Местоположение определено — нажмите «Выбрать это место»');
+  }catch(e){ toast(e.message || 'Не удалось определить местоположение'); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = '📍 Моё местоположение'; } }
+});
+if($('#place-apply')) $('#place-apply').addEventListener('click', () => {
+  if(!placeDraft || !mapCoordsOk(placeDraft.lat, placeDraft.lon)){ toast('Выберите место из списка'); return; }
+  const p = { city: placeDraft.city || 'Моё местоположение', lat: Number(placeDraft.lat), lon: Number(placeDraft.lon) };
+  if(placeOnApply) placeOnApply(p);
+  closeModal('place-modal');
+});
+
+if($('#edit-place-pick')) $('#edit-place-pick').addEventListener('click', () => {
+  openPlaceModal('profile', editPlace, p => {
+    editPlace = p;
+    syncEditPlaceUI();
+  });
+});
+if($('#edit-place-geo')) $('#edit-place-geo').addEventListener('click', async () => {
+  const btn = $('#edit-place-geo');
+  if(btn){ btn.disabled = true; btn.textContent = 'Определяю…'; }
+  try{
+    const p = await browserGeoPlace();
+    editPlace = p;
+    syncEditPlaceUI();
+    toast('Местоположение определено');
+  }catch(e){ toast(e.message || 'Не удалось определить местоположение'); }
+  finally{ if(btn){ btn.disabled = false; btn.textContent = 'Моё местоположение'; } }
+});
+if($('#edit-place-clear')) $('#edit-place-clear').addEventListener('click', () => {
+  editPlace = null;
+  syncEditPlaceUI();
+});
+
+function renderProfileDetails(user, isGroup){
+  const box = $('#profile-details');
+  if(!box) return;
+  box.innerHTML = '';
+  if(isGroup || !user){ box.classList.add('hidden'); return; }
+  const rows = [];
+  if(user.city || mapCoordsOk(user.city_lat, user.city_lon)){
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'profile-detail loc';
+    b.title = 'Открыть в Яндекс.Картах';
+    b.innerHTML = '<span class="pd-ic">📍</span><span class="pd-label">Место</span><span class="pd-val"></span><span class="pd-ext">Яндекс.Карты ↗</span>';
+    b.querySelector('.pd-val').textContent = user.city || 'Моё местоположение';
+    b.onclick = () => { window.open(yandexMapsUrl(user.city, user.city_lat, user.city_lon), '_blank', 'noopener'); };
+    rows.push(b);
+  }
+  if(user.birthday){
+    const d = new Date(String(user.birthday) + 'T00:00:00');
+    if(!isNaN(d.getTime())){
+      const row = document.createElement('div');
+      row.className = 'profile-detail';
+      row.innerHTML = '<span class="pd-ic">🎂</span><span class="pd-label">День рождения</span><span class="pd-val"></span>';
+      row.querySelector('.pd-val').textContent = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+      rows.push(row);
+    }
+  }
+  if(user.website){
+    const a = document.createElement('a');
+    a.className = 'profile-detail link';
+    let url = String(user.website).trim();
+    if(!/^https?:\/\//i.test(url)) url = 'https://' + url;
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.innerHTML = '<span class="pd-ic">🔗</span><span class="pd-label">Сайт</span><span class="pd-val"></span>';
+    a.querySelector('.pd-val').textContent = user.website;
+    rows.push(a);
+  }
+  if(!rows.length){ box.classList.add('hidden'); return; }
+  rows.forEach(r => box.append(r));
+  box.classList.remove('hidden');
+}
 
 // ---- аватарка-медиа: фото или короткое видео ----
 
@@ -3729,7 +4277,7 @@ document.querySelectorAll('.modal').forEach(m => {
 $('#me-avatar').addEventListener('click', () => openProfile(myProfile()));
 $('#me-info').addEventListener('click', () => openProfile(myProfile()));
 
-document.querySelector('.chat-head').addEventListener('click', e => {
+document.querySelector('.chat-head').addEventListener('click', async e => {
   if(e.target.closest('#btn-back') || !current) return;
   if(current.type === 'group'){
     openProfile({
@@ -3740,6 +4288,13 @@ document.querySelector('.chat-head').addEventListener('click', e => {
       members: current.members
     });
   } else {
+    const uid = current.peer_id;
+    if(uid){
+      try{
+        const d = await api('/api/user?id=' + encodeURIComponent(uid));
+        if(d && d.user){ openProfile(d.user); return; }
+      }catch(err){}
+    }
     openProfile({
       id: current.peer_id,
       username: current.peer_username,
@@ -3749,7 +4304,12 @@ document.querySelector('.chat-head').addEventListener('click', e => {
       avatar_url: current.avatar_url || '',
       bio: current.bio || '',
       status: current.peer_status || '',
-      badges: current.peer_badges || ''
+      badges: current.peer_badges || '',
+      city: current.peer_city || '',
+      city_lat: current.peer_city_lat == null ? null : current.peer_city_lat,
+      city_lon: current.peer_city_lon == null ? null : current.peer_city_lon,
+      birthday: current.peer_birthday || '',
+      website: current.peer_website || ''
     });
   }
 });
@@ -6950,8 +7510,13 @@ async function openMentionProfile(username){
   try{
     const d = await api('/api/users?q=' + encodeURIComponent(username));
     const u = (d.users || []).find(x => (x.username || '').toLowerCase() === username.toLowerCase());
-    if(u) openProfile(u);
-    else toast('Пользователь @' + username + ' не найден');
+    if(!u){ toast('Пользователь @' + username + ' не найден'); return; }
+    let full = u;
+    try{
+      const f = await api('/api/user?id=' + encodeURIComponent(u.id));
+      if(f && f.user) full = f.user;
+    }catch(err){}
+    openProfile(full);
   }catch(e){ toast(e.message); }
 }
 
